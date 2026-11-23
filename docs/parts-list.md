@@ -1,6 +1,6 @@
 # Parts list
 
-**Status:** draft v2.6, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.11. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
+**Status:** draft v2.8, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.13. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
 
 Read this first:
 
@@ -21,7 +21,7 @@ Read this first:
 | **amazon.ca** | Bench tools only (third hand, flux), ordered 2026-11-22. Older listings and prices kept in the changelog history | 2 days for that order **[src]**; 2 to 9 days seen on other listings |
 | **Distributor** (DigiKey / Mouser) | Anything needed fast | not checked for Canada |
 
-**Critical path: custom FPC and custom PCB, about 2 weeks each.** The stock pads can go out today. The rev 1 board and the hand pads each go out when their design is done.
+**Critical path: custom FPC and custom PCB, about 2 weeks each.** The stock pads can go out today. **Decision [6] is agreed (2026-11-23): one glove board, and the six-connector bench board is not ordered.** The glove board is not drawn yet, and the hand pads wait on the fold test, the 8 pin connector choice and a fab quote. The Velostat measurement does not hold either order: it sets a resistor value that is fitted by hand afterwards. The exceptions are a value extreme enough to change the board (design doc 4.3).
 
 ---
 
@@ -81,7 +81,7 @@ Removed at the user's request: desoldering pump (DP-366D, $9.95). Removed after 
 
 | Item | ASIN | Qty | Unit price | Note |
 |---|---|---|---|---|
-| BEEYUIHF #923 liquid rosin flux, RMA, no-clean, 30 mL, needle tip | B0G2MQ247B | 1 | $9.59 | Only needed for fine-pitch touch-up: bridges on the 0.5 mm FFC connectors or 0603 rework (the fab places both). Headers and wires solder fine with rosin-core solder alone. Runny: use a small drop near the FFC connectors and clean out the contact slot with 91 to 99% IPA. Not Kester |
+| BEEYUIHF #923 liquid rosin flux, RMA, no-clean, 30 mL, needle tip | B0G2MQ247B | 1 | $9.59 | Needed: the board is hand-assembled (section 2), so the 0.5 mm FFC connectors and the 0603 parts are soldered by hand, and flux is what clears bridges on the connector pins. Headers and wires solder fine with rosin-core solder alone. Runny: use a small drop near the FFC connectors and clean out the contact slot with 91 to 99% IPA. Not Kester |
 | QWORK third-hand station, 3x magnifier, 4 arms | (not recorded) | 1 | $25.83 | Was 2 in the cart, cut to 1 at the user's request. $2.58 coupon applied at checkout |
 
 Solder price check on amazon.ca, same day **[src]**: MG Chemicals 60/40 no-clean 0.032 in 1/2 lb $38.55, 63/37 rosin core 1/2 lb $39.63, 63/37 no-clean 1 lb $58.48, 63/37 rosin pocket pack 0.6 oz $7.61. Abra S031 at $36.95/lb is about half the per-pound price, and it also keeps the Abra order above its minimum (without it the Abra subtotal is 26.81).
@@ -94,7 +94,17 @@ Dev board (decision [5] closed 2026-11-23):
 
 ---
 
-## 2. Rev 1 reading board (generated, not ordered)
+## 2. Rev 1 reading board (glove board not drawn; the table below is the bench board, which will not be ordered)
+
+**Read this first.** The user agreed on 2026-11-23 to build one glove board and skip the generated bench board. The glove board uses the same circuit, so the chips, resistors, capacitors and dev-board sockets below carry over unchanged. **What changes is the connectors:**
+
+| Connector | Bench board (below) | Glove board |
+|---|---|---|
+| 32 pin, THD0515-32CL-SN | 2 | 6 |
+| 16 pin, FFC05001-16SBB124W5M | 4 | 1 (palm) |
+| 8 pin, 0.5 mm, for a 4.5 mm wide tail | 0 | 5 (digits). **Part not chosen.** Nothing checked: maker, stock, price, contact side |
+
+Board size, layer count and the fab upload are unknown until the glove board is drawn. Do not buy from the table below until then, except parts that are the same on both boards.
 
 Rebuilt from `hardware/rev1-reader/fab/bom.csv` **[src]**. The board is a **bare PCB from PCBWay with every part soldered by hand** (design doc v0.8, decision log), so **nothing here is placed by the fab and every line has to be bought.** Quantities are per board.
 
@@ -115,7 +125,7 @@ Rebuilt from `hardware/rev1-reader/fab/bom.csv` **[src]**. The board is a **bare
 | C9 to C12 | ADC filter capacitor, 0603 | 0 | | Footprints left empty at first |
 | (for A1) | 2x12 female pin socket, 2.54 mm | 2 | not chosen | The WeAct board plugs into these. The user's 1 x 40 female headers (orders.md section 3) might be cut to 1 x 12 and fitted in pairs **[est: not checked that two single rows sit side by side on a 2.54 mm grid]** |
 | A1 | WeAct STM32G431CBU6 core board | 1 | section 1 row 10 | **ordered x2**. Needs its 2x12 pin headers soldered on, pins down. Whether headers come in the box is not known |
-| TP6, TP7 and the mux / `SC32` test points | Wire loops | a few | offcuts | 1 mm holes on the board |
+| TP6, TP7 | Wire loops | 2 | offcuts | GND and 3.3 V, 1 mm holes. The mux and `SC32` test points (TP1 to TP5) are bare 1.5 mm pads for a probe tip, nothing to fit **[src: `gen_board.py`]** |
 | | Debug probe (ST-LINK) | 0 for now | Amazon / distributor | The ordered WeAct board has no debugger on it. Not bought: firmware should load over its USB-C with BOOT0 held **[est, see the Abra note in section 1]**. Buy one if that fails or breakpoints are needed |
 | | USB-C cable | 1 | not chosen | Plugs into the WeAct board. The reading board has no USB connector |
 
@@ -127,17 +137,33 @@ Gone from this section since v2.2: the USB-C receptacle and CC resistors (USB go
 
 | Part | Qty per hand | Source | Lead (est.) | Notes |
 |---|---|---|---|---|
-| Long finger pad, top + bottom FPC (32 x 8, 2.5 x 2 mm pitch, 81.6 x 22.7 mm body) | 3 (index, middle, ring) | Custom FPC | ~2 weeks (est.) | `hardware/fpc/build/finger_long__*_gerber.zip`. **Proposed, not ordered** |
-| Short finger pad, top + bottom FPC (28 x 8, 2.5 x 2 mm pitch, 71.6 x 21.9 mm body) | 1 (little) | Custom FPC | ~2 weeks (est.) | `finger_short__*_gerber.zip` |
-| Thumb pad, top + bottom FPC (29 x 8, 2.5 x 2 mm pitch, 76.4 x 24.0 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `thumb__*_gerber.zip`. Own design **proposed [7]** |
-| Palm pad, top + bottom FPC (25 x 16, 4 x 4.5 mm pitch, 77.4 x 105.3 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `palm__*_gerber.zip`. Largest panel, expect a higher unit price. Not quoted |
-| FFC cables, 0.5 mm | 0 for the hand **proposed [6]** | | | The hand pads' tails plug straight into the board (design doc 4.12). The cables in section 1 rows 6 and 7 are for the stock pad |
-| FFC extenders | 0 for the hand **proposed [6]** | | | Same reason. The two of each already ordered (rows 8a, 8b) cover the stock pad |
+| Long finger pad, top + bottom FPC (32 x 8, 2.5 x 2 mm pitch, 81.6 x 22.7 mm body) | 3 (index, middle, ring) | Custom FPC | ~2 weeks (est.) | `hardware/fpc/build/finger_long__*_gerber.zip`. 32 pin drive tail, **8 pin sense tail**. Not ordered |
+| Short finger pad, top + bottom FPC (28 x 8, 2.5 x 2 mm pitch, 71.6 x 21.9 mm body) | 1 (little) | Custom FPC | ~2 weeks (est.) | `finger_short__*_gerber.zip`. 32 pin drive tail, 8 pin sense tail |
+| Thumb pad, top + bottom FPC (29 x 8, 2.5 x 2 mm pitch, 76.4 x 24.0 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `thumb__*_gerber.zip`. 32 pin drive tail, 8 pin sense tail. Own design **proposed [7]** |
+| Palm pad, top + bottom FPC (25 x 16, 4 x 4.5 mm pitch, 77.4 x 105.3 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `palm__*_gerber.zip`. 32 pin drive tail, 16 pin sense tail. Largest panel, expect a higher unit price. Not quoted |
+| FFC cables, 0.5 mm | 0 for the hand **(agreed [6])** | | | The hand pads' tails plug straight into the glove board (design doc 4.12). The cables in section 1 rows 6 and 7 are for the stock pad |
+| FFC extenders | 0 for the hand **(agreed [6])** | | | Same reason. The two of each already ordered (rows 8a, 8b) cover the stock pad |
 | Glove: Coyaho white cotton, one size, 21.8 cm long | 1 of the 3 pairs | amazon.ca B07ZMXNCQ5 | **owned** (bought 2026-10-29, user) | **$14.99 paid** before tax, order 702-3307237-1509807, delivered 2026-11-01 (order page read 2026-11-23 **[src]**). The listing showed C$9.00 for 3 pairs on 2026-11-22 **[src]**. Cotton and polyester, no size chart. Pad attachment proposed in design doc 4.6 |
 
-Four designs, eight FPC files (top and bottom of each). Tails are 100 to 160 mm long, so the boards are 172 to 235 mm long overall. If decision [6] goes to one shared drive FPC for the whole hand, the first three rows change: one large drive FPC plus a sense FPC per pad. **Print the 1:1 sheets in `hardware/fpc/build/` and try them on the glove before ordering.**
+**Not ready to order.** The five digit sense tails are now 8 pin (decision [6], agreed 2026-11-23, rebuilt and passing the generator's checks). Still waiting on: the paper fold test for tail lengths, the choice of 8 pin connector (its drawing has to confirm the 4.5 mm tail), and the contact face of each tail.
 
-Same order options as the guide: flex, 0.2 mm, gold fingers, 0.3 mm finger thickness. Fabs usually have a minimum of about 5 pieces (est.), so one order should cover spares and a second hand. Velostat, laminating sheets and tape come from section 1.
+Four designs, eight FPC files (top and bottom of each). Tails are 100 to 160 mm long, so the boards are 172 to 235 mm long overall. **Print the 1:1 sheets in `hardware/fpc/build/` and try them on the glove before ordering.**
+
+Order options, from the generator's `ORDER_NOTES.txt` (inside each `*__project_review_bundle.zip`) **[src]**. It is written for JLCPCB's flex service; another fab needs the same things asked for in its own form:
+
+| Option | Value |
+|---|---|
+| Type | Flexible PCB, 2 layer, 0.2 mm finished thickness (the bottom copper layer is empty) |
+| Copper | 1 oz |
+| Surface finish | ENIG |
+| Gold fingers | Yes, gold finger thickness 0.3 mm |
+| Stiffener | Polyimide 0.1 mm on the bottom side under the contacts (it is a layer in the Gerbers; check the fab detects it) |
+| Outline tolerance | ±0.05 mm, a special request. The default ±0.1 mm is wider than the 32 pin connector's ±0.07 mm allowance on tail width |
+| Each file | Uploaded as its own order, eight in all |
+
+Beyond the guide's four settings, the stiffener and the outline tolerance are the two that are easy to miss. **Fab review risk:** the coverlay openings are up to 98.6 mm long against JLCPCB's general 20 mm guidance (design doc 4.6). Not quoted, and not confirmed that any fab will build them as drawn.
+
+Fabs usually have a minimum of about 5 pieces (est.), so one order should cover spares and a second hand. Velostat, laminating sheets and tape come from section 1.
 
 Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velostat and laminate. Scissors work for a first build.
 
@@ -146,12 +172,16 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 ## 4. Order sequence
 
 1. **Done 2026-11-20:** AliExpress order placed (in transit, due Dec 3 to 5). **Done 2026-11-22:** amazon.ca bench tools ordered. Run the arrival checks in [orders.md](orders.md) as each parcel lands. **Still to do:** upload the stock FPC Gerbers to the flex fab (slowest item), and order Velostat from Abra Electronics. The dev board is settled (decision [5] closed).
-2. **This week:** measure Velostat resistance when it arrives. Pick a route for decision [6] (the generated board does not take a whole hand, design doc 8.3). Run the pre-order checks in `hardware/rev1-reader/README.md`.
-3. **When those checks pass and the connector positions are accepted:** order the rev 1 board from PCBWay and the loose parts in section 2 (lead times not checked).
-4. **When the hand FPCs pass DRC:** order them (~2 weeks). Ideally the same week as the board.
-5. **Board arrives:** test it on a stock pad. Hand pads follow.
+2. **First:** do the paper fold test and the three ruler measurements (design doc 4.12, 4.6). They set the tail lengths and where the glove board's sockets go, so they hold both custom orders. Decision [6] is settled: glove board.
+3. **Then the board:** choose the 8 pin connector, trace the contact face of each tail, and draw the glove board (a revision of `hardware/rev1-reader/gen_board.py`). Check the dev-board socket against the real WeAct board (due Dec 5). Then order it with the loose parts (prices and lead times not checked).
+4. **Then the hand FPCs:** once the sense-tail pin count and tail lengths are final, the contact face of each tail is traced, and a fab has accepted or quoted the long coverlay openings (~2 weeks to build). Ideally the same week as the board.
+5. **Any time:** measure Velostat resistance when it arrives. It sets the pulldown value and holds up neither order, unless the value is extreme enough to change the board (design doc 4.3).
+6. **Board arrives:** test it on a stock pad. Hand pads follow.
 
 ## 5. Changelog
+
+- **v2.8, 2026-11-23:** decision [6] agreed: glove board, bench board not ordered. Section 2 now leads with the connector counts for the glove board (six 32 pin, one 16 pin, five 8 pin, the 8 pin part not chosen). Section 3: digit sense tails are 8 pin. Order sequence rewritten.
+- **v2.7, 2026-11-23:** review pass, follows design doc v0.12. Order sequence and critical path no longer read as if the bench board goes out next: both custom orders wait on decision [6]. Section 3 gains the generator's FPC order options (stiffener, outline tolerance) and the coverlay-opening risk. Flux note corrected for hand assembly. Test-point row corrected.
 
 - **v2.6, 2026-11-23:** merged the reader-board session's rebuild of section 2 (per-reference BOM table) with the hand-pad changes below. Follows design doc v0.11. Capacitor rows checked against the board's `fab/bom.csv`.
 - **v2.5, 2026-11-23:** section 2 now follows the generated reader board's BOM: PCBWay bare boards, hand assembly, 64 pulldowns, two 32 pin and four 16 pin connectors, no USB-C part. Dev board choice closed.

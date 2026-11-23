@@ -21,6 +21,6 @@
   },
   "connector": {
     "row_pins": 32,
-    "column_pins": 16
+    "column_pins": 8
   }
 }

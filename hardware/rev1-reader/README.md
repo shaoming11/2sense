@@ -1,6 +1,8 @@
 # touchy reader board, rev 1
 
-**Status:** generated 2026-11-22. Passes KiCad DRC and a connection audit. **Not yet checked against real parts.** Nothing here has been built or measured.
+**Status:** generated 2026-11-22. Passes KiCad DRC and a connection audit (both re-run 2026-11-23 from a fresh `gen_board.py` run: same tracks, footprints, netlist and pin map as the committed board). **Not yet checked against real parts.** Nothing here has been built or measured.
+
+**This board will not be ordered** (decision 6 in `docs/hardware-design.md`, agreed 2026-11-23). It is a bench board with six connectors, and the hand has twelve tails. The plan is one glove board with the same circuit and twelve sockets: six 32 pin, one 16 pin, five 8 pin. This folder is kept as the starting point for that board's script. The order instructions below describe this board as generated and are not a to-do list. See `docs/HANDOFF.md`.
 
 A 99 x 69 mm, 4-layer board that reads a 32 x 64 resistive tactile grid with a plug-in WeAct STM32G431CBU6 core board. It implements the rev 1 architecture in `docs/hardware-design.md` (shared drive bus, one pulldown per sense line, four muxes into two ADCs).
 
@@ -43,7 +45,7 @@ These need you and real parts. None is checked by software.
 |---|---|---|
 | J1 | 32-pin FFC, front | Drive lines. Pin n = SCn, same pinout as the original board, so a stock pad's drive tail plugs in as before |
 | J6 | 32-pin FFC, **back**, optional | The same 32 drive lines, for a second pad. **Pin n = SC(33-n)** because the part is mirrored |
-| J2 | 16-pin FFC | Sense 0-15 into mux A. Stock pad port: pin n = SRn |
+| J2 | 16-pin FFC | Sense 0-15 into mux A. Stock pad port: pin n = SRn. The stock pad's own sense tail is 12 pin and 6.5 mm wide (measured on its Gerbers), narrower than this 8.5 mm slot, so which 12 contacts it lands on depends on which side it is pushed to. Not traced |
 | J3, J4, J5 | 16-pin FFC | Sense 16-31, 32-47, 48-63 into mux B, C, D |
 
 This is a **proposed** answer to open decision [6] (pad-to-board connection): 64 sense inputs on four generic 16-pin connectors and the drive bus on two 32-pin connectors. Hand pads that need a different split will need an adapter or a respin.
@@ -64,6 +66,10 @@ Checked against ST datasheet DS12589 and WeAct's schematic.
 
 USB goes through the WeAct board's own USB-C, which is wired to the MCU's USB pins. The reader board has no USB connector. 3.3 V comes from the WeAct board's regulator.
 
+The socket's `VREF+` pad is left unconnected on purpose. On the WeAct board the ADC reference is already fed: 3.3 V goes through a ferrite (FB1) to VDDA, and VDDA through a 0 Ω link (R6) to VREF+ (WeAct schematic V1.0 for the 2x12 QFN48 board, read 2026-11-23). None of the twelve pins used here has an LED, button or pull resistor on it on that board.
+
+Net names on this board are 1-based: `DRV1` to `DRV32` are `SC1` to `SC32`. The design doc's `DRV0` to `DRV31` are 0-based, so doc `DRVn` is board net `DRV(n+1)`.
+
 `pinmap.json` lists every drive line (chip, output, shift position) and every sense line (connector pin, mux, channel, pulldown) for the firmware. The firmware should use it as a lookup table.
 
 ## Assembly notes
@@ -72,7 +78,7 @@ Parts are in `fab/bom.csv`. Everything is on the front except J6.
 
 - **Order of work:** the eight ICs first, then FFC connectors, then resistors and capacitors, sockets last.
 - **R1-R64 (pulldowns) sit at 1.27 mm row pitch** beside each mux, on standard 0603 pads. It is tight. Solder each mux before its resistors.
-- **R1-R64 can wait.** The value is still open (decision [2]). The board can be ordered now and the resistors fitted after the Velostat measurement.
+- **R1-R64 can wait.** The value is still open (decision [2]). The Velostat measurement does not hold up a board order: the resistors are fitted by hand afterwards, unless the value comes out extreme enough to change the board (design doc 4.3). (What holds up the order is decision 6, see the top of this file.)
 - **R65-R68 are 0 ohm links** between each mux and its ADC pin. A solder blob works. **C9-C12 stay empty** unless you want to try an ADC input filter.
 - **A1:** solder two 2x12 female sockets to the board and the 2x12 pin headers to the WeAct board, pins down. USB-C points to the right board edge. The silkscreen marks which side the ADC header goes.
 - Test points: MUX A-D (the four ADC inputs), SC32 (one drive line, for the droop measurement), GND and 3V3 (1 mm holes for a wire loop).

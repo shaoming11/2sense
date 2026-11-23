@@ -20,7 +20,7 @@
     "column_side": "bottom"
   },
   "connector": {
-    "row_pins": 16,
+    "row_pins": 8,
     "column_pins": 32
   }
 }
