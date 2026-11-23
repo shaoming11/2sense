@@ -15,6 +15,7 @@ Read these at the start of every chat. The user should not have to repeat them.
 - `docs/reference-notes.md`: facts about the original FlexiTac, each with a source.
 - `docs/hardware-design.md`: the user's design and the reasoning. Each layer is previous / gap / fix / evaluate.
 - `docs/parts-list.md`: follows the design doc. Every part has a source and a lead time.
+- `docs/orders.md`: what has actually been bought: order numbers, charged totals, delivery status, arrival checks. Update it when the user orders or receives something, and keep the "ordered" marks in the parts list in step with it. No addresses, phone numbers or payment details in the repo.
 - Tag numbers **[src]**, **[calc]**, **[est]** or **[bench]**. Never present an estimate or a remembered datasheet figure as checked. Do not invent prices, links or lead times.
 - This will become a writeup about engineering principles (tradeoffs, evaluating designs, picking parts, first-principles reasoning). When a decision shows one of those, add it to the principles list in the design doc.
 - Mark your own recommendations as "Proposed" until the user agrees.

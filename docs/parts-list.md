@@ -1,6 +1,6 @@
 # Parts list
 
-**Status:** draft v2.0, 2026-11-22. Follows [hardware-design.md](hardware-design.md) v0.6.
+**Status:** draft v2.1, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.6. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
 
 Read this first:
 
@@ -16,8 +16,8 @@ Read this first:
 | **Adafruit** or a Canadian reseller | Velostat, compact FFC extenders | not checked for Canada |
 | **Custom FPC** (JLCPCB-style flex fab) | Sensor electrodes | 5 to 8 days build + express shipping, about 2 weeks (est.) |
 | **Custom PCB** (fab + assembly) | Reading board, chips placed by the fab from LCSC stock | About 1 week (guide), allow 2 |
-| **AliExpress** | Tape, laminating sheets, FFC cables and extenders, dev boards | Nov 26 to Dec 8 shown in the cart on 2026-11-19 |
-| **amazon.ca** | Nothing now. Listings and prices kept in the changelog history | 2 to 9 days |
+| **AliExpress** | Tape, laminating sheets, FFC cables and extenders, dev boards | Ordered 2026-11-20, shipped 2026-11-21, estimated delivery Dec 3 to 5 as read off the order pages 2026-11-23 **[src]** (the cart had shown Nov 26 to Dec 8) |
+| **amazon.ca** | Bench tools only (third hand, flux), ordered 2026-11-22. Older listings and prices kept in the changelog history | 2 days for that order **[src]**; 2 to 9 days seen on other listings |
 | **Distributor** (DigiKey / Mouser) | Nucleo board, anything needed fast | not checked for Canada |
 
 **Critical path: custom FPC and custom PCB, about 2 weeks each.** The stock pads can go out today. The rev 1 board and the hand pads each go out when their design is done.
@@ -28,7 +28,7 @@ Read this first:
 
 The stock board and the Arduino Nano are **not** on this list. Rev 1 reads the stock pad directly.
 
-**Cart column:** "ordered" means the user placed the AliExpress order on 2026-11-20 (user report; final charged total not recorded here). Prices are CAD as read off the cart page before checkout **[src]**. The Velostat order at Abra is separate and its status is not confirmed.
+**Cart column:** "ordered" means the user placed the AliExpress order on 2026-11-20 (confirmed on the order pages 2026-11-23 **[src]**: six orders, C$55.36 charged in total, the same as the cart; order numbers and delivery dates are in [orders.md](orders.md)). Prices are CAD as read off the cart page before checkout **[src]** and match what was charged, except that the C$0.13 discount came off the extender order. The Velostat order at Abra is separate and its status is not confirmed.
 
 | # | Part | Qty | Source (AliExpress item, variant) | Price | Cart | Notes |
 |---|---|---|---|---|---|---|
@@ -74,14 +74,14 @@ No longer in the cart: both helping hands (H-HANDS-DEL, 902-227) and the no-clea
 
 Removed at the user's request: desoldering pump (DP-366D, $9.95). Removed after review: WeAct ST-LINK V2.1 (PGM-ST-LINK-V2.1, $14.95, "delivery within 2-3 weeks"). A debug probe is not required to load firmware if the STM32G431's built-in USB bootloader is used through the WeAct board's USB-C and BOOT0 button **[est: check ST AN2606 and the WeAct board docs]**. It is still useful for breakpoints, so revisit if firmware debugging gets hard.
 
-### Bench tools in the amazon.ca cart (not design parts)
+### Bench tools ordered on amazon.ca (not design parts)
 
-Cart as read 2026-11-22 **[src]**, not bought. 2 items, $35.42 before the $2.59 checkout saving and tax **[calc]**.
+**Ordered 2026-11-22**, order 702-5259524-7937814, arriving 2026-11-24 (order page read 2026-11-23 **[src]**). 2 items, $35.42, less a $2.58 coupon, plus $4.27 HST: **$37.11** charged.
 
 | Item | ASIN | Qty | Unit price | Note |
 |---|---|---|---|---|
 | BEEYUIHF #923 liquid rosin flux, RMA, no-clean, 30 mL, needle tip | B0G2MQ247B | 1 | $9.59 | Only needed for fine-pitch touch-up: bridges on the 0.5 mm FFC connectors or 0603 rework (the fab places both). Headers and wires solder fine with rosin-core solder alone. Runny: use a small drop near the FFC connectors and clean out the contact slot with 91 to 99% IPA. Not Kester |
-| QWORK third-hand station, 3x magnifier, 4 arms | (not recorded) | 1 | $25.83 | Was 2 in the cart, cut to 1 at the user's request. $2.59 off at checkout |
+| QWORK third-hand station, 3x magnifier, 4 arms | (not recorded) | 1 | $25.83 | Was 2 in the cart, cut to 1 at the user's request. $2.58 coupon applied at checkout |
 
 Solder price check on amazon.ca, same day **[src]**: MG Chemicals 60/40 no-clean 0.032 in 1/2 lb $38.55, 63/37 rosin core 1/2 lb $39.63, 63/37 no-clean 1 lb $58.48, 63/37 rosin pocket pack 0.6 oz $7.61. Abra S031 at $36.95/lb is about half the per-pound price, and it also keeps the Abra order above its minimum (without it the Abra subtotal is 26.81).
 
@@ -125,7 +125,7 @@ All placed by the fab unless noted. Lead time is with the board, about 2 weeks.
 | Palm pad, top + bottom FPC (22 x 16, 4 x 4.5 mm pitch, 76.6 x 93.2 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `palm__*_gerber.zip`. Largest panel, expect a higher unit price. Not quoted |
 | FFC cables, 0.5 mm | 6x 32 pin + 6x 16 pin **proposed [6]** | Section 1 rows 6 and 7 (10 of each ordered) | ordered | Every hand pad uses the stock 32 + 16 pin pair, so the cables already ordered cover one hand. Lengths (250 and 150 mm) and A/B type against each tail are **not checked** |
 | FFC extenders | 6x 32 pin + 6x 16 pin **proposed [6]** | AliExpress (see section 1, 8a/8b) | 1 to 3 weeks (est.) | The tails are 25 to 40 mm and only reach the back of the finger or the wrist. Only 2 of each are ordered (rows 8a, 8b), so one hand needs 4 more of each if this routing is kept |
-| Glove: Coyaho white cotton, one size, 21.8 cm long | 1 of the 3 pairs | amazon.ca B07ZMXNCQ5 | **owned** (bought 2026-10-29, user) | C$9.00 for 3 pairs as listed 2026-11-22 **[src]**. Cotton and polyester, no size chart. Pad attachment proposed in design doc 4.6 |
+| Glove: Coyaho white cotton, one size, 21.8 cm long | 1 of the 3 pairs | amazon.ca B07ZMXNCQ5 | **owned** (bought 2026-10-29, user) | **$14.99 paid** before tax, order 702-3307237-1509807, delivered 2026-11-01 (order page read 2026-11-23 **[src]**). The listing showed C$9.00 for 3 pairs on 2026-11-22 **[src]**. Cotton and polyester, no size chart. Pad attachment proposed in design doc 4.6 |
 
 Four designs, eight FPC files (top and bottom of each). If decision [6] goes to one shared drive FPC for the whole hand, the first three rows change: one large drive FPC plus a sense FPC per pad. **Print the 1:1 sheets in `hardware/fpc/build/` and try them on the glove before ordering.**
 
@@ -137,7 +137,7 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 
 ## 4. Order sequence
 
-1. **Done 2026-11-20:** AliExpress order placed. **Still to do:** upload the stock FPC Gerbers to the flex fab (slowest item), order Velostat from Abra Electronics, and confirm or change the dev board (decision [5]) before paying.
+1. **Done 2026-11-20:** AliExpress order placed (in transit, due Dec 3 to 5). **Done 2026-11-22:** amazon.ca bench tools ordered. Run the arrival checks in [orders.md](orders.md) as each parcel lands. **Still to do:** upload the stock FPC Gerbers to the flex fab (slowest item), order Velostat from Abra Electronics, and confirm or change the dev board (decision [5]) before paying.
 2. **This week:** measure Velostat resistance when it arrives. Fix the interface contract (design doc 8.3). Draw the rev 1 schematic.
 3. **When connector positions are fixed:** order the rev 1 board (~2 weeks).
 4. **When the hand FPCs pass DRC:** order them (~2 weeks). Ideally the same week as the board.
@@ -145,6 +145,7 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 
 ## 5. Changelog
 
+- **v2.1, 2026-11-23:** order pages read. New [orders.md](orders.md) tracks order numbers, charged totals, delivery dates and arrival checks. AliExpress total confirmed at C$55.36, delivery now Dec 3 to 5. amazon.ca bench cart is bought ($37.11, coupon was $2.58 not $2.59). Glove price corrected to the $14.99 paid.
 - **v2.0, 2026-11-22:** hand pads designed: section 3 now lists the four real designs with sizes and Gerber paths. Glove recorded as owned. Board connectors become six 32 + 16 pin pairs (proposed), pulldowns 62 → 56.
 - **v1.9, 2026-11-22:** dev-board pin sockets move to fab assembly.
 - **v1.8, 2026-11-22:** Added the amazon.ca bench cart: BEEYUIHF liquid flux (flux returns, as liquid rather than the Abra pen) and the helping hands (cut from 2 to 1). Solder price comparison with Abra.
