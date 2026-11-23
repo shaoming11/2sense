@@ -54,7 +54,7 @@ def main():
         summary[key] = s
     (BUILD / "summary.json").write_text(json.dumps(summary, indent=2))
 
-    # 1:1 print sheets (A4, mm units; PDF as well when rsvg-convert is installed): outline + taxel field of the drive-side board, one copy per pad on the hand.
+    # 1:1 print sheets, A4, mm units: outline + taxel field of the drive-side board, one copy per pad on the hand.
     def sheet(name, placed):
         W, H, parts = 210.0, 297.0, []  # A4
         for key, b, ox, oy in placed:
@@ -62,18 +62,21 @@ def main():
             g = b["grid_registration"]["active_region"]
             parts.append(f'<path d="{ring_path(b["outline"]["points"], ox, oy, h)}" fill="none" stroke="black" stroke-width="0.2"/>')
             parts.append(f'<rect x="{ox + g["x"]:.2f}" y="{oy + h - g["y"] - g["height"]:.2f}" width="{g["width"]:.2f}" height="{g["height"]:.2f}" fill="#ddd" stroke="none"/>')
-            parts.append(f'<text x="{ox + g["x"] + 2:.2f}" y="{oy + h - g["y"] - g["height"] / 2:.2f}" font-size="3">{key} (grey = taxels)</text>')
+            parts.append(f'<text x="{ox + g["x"] + 2:.2f}" y="{oy + h - g["y"] - g["height"] + 5:.2f}" font-size="3">{key}</text>')
         parts.append(f'<path d="M150,{H - 12} h50 m0,-2 v4 m-50,-4 v4" stroke="black" stroke-width="0.3" fill="none"/><text x="120" y="{H - 16}" font-size="3">This bar is 50 mm. Print at 100% and measure it.</text>')
-        (BUILD / f"print_1to1_{name}.svg").write_text(
-            f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" font-family="sans-serif">' + "".join(parts) + "</svg>")
-        if shutil.which("rsvg-convert"):
-            subprocess.run(["rsvg-convert", "-f", "pdf", "-o", str(BUILD / f"print_1to1_{name}.pdf"), str(BUILD / f"print_1to1_{name}.svg")], check=True)
+        out = BUILD / f"print_1to1_{name}.svg"
+        out.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" font-family="sans-serif">' + "".join(parts) + "</svg>")
+        return out
 
-    drive = {key: b for key, role, b in sheets if (role == "row") == (key == "palm")}  # the board with the wider tail
-    step = drive["finger_long"]["metrics"]["outline_height_mm"] + 8
-    sheet("fingers", [("finger_long", drive["finger_long"], 10, 10 + i * step) for i in range(3)]
-          + [("finger_short", drive["finger_short"], 95, 10), ("thumb", drive["thumb"], 95, 10 + step)])
-    sheet("palm", [("palm", drive["palm"], 10, 15)])
+    drive = {key: b for key, role, b in sheets if (role == "row") == (key in ("palm", "thumb"))}  # the board with the wider tail
+    w = lambda k: drive[k]["metrics"]["outline_width_mm"]
+    pages = [
+        sheet("page1", [("palm", drive["palm"], 6, 6), ("thumb", drive["thumb"], 6 + w("palm") + 4, 6), ("finger_long", drive["finger_long"], 6 + w("palm") + 4 + w("thumb") + 4, 6)]),
+        sheet("page2", [("finger_long", drive["finger_long"], 6, 6), ("finger_long", drive["finger_long"], 6 + w("finger_long") + 4, 6)]),
+        sheet("page3", [("finger_short", drive["finger_short"], 6, 6)]),
+    ]
+    if shutil.which("rsvg-convert"):  # one three-page PDF
+        subprocess.run(["rsvg-convert", "-f", "pdf", "-o", str(BUILD / "print_1to1_hand.pdf"), *map(str, pages)], check=True)
     print(json.dumps(summary, indent=2))
 
 

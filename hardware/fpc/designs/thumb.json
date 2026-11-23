@@ -1,25 +1,26 @@
 {
   "schema_version": "tactile-fpc-design/v1",
-  "project_name": "hand-thumb-8x18",
+  "template_id": "surface_matrix_v1",
+  "project_name": "hand-thumb-8x29",
   "matrix": {
-    "rows": 8,
-    "columns": 18,
-    "pitch_x_mm": 2.5,
-    "pitch_y_mm": 2.0,
+    "rows": 29,
+    "columns": 8,
+    "pitch_x_mm": 2.0,
+    "pitch_y_mm": 2.5,
     "taxel_width_mm": 1.0,
     "taxel_height_mm": 1.0
   },
   "routing": {
-    "row_sides": "left"
+    "row_sides": "both"
   },
   "tail": {
-    "top_length_mm": 35,
-    "bottom_length_mm": 25,
+    "top_length_mm": 100,
+    "bottom_length_mm": 110,
     "row_side": "bottom",
     "column_side": "bottom"
   },
   "connector": {
-    "row_pins": 16,
-    "column_pins": 32
+    "row_pins": 32,
+    "column_pins": 16
   }
 }

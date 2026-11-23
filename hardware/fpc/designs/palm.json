@@ -1,8 +1,9 @@
 {
   "schema_version": "tactile-fpc-design/v1",
-  "project_name": "hand-palm-16x22",
+  "template_id": "surface_matrix_v1",
+  "project_name": "hand-palm-16x25",
   "matrix": {
-    "rows": 22,
+    "rows": 25,
     "columns": 16,
     "pitch_x_mm": 4.5,
     "pitch_y_mm": 4.0,
@@ -13,8 +14,8 @@
     "row_sides": "both"
   },
   "tail": {
-    "top_length_mm": 30,
-    "bottom_length_mm": 40,
+    "top_length_mm": 120,
+    "bottom_length_mm": 130,
     "row_side": "bottom",
     "column_side": "bottom"
   },

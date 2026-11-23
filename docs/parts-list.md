@@ -1,6 +1,6 @@
 # Parts list
 
-**Status:** draft v2.0, 2026-11-22. Follows [hardware-design.md](hardware-design.md) v0.6.
+**Status:** draft v2.3, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.9.
 
 Read this first:
 
@@ -34,7 +34,7 @@ The stock board and the Arduino Nano are **not** on this list. Rev 1 reads the s
 |---|---|---|---|---|---|---|
 | 1 | Stock V2 pad, top + bottom FPC (12 x 32) | 5 pairs | Custom FPC fab | ~US$2.5 / pair at ~100 units (guide), more at 5 | **not ordered** | ~2 weeks (est.). Test article for rev 1. Gerbers in `references/guide-doc/files/`. Order as flex, 0.2 mm, gold fingers yes, finger thickness 0.3 mm |
 | 2 | Velostat / Linqstat sheet (Adafruit #1361) | 2 (user choice; 1 covers the design) | Abra Electronics (Montreal), code 1361-ADA | US$8.69 each, shown in stock 2026-11-19 **[src]** | in Abra cart x1 with bench tools (guest cart, not bought). Cart 2026-11-20 [src]: US$67.55 subtotal + US$18.65 shipping (Purolator Ground or Canada Post, same price, 2 to 5 days) + US$11.20 tax = **US$97.40** | **One sheet is enough [calc]:** a 280 x 280 mm sheet is 784 cm², the hand needs 150 to 200 cm² and five stock pads about 77 cm² (5 x 24 x 64 mm), and the guide uses 0.05 sheet per pad. The earlier quantity of 2 was a spare. Adafruit itself is out of stock (user, 2026-11-19). DigiKey.ca: 0 in stock, C$7.35, restock date already past. Mouser.ca (485-1361): 0 in stock, C$7.13, next delivery expected 2027-02-19 [src 2026-11-20]. **Abra has a US$45.50 minimum order subtotal**, so one sheet cannot be bought alone there. eBay.ca seller bk_supply_us (Taiwan, 171 ratings): a 14 x 7 cm piece at US$6.99 + US$8.98 shipping (about C$22.90, only 98 cm², too small for the hand), and a 30 x 20 cm sheet listed from C$21.50 + C$12.88 shipping (US$14.99 + US$8.98, about C$34.38; listing says 3M/SCS, 4 mil; **delivery estimate Jan 4 to Jan 26, 2027**; last one). eBay.ca seller pandytech (France, 81 ratings, joined 2018), item 398184167778: **30 x 30 cm at EUR 15.90 + EUR 12.00 shipping, about C$43.88 [calc], delivery estimate Nov 26 to Dec 14**, last one; thickness not stated; 10 x 10 cm is EUR 7.90 + EUR 12.00. Also checked 2026-11-20 and out of stock or not taking orders: Lee's Electronic (C$9.75 listed), Newark Canada (C$6.75, 6 week lead), Pimoroni, SpikenzieLabs, Chicago Electronic Distributors, Elmwood. Caplinq (Linqstat maker) storefront timed out. RobotShop.ca: "coming soon". amazon.ca: $106.60. The AliExpress "Velostat" listing (1005013360889148) is a 0.3 mm carbon-nanotube silicone sheet at C$39.18 + C$30 shipping, **a different material, do not substitute**. Abra's page describes the sheet as 12 x 12 in, 8 mil, where Adafruit's says 11 x 11 in, 4 mil: measure the thickness on arrival, it affects the taxel resistance [2] |
-| 3 | Self-adhesive laminating sheets, **A6** (4.1 x 5.8 in), 50 pack | 1 pack | 1005012144527279, A6 GLOSSY | C$7.98 | ordered | **Smaller than the guide's 9 x 12 in sheets.** A6 is 105 x 148 mm: covers the 24 x 64 mm stock pad and a finger pad, and the palm pad as designed (76.6 x 93.2 mm without its tail, design doc 4.6), leaving 14 mm of border each side and 27 mm each end [calc]. If a later palm design does not fit, tile two sheets with a butt joint placed on a masked crease line, and offset the top and bottom seams. An overlap adds a thickness step that preloads a line of taxels [est]. 10-sheet A4 packs are C$7.75 to C$8.99, mostly holographic |
+| 3 | Self-adhesive laminating sheets, **A6** (4.1 x 5.8 in), 50 pack | 1 pack | 1005012144527279, A6 GLOSSY | C$7.98 | ordered | **Smaller than the guide's 9 x 12 in sheets.** A6 is 105 x 148 mm: covers the 24 x 64 mm stock pad and a finger pad, and the palm pad as designed (77.4 x 105.3 mm without its tail, design doc 4.6), leaving 14 mm of border each side and 21 mm each end [calc]. If a later palm design does not fit, tile two sheets with a butt joint placed on a masked crease line, and offset the top and bottom seams. An overlap adds a thickness step that preloads a line of taxels [est]. 10-sheet A4 packs are C$7.75 to C$8.99, mostly holographic |
 | 4 | Polyimide tape, **20 mm** x 33 m | 1 roll | 1005007444574552, 20mm | C$6.72 | ordered | Seals the border of the pad sandwich (guide: "seal the border with polyimide tape"). Folded over an edge that is about 10 mm per face, enough for a 24 x 64 mm pad **[est]**. Guide used 100 mm. Other widths: 10 mm C$5.19, 25 mm C$7.59, 50 mm C$11.58 |
 | 5 | Copper foil tape, **20 mm** x 10 m, double-sided conductive | 1 roll | 1005004198190390, 10 meters / 20mm | C$7.35 in cart (C$5.08 on the item page as a one-time offer) | ordered | Not part of the sensor. Makes two electrodes for the Velostat resistance measurement (decision [2]). Other widths: 5 mm C$2.05, 10 mm C$2.91, 50 mm C$11.72. Check conductivity through two overlapped strips |
 | 6 | FFC cable 32 pin, 0.5 mm, **B type (reverse)**, 250 mm, 10 pcs | 1 pack | 1005004140412156 (CanHui Store, Choice), 250mm / 32P / 0.5MM / B-type(Reverse) | C$5.14, free shipping | ordered | Stock pad drive tail. Same spec as the guide's cable (32 pin, B type, 250 mm). Listing image defines B type as reverse contact and A type as same-side contact |
@@ -42,7 +42,7 @@ The stock board and the Arduino Nano are **not** on this list. Rev 1 reads the s
 | 8a | FFC extender board, 32 pin, 0.5 mm, 2 pcs | 1 pack | 1005006659238679 (XMS Store, Choice), 32P / 0.5MM / 2PCS | C$3.39, free shipping | ordered | Replaces the guide's listing (1005001848723233, C$1.32 each but C$6.26 shipping for four boards) |
 | 8b | FFC extender board, 16 pin, 0.5 mm, 2 pcs | 1 pack | Same listing, 16P / 0.5MM / 2PCS | C$2.92, free shipping | ordered | One review on the listing reports a 16 pin board arriving for a 15 pin order, so count the contacts on arrival |
 | 9 | Adafruit compact FFC extenders (guide IDs 10, 11, US$0.95 each) | 0 | Adafruit #4523, #5203 | | **not needed** | **Verified against the guide 2026-11-20 [src].** Its note under the BOM: "We also provide an alternative extender from AliExpress (ID 12) that is easier to install, although it is bulkier. When ordering from AliExpress, select the 16-pin and 32-pin specifications." So 8a/8b replace these. Two more facts from Adafruit's pages: the guide's labels are swapped (#4523 is the **40** pin part, #5203 the **20** pin), and both need type A (same-side) cables, which the guide's 32 pin B type cable is not |
-| 10 | STM32G431 dev board: WeAct STM32G431CBU6 core board | 2 | 1005006552207317 (WeAct Studio Official Store), STM32G431CBU6 | C$8.89 each | ordered x2 | **Proposed, decision [5] is not closed.** Added because the user asked for everything in one cart. USB-C on board. Firmware can probably be loaded over USB without a debug probe **[est]**. Its pinout has to be checked against the pin map (decision [9]) |
+| 10 | STM32G431 dev board: WeAct STM32G431CBU6 core board | 2 | 1005006552207317 (WeAct Studio Official Store), STM32G431CBU6 | C$8.89 each | ordered x2 | **Decision [5] closed 2026-11-22 by the generated board, which is built around this part.** Added because the user asked for everything in one cart. USB-C on board. Firmware can probably be loaded over USB without a debug probe **[est]**. Its pinout has to be checked against the pin map (decision [9]) |
 | 11 | Force reference for calibration | 0 | User's own gram scale | $0 | nothing to buy | Design doc 4.10. Press the pad on the scale and read the force off it. Check the scale's range covers a firm fingertip press |
 
 **AliExpress order, cart total before checkout 2026-11-20 [src: cart page]: C$55.36** = C$55.49 items, less C$0.13 discount, **shipping free**, before tax. Every line is a "Choice" item.
@@ -89,26 +89,28 @@ Dev board alternatives for #10 (decision [5] is still open):
 
 - **WeAct STM32G431CBU6 core board** is what is in the cart, see row 10.
 - **ST NUCLEO-G431KB.** amazon.ca lists it at $185.61 (B0GHXZHS74), a reseller markup. Get a distributor price (DigiKey.ca / Mouser.ca), not checked. Built-in debugger. To verify in ST's user manual: I believe its USB connector goes to the debugger only, not to the MCU's USB pins.
-- The rev 1 board carries its own USB-C wired to the MCU, so either works.
+- The generated reader board has no USB-C of its own. It uses the WeAct board's connector (design doc 4.13).
 
 ---
 
-## 2. Rev 1 reading board (order when the PCB is designed)
+## 2. Rev 1 reading board (generated, not ordered: see `hardware/rev1-reader/`)
+
+Quantities below are per board, from `hardware/rev1-reader/fab/bom.csv` **[src]**. Assembly is by hand.
 
 All placed by the fab unless noted. Lead time is with the board, about 2 weeks.
 
 | Part | Qty | Source | Notes |
 |---|---|---|---|
-| Rev 1 reading board PCB + assembly | 5 | Custom PCB | Socket for the dev board |
+| Rev 1 reading board, bare PCB, 99 x 69 mm, 4 layers | fab minimum | PCBWay | Upload `hardware/rev1-reader/fab/touchy-rev1-reader-gerbers.zip`. Order settings are in that folder's README. Not quoted |
 | CD74HC4067M96 16:1 analog mux | 4 | LCSC C496123 | Same part as the original |
 | SN74HC595NSR shift register | 4, or ~24 **TBD [3]** | LCSC C191873 | 24 if each pad gets its own set |
-| Pulldown resistor, 1% | 56 | LCSC | Value **TBD [2]**, 10k placeholder. 0603 or resistor arrays |
+| Pulldown resistor, 1%, 0603 | 64 | LCSC | Value **TBD [2]**, 10k placeholder. Can be fitted after the Velostat measurement |
 | 100 nF decoupling caps | ~10 to 30 | LCSC | One per IC |
 | Bulk caps + VDDA filter (ferrite bead, 1 µF, 10 µF) | a few | LCSC | |
-| FFC connector 32 pin (THD0515-32CL-SN), one per pad port | 6 **proposed [6]** | LCSC C283153 | Original part and pinout. The palm port doubles as the stock-pad port |
-| FFC connector 16 pin (FFC05001-16SBB124W5M), one per pad port | 6 **proposed [6]** | LCSC C2856801 | Original part and pinout. Finger ports wire 8 of the 16 pins |
-| USB-C receptacle + 2x 5.1k CC resistors | 1 | LCSC | Wired to the MCU's own USB pins |
-| Pin sockets for the dev board | 2 rows | LCSC, **placed by the fab** (through-hole) | Agreed 2026-11-22. Roughly US$0.66 of assembly per board plus US$3.50 per order at JLCPCB's listed rates **[calc, not quoted]**. Pick an LCSC-stocked part whose pitch and row count match the WeAct board |
+| FFC connector 32 pin (THD0515-32CL-SN) | 2 (J1 front, J6 back, optional) | LCSC C283153 | Original part and pinout. A glove board would need 6 (design doc 4.13) |
+| FFC connector 16 pin (FFC05001-16SBB124W5M) | 4 (J2 to J5) | LCSC C2856801 | Original part and pinout. A glove board would need 6 |
+| 0 Ω links (0603) and 10k pull-up | 4 + 1 | LCSC | ADC filter links R65 to R68, output-enable pull-up R69. No USB-C part: the WeAct board's connector is used |
+| 2x12 female pin socket, 2.54 mm | 2 | LCSC or Amazon | **Hand-soldered** (generated board, supersedes the fab-placed plan of 2026-11-22). Check the row spacing against the WeAct board on the 1:1 print |
 | Test points: ADC inputs, one drive line, 3.3 VA, GND | ~8 | on PCB | For the droop and noise measurements |
 | Debug probe (ST-LINK) | 1 | Amazon / distributor | Only if the dev board has none |
 | USB-C cable | 1 | Amazon | |
@@ -119,15 +121,15 @@ All placed by the fab unless noted. Lead time is with the board, about 2 weeks.
 
 | Part | Qty per hand | Source | Lead (est.) | Notes |
 |---|---|---|---|---|
-| Long finger pad, top + bottom FPC (28 x 8, 2.5 x 2 mm pitch, 71.6 x 21.9 mm body) | 3 (index, middle, ring) | Custom FPC | ~2 weeks (est.) | `hardware/fpc/build/finger_long__*_gerber.zip`. **Proposed, not ordered** |
-| Short finger pad, top + bottom FPC (24 x 8, 2.5 x 2 mm pitch, 61.6 x 21.3 mm body) | 1 (little) | Custom FPC | ~2 weeks (est.) | `finger_short__*_gerber.zip` |
-| Thumb pad, top + bottom FPC (18 x 8, 2.5 x 2 mm pitch, 46.6 x 20.5 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `thumb__*_gerber.zip`. Own design **proposed [7]** |
-| Palm pad, top + bottom FPC (22 x 16, 4 x 4.5 mm pitch, 76.6 x 93.2 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `palm__*_gerber.zip`. Largest panel, expect a higher unit price. Not quoted |
-| FFC cables, 0.5 mm | 6x 32 pin + 6x 16 pin **proposed [6]** | Section 1 rows 6 and 7 (10 of each ordered) | ordered | Every hand pad uses the stock 32 + 16 pin pair, so the cables already ordered cover one hand. Lengths (250 and 150 mm) and A/B type against each tail are **not checked** |
-| FFC extenders | 6x 32 pin + 6x 16 pin **proposed [6]** | AliExpress (see section 1, 8a/8b) | 1 to 3 weeks (est.) | The tails are 25 to 40 mm and only reach the back of the finger or the wrist. Only 2 of each are ordered (rows 8a, 8b), so one hand needs 4 more of each if this routing is kept |
+| Long finger pad, top + bottom FPC (32 x 8, 2.5 x 2 mm pitch, 81.6 x 22.7 mm body) | 3 (index, middle, ring) | Custom FPC | ~2 weeks (est.) | `hardware/fpc/build/finger_long__*_gerber.zip`. **Proposed, not ordered** |
+| Short finger pad, top + bottom FPC (28 x 8, 2.5 x 2 mm pitch, 71.6 x 21.9 mm body) | 1 (little) | Custom FPC | ~2 weeks (est.) | `finger_short__*_gerber.zip` |
+| Thumb pad, top + bottom FPC (29 x 8, 2.5 x 2 mm pitch, 76.4 x 24.0 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `thumb__*_gerber.zip`. Own design **proposed [7]** |
+| Palm pad, top + bottom FPC (25 x 16, 4 x 4.5 mm pitch, 77.4 x 105.3 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `palm__*_gerber.zip`. Largest panel, expect a higher unit price. Not quoted |
+| FFC cables, 0.5 mm | 0 for the hand **proposed [6]** | | | The hand pads' tails plug straight into the board (design doc 4.12). The cables in section 1 rows 6 and 7 are for the stock pad |
+| FFC extenders | 0 for the hand **proposed [6]** | | | Same reason. The two of each already ordered (rows 8a, 8b) cover the stock pad |
 | Glove: Coyaho white cotton, one size, 21.8 cm long | 1 of the 3 pairs | amazon.ca B07ZMXNCQ5 | **owned** (bought 2026-10-29, user) | C$9.00 for 3 pairs as listed 2026-11-22 **[src]**. Cotton and polyester, no size chart. Pad attachment proposed in design doc 4.6 |
 
-Four designs, eight FPC files (top and bottom of each). If decision [6] goes to one shared drive FPC for the whole hand, the first three rows change: one large drive FPC plus a sense FPC per pad. **Print the 1:1 sheets in `hardware/fpc/build/` and try them on the glove before ordering.**
+Four designs, eight FPC files (top and bottom of each). Tails are 100 to 160 mm long, so the boards are 172 to 235 mm long overall. If decision [6] goes to one shared drive FPC for the whole hand, the first three rows change: one large drive FPC plus a sense FPC per pad. **Print the 1:1 sheets in `hardware/fpc/build/` and try them on the glove before ordering.**
 
 Same order options as the guide: flex, 0.2 mm, gold fingers, 0.3 mm finger thickness. Fabs usually have a minimum of about 5 pieces (est.), so one order should cover spares and a second hand. Velostat, laminating sheets and tape come from section 1.
 
@@ -145,6 +147,9 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 
 ## 5. Changelog
 
+- **v2.3, 2026-11-23:** section 2 now follows the generated reader board's BOM: PCBWay bare boards, hand assembly, 64 pulldowns, two 32 pin and four 16 pin connectors, no USB-C part. Dev board choice closed.
+- **v2.2, 2026-11-23:** hand pads now have long tails that plug straight into the board (design doc 4.12), so the hand needs no extenders or FFC cables. Those stay for the stock pad only.
+- **v2.1, 2026-11-23:** hand pads resized to the user's hand after a paper try-on (design doc v0.7): section 3 sizes updated, thumb tails now 70 and 80 mm.
 - **v2.0, 2026-11-22:** hand pads designed: section 3 now lists the four real designs with sizes and Gerber paths. Glove recorded as owned. Board connectors become six 32 + 16 pin pairs (proposed), pulldowns 62 → 56.
 - **v1.9, 2026-11-22:** dev-board pin sockets move to fab assembly.
 - **v1.8, 2026-11-22:** Added the amazon.ca bench cart: BEEYUIHF liquid flux (flux returns, as liquid rather than the Abra pen) and the helping hands (cut from 2 to 1). Solder price comparison with Abra.
