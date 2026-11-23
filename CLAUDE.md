@@ -12,6 +12,7 @@ Read these at the start of every chat. The user should not have to repeat them.
 
 ## How the docs work
 
+- `docs/HANDOFF.md`: **read this first in a new chat.** Where the project stands, what is open, what to do next. Update it at the end of any session that changes that.
 - `docs/reference-notes.md`: facts about the original FlexiTac, each with a source.
 - `docs/hardware-design.md`: the user's design and the reasoning. Each layer is previous / gap / fix / evaluate.
 - `docs/parts-list.md`: follows the design doc. Every part has a source and a lead time.
