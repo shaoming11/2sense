@@ -1,0 +1,16 @@
+Reference,Qty,Value / part,Footprint,Note
+"U1, U2, U3, U4",4,SN74HC595NSR,SO-16_5.3x10.2mm_P1.27mm,"TI NS package (5.3 mm body), LCSC C191873"
+C1..C8,8,100n,C_0603_1608Metric_Pad1.08x0.95mm_HandSolder,
+J1,1,THD0515-32CL-SN,FFC-SMD_32P-P0.50_THD0515-32CL-SN,"32P 0.5 mm FFC, LCSC C283153"
+J6,1,THD0515-32CL-SN,FFC-SMD_32P-P0.50_THD0515-32CL-SN,"32P 0.5 mm FFC, LCSC C283153 (bottom side, optional)"
+"U5, U6, U7, U8",4,CD74HC4067M96,SOIC-24W_7.5x15.4mm_P1.27mm,"SOIC-24 wide, LCSC C496123"
+"J2, J3, J4, J5",4,FFC05001-16SBB124W5M,FFC-SMD_FFC05001-16SBB124W5M,"16P 0.5 mm FFC, LCSC C2856801"
+R1..R64,64,10k,R_0603_1608Metric,"sense pulldown, value TBD after Velostat measurement"
+"R65, R66, R67, R68",4,0R,R_0603_1608Metric_Pad0.98x0.95mm_HandSolder,"ADC filter series R, 0R link by default"
+"C9, C10, C11, C12",4,DNP,C_0603_1608Metric_Pad1.08x0.95mm_HandSolder,"ADC filter shunt C, leave empty at first"
+A1,1,WeAct STM32G431CBU6 core board,WeAct_G431_mini_socket,plugs into 2x 2x12 2.54 mm female sockets
+R69,1,10k,R_0603_1608Metric_Pad0.98x0.95mm_HandSolder,OE pull-up: drive outputs off until firmware enables them
+C13,1,10u,C_0805_2012Metric_Pad1.18x1.45mm_HandSolder,bulk cap on the 3.3 V rail
+TP6,1,TP GND,TestPoint_THT_D2.0_Drill1.0,1.0 mm hole for a wire loop
+TP7,1,TP +3V3,TestPoint_THT_D2.0_Drill1.0,1.0 mm hole for a wire loop
+(for A1),2,"2x12 female pin socket, 2.54 mm pitch",PinSocket 2x12 P2.54mm vertical,the dev board plugs into these

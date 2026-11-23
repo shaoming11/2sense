@@ -1,0 +1,650 @@
+[
+ [
+  "U1",
+  "SN74HC595NSR",
+  "SO-16_5.3x10.2mm_P1.27mm",
+  "TI NS package (5.3 mm body), LCSC C191873"
+ ],
+ [
+  "C1",
+  "100n",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  ""
+ ],
+ [
+  "U2",
+  "SN74HC595NSR",
+  "SO-16_5.3x10.2mm_P1.27mm",
+  "TI NS package (5.3 mm body), LCSC C191873"
+ ],
+ [
+  "C2",
+  "100n",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  ""
+ ],
+ [
+  "U3",
+  "SN74HC595NSR",
+  "SO-16_5.3x10.2mm_P1.27mm",
+  "TI NS package (5.3 mm body), LCSC C191873"
+ ],
+ [
+  "C3",
+  "100n",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  ""
+ ],
+ [
+  "U4",
+  "SN74HC595NSR",
+  "SO-16_5.3x10.2mm_P1.27mm",
+  "TI NS package (5.3 mm body), LCSC C191873"
+ ],
+ [
+  "C4",
+  "100n",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  ""
+ ],
+ [
+  "J1",
+  "THD0515-32CL-SN",
+  "FFC-SMD_32P-P0.50_THD0515-32CL-SN",
+  "32P 0.5 mm FFC, LCSC C283153"
+ ],
+ [
+  "J6",
+  "THD0515-32CL-SN",
+  "FFC-SMD_32P-P0.50_THD0515-32CL-SN",
+  "32P 0.5 mm FFC, LCSC C283153 (bottom side, optional)"
+ ],
+ [
+  "TP5",
+  "TP SC32",
+  "TestPad_D1.5",
+  "test pad"
+ ],
+ [
+  "U5",
+  "CD74HC4067M96",
+  "SOIC-24W_7.5x15.4mm_P1.27mm",
+  "SOIC-24 wide, LCSC C496123"
+ ],
+ [
+  "J2",
+  "FFC05001-16SBB124W5M",
+  "FFC-SMD_FFC05001-16SBB124W5M",
+  "16P 0.5 mm FFC, LCSC C2856801"
+ ],
+ [
+  "R1",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R2",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R3",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R4",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R5",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R6",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R7",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R8",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R9",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R10",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R11",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R12",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R13",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R14",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R15",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R16",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "C5",
+  "100n",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  ""
+ ],
+ [
+  "R65",
+  "0R",
+  "R_0603_1608Metric_Pad0.98x0.95mm_HandSolder",
+  "ADC filter series R, 0R link by default"
+ ],
+ [
+  "C9",
+  "DNP",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  "ADC filter shunt C, leave empty at first"
+ ],
+ [
+  "TP1",
+  "TP MUX_A",
+  "TestPad_D1.5",
+  "test pad"
+ ],
+ [
+  "U6",
+  "CD74HC4067M96",
+  "SOIC-24W_7.5x15.4mm_P1.27mm",
+  "SOIC-24 wide, LCSC C496123"
+ ],
+ [
+  "J3",
+  "FFC05001-16SBB124W5M",
+  "FFC-SMD_FFC05001-16SBB124W5M",
+  "16P 0.5 mm FFC, LCSC C2856801"
+ ],
+ [
+  "R17",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R18",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R19",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R20",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R21",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R22",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R23",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R24",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R25",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R26",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R27",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R28",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R29",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R30",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R31",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R32",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "C6",
+  "100n",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  ""
+ ],
+ [
+  "R66",
+  "0R",
+  "R_0603_1608Metric_Pad0.98x0.95mm_HandSolder",
+  "ADC filter series R, 0R link by default"
+ ],
+ [
+  "C10",
+  "DNP",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  "ADC filter shunt C, leave empty at first"
+ ],
+ [
+  "TP2",
+  "TP MUX_B",
+  "TestPad_D1.5",
+  "test pad"
+ ],
+ [
+  "U7",
+  "CD74HC4067M96",
+  "SOIC-24W_7.5x15.4mm_P1.27mm",
+  "SOIC-24 wide, LCSC C496123"
+ ],
+ [
+  "J4",
+  "FFC05001-16SBB124W5M",
+  "FFC-SMD_FFC05001-16SBB124W5M",
+  "16P 0.5 mm FFC, LCSC C2856801"
+ ],
+ [
+  "R33",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R34",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R35",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R36",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R37",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R38",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R39",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R40",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R41",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R42",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R43",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R44",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R45",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R46",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R47",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R48",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "C7",
+  "100n",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  ""
+ ],
+ [
+  "R67",
+  "0R",
+  "R_0603_1608Metric_Pad0.98x0.95mm_HandSolder",
+  "ADC filter series R, 0R link by default"
+ ],
+ [
+  "C11",
+  "DNP",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  "ADC filter shunt C, leave empty at first"
+ ],
+ [
+  "TP3",
+  "TP MUX_C",
+  "TestPad_D1.5",
+  "test pad"
+ ],
+ [
+  "U8",
+  "CD74HC4067M96",
+  "SOIC-24W_7.5x15.4mm_P1.27mm",
+  "SOIC-24 wide, LCSC C496123"
+ ],
+ [
+  "J5",
+  "FFC05001-16SBB124W5M",
+  "FFC-SMD_FFC05001-16SBB124W5M",
+  "16P 0.5 mm FFC, LCSC C2856801"
+ ],
+ [
+  "R49",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R50",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R51",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R52",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R53",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R54",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R55",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R56",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R57",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R58",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R59",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R60",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R61",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R62",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R63",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "R64",
+  "10k",
+  "R_0603_1608Metric",
+  "sense pulldown, value TBD after Velostat measurement"
+ ],
+ [
+  "C8",
+  "100n",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  ""
+ ],
+ [
+  "R68",
+  "0R",
+  "R_0603_1608Metric_Pad0.98x0.95mm_HandSolder",
+  "ADC filter series R, 0R link by default"
+ ],
+ [
+  "C12",
+  "DNP",
+  "C_0603_1608Metric_Pad1.08x0.95mm_HandSolder",
+  "ADC filter shunt C, leave empty at first"
+ ],
+ [
+  "TP4",
+  "TP MUX_D",
+  "TestPad_D1.5",
+  "test pad"
+ ],
+ [
+  "A1",
+  "WeAct STM32G431CBU6 core board",
+  "WeAct_G431_mini_socket",
+  "plugs into 2x 2x12 2.54 mm female sockets"
+ ],
+ [
+  "R69",
+  "10k",
+  "R_0603_1608Metric_Pad0.98x0.95mm_HandSolder",
+  "OE pull-up: drive outputs off until firmware enables them"
+ ],
+ [
+  "C13",
+  "10u",
+  "C_0805_2012Metric_Pad1.18x1.45mm_HandSolder",
+  "bulk cap on the 3.3 V rail"
+ ],
+ [
+  "TP6",
+  "TP GND",
+  "TestPoint_THT_D2.0_Drill1.0",
+  "1.0 mm hole for a wire loop"
+ ],
+ [
+  "TP7",
+  "TP +3V3",
+  "TestPoint_THT_D2.0_Drill1.0",
+  "1.0 mm hole for a wire loop"
+ ],
+ [
+  "H1",
+  "M3",
+  "MountingHole_3.2mm_M3",
+  ""
+ ],
+ [
+  "H2",
+  "M3",
+  "MountingHole_3.2mm_M3",
+  ""
+ ],
+ [
+  "H3",
+  "M3",
+  "MountingHole_3.2mm_M3",
+  ""
+ ],
+ [
+  "H4",
+  "M3",
+  "MountingHole_3.2mm_M3",
+  ""
+ ]
+]

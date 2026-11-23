@@ -1,0 +1,920 @@
+{
+ "mcu": {
+  "MUX_A (ADC1_IN3)": "PA2",
+  "MUX_B (ADC1_IN4)": "PA3",
+  "MUX_C (ADC2_IN3)": "PA6",
+  "MUX_D (ADC2_IN4)": "PA7",
+  "MUX_S0": "PA0",
+  "MUX_S1": "PA1",
+  "MUX_S2": "PA4",
+  "MUX_S3": "PA5",
+  "SPI1_SCK -> SRCLK": "PB3",
+  "SPI1_MOSI -> SER": "PB5",
+  "RCLK (latch)": "PB7",
+  "OE (active low, pulled up)": "PB9"
+ },
+ "drive": [
+  {
+   "line": "SC1",
+   "J1_pin": 1,
+   "J6_pin": 32,
+   "chip": "U1",
+   "output": "QA",
+   "shift_bit": 0
+  },
+  {
+   "line": "SC2",
+   "J1_pin": 2,
+   "J6_pin": 31,
+   "chip": "U1",
+   "output": "QB",
+   "shift_bit": 1
+  },
+  {
+   "line": "SC3",
+   "J1_pin": 3,
+   "J6_pin": 30,
+   "chip": "U1",
+   "output": "QC",
+   "shift_bit": 2
+  },
+  {
+   "line": "SC4",
+   "J1_pin": 4,
+   "J6_pin": 29,
+   "chip": "U1",
+   "output": "QD",
+   "shift_bit": 3
+  },
+  {
+   "line": "SC5",
+   "J1_pin": 5,
+   "J6_pin": 28,
+   "chip": "U1",
+   "output": "QE",
+   "shift_bit": 4
+  },
+  {
+   "line": "SC6",
+   "J1_pin": 6,
+   "J6_pin": 27,
+   "chip": "U1",
+   "output": "QF",
+   "shift_bit": 5
+  },
+  {
+   "line": "SC7",
+   "J1_pin": 7,
+   "J6_pin": 26,
+   "chip": "U1",
+   "output": "QG",
+   "shift_bit": 6
+  },
+  {
+   "line": "SC8",
+   "J1_pin": 8,
+   "J6_pin": 25,
+   "chip": "U1",
+   "output": "QH",
+   "shift_bit": 7
+  },
+  {
+   "line": "SC9",
+   "J1_pin": 9,
+   "J6_pin": 24,
+   "chip": "U2",
+   "output": "QA",
+   "shift_bit": 8
+  },
+  {
+   "line": "SC10",
+   "J1_pin": 10,
+   "J6_pin": 23,
+   "chip": "U2",
+   "output": "QB",
+   "shift_bit": 9
+  },
+  {
+   "line": "SC11",
+   "J1_pin": 11,
+   "J6_pin": 22,
+   "chip": "U2",
+   "output": "QC",
+   "shift_bit": 10
+  },
+  {
+   "line": "SC12",
+   "J1_pin": 12,
+   "J6_pin": 21,
+   "chip": "U2",
+   "output": "QD",
+   "shift_bit": 11
+  },
+  {
+   "line": "SC13",
+   "J1_pin": 13,
+   "J6_pin": 20,
+   "chip": "U2",
+   "output": "QE",
+   "shift_bit": 12
+  },
+  {
+   "line": "SC14",
+   "J1_pin": 14,
+   "J6_pin": 19,
+   "chip": "U2",
+   "output": "QF",
+   "shift_bit": 13
+  },
+  {
+   "line": "SC15",
+   "J1_pin": 15,
+   "J6_pin": 18,
+   "chip": "U2",
+   "output": "QG",
+   "shift_bit": 14
+  },
+  {
+   "line": "SC16",
+   "J1_pin": 16,
+   "J6_pin": 17,
+   "chip": "U2",
+   "output": "QH",
+   "shift_bit": 15
+  },
+  {
+   "line": "SC17",
+   "J1_pin": 17,
+   "J6_pin": 16,
+   "chip": "U3",
+   "output": "QA",
+   "shift_bit": 16
+  },
+  {
+   "line": "SC18",
+   "J1_pin": 18,
+   "J6_pin": 15,
+   "chip": "U3",
+   "output": "QB",
+   "shift_bit": 17
+  },
+  {
+   "line": "SC19",
+   "J1_pin": 19,
+   "J6_pin": 14,
+   "chip": "U3",
+   "output": "QC",
+   "shift_bit": 18
+  },
+  {
+   "line": "SC20",
+   "J1_pin": 20,
+   "J6_pin": 13,
+   "chip": "U3",
+   "output": "QD",
+   "shift_bit": 19
+  },
+  {
+   "line": "SC21",
+   "J1_pin": 21,
+   "J6_pin": 12,
+   "chip": "U3",
+   "output": "QE",
+   "shift_bit": 20
+  },
+  {
+   "line": "SC22",
+   "J1_pin": 22,
+   "J6_pin": 11,
+   "chip": "U3",
+   "output": "QF",
+   "shift_bit": 21
+  },
+  {
+   "line": "SC23",
+   "J1_pin": 23,
+   "J6_pin": 10,
+   "chip": "U3",
+   "output": "QG",
+   "shift_bit": 22
+  },
+  {
+   "line": "SC24",
+   "J1_pin": 24,
+   "J6_pin": 9,
+   "chip": "U3",
+   "output": "QH",
+   "shift_bit": 23
+  },
+  {
+   "line": "SC25",
+   "J1_pin": 25,
+   "J6_pin": 8,
+   "chip": "U4",
+   "output": "QA",
+   "shift_bit": 24
+  },
+  {
+   "line": "SC26",
+   "J1_pin": 26,
+   "J6_pin": 7,
+   "chip": "U4",
+   "output": "QB",
+   "shift_bit": 25
+  },
+  {
+   "line": "SC27",
+   "J1_pin": 27,
+   "J6_pin": 6,
+   "chip": "U4",
+   "output": "QC",
+   "shift_bit": 26
+  },
+  {
+   "line": "SC28",
+   "J1_pin": 28,
+   "J6_pin": 5,
+   "chip": "U4",
+   "output": "QD",
+   "shift_bit": 27
+  },
+  {
+   "line": "SC29",
+   "J1_pin": 29,
+   "J6_pin": 4,
+   "chip": "U4",
+   "output": "QE",
+   "shift_bit": 28
+  },
+  {
+   "line": "SC30",
+   "J1_pin": 30,
+   "J6_pin": 3,
+   "chip": "U4",
+   "output": "QF",
+   "shift_bit": 29
+  },
+  {
+   "line": "SC31",
+   "J1_pin": 31,
+   "J6_pin": 2,
+   "chip": "U4",
+   "output": "QG",
+   "shift_bit": 30
+  },
+  {
+   "line": "SC32",
+   "J1_pin": 32,
+   "J6_pin": 1,
+   "chip": "U4",
+   "output": "QH",
+   "shift_bit": 31
+  }
+ ],
+ "sense": [
+  {
+   "index": 0,
+   "net": "SNS0",
+   "connector": "J2",
+   "pin": 1,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 0,
+   "pulldown": "R1"
+  },
+  {
+   "index": 1,
+   "net": "SNS1",
+   "connector": "J2",
+   "pin": 2,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 1,
+   "pulldown": "R2"
+  },
+  {
+   "index": 2,
+   "net": "SNS2",
+   "connector": "J2",
+   "pin": 3,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 2,
+   "pulldown": "R3"
+  },
+  {
+   "index": 3,
+   "net": "SNS3",
+   "connector": "J2",
+   "pin": 4,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 3,
+   "pulldown": "R4"
+  },
+  {
+   "index": 4,
+   "net": "SNS4",
+   "connector": "J2",
+   "pin": 5,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 4,
+   "pulldown": "R5"
+  },
+  {
+   "index": 5,
+   "net": "SNS5",
+   "connector": "J2",
+   "pin": 6,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 5,
+   "pulldown": "R6"
+  },
+  {
+   "index": 6,
+   "net": "SNS6",
+   "connector": "J2",
+   "pin": 7,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 6,
+   "pulldown": "R7"
+  },
+  {
+   "index": 7,
+   "net": "SNS7",
+   "connector": "J2",
+   "pin": 8,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 7,
+   "pulldown": "R8"
+  },
+  {
+   "index": 8,
+   "net": "SNS8",
+   "connector": "J2",
+   "pin": 9,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 8,
+   "pulldown": "R9"
+  },
+  {
+   "index": 9,
+   "net": "SNS9",
+   "connector": "J2",
+   "pin": 10,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 9,
+   "pulldown": "R10"
+  },
+  {
+   "index": 10,
+   "net": "SNS10",
+   "connector": "J2",
+   "pin": 11,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 10,
+   "pulldown": "R11"
+  },
+  {
+   "index": 11,
+   "net": "SNS11",
+   "connector": "J2",
+   "pin": 12,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 11,
+   "pulldown": "R12"
+  },
+  {
+   "index": 12,
+   "net": "SNS12",
+   "connector": "J2",
+   "pin": 13,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 12,
+   "pulldown": "R13"
+  },
+  {
+   "index": 13,
+   "net": "SNS13",
+   "connector": "J2",
+   "pin": 14,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 13,
+   "pulldown": "R14"
+  },
+  {
+   "index": 14,
+   "net": "SNS14",
+   "connector": "J2",
+   "pin": 15,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 14,
+   "pulldown": "R15"
+  },
+  {
+   "index": 15,
+   "net": "SNS15",
+   "connector": "J2",
+   "pin": 16,
+   "mux": "A",
+   "mux_ref": "U5",
+   "channel": 15,
+   "pulldown": "R16"
+  },
+  {
+   "index": 16,
+   "net": "SNS16",
+   "connector": "J3",
+   "pin": 1,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 0,
+   "pulldown": "R17"
+  },
+  {
+   "index": 17,
+   "net": "SNS17",
+   "connector": "J3",
+   "pin": 2,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 1,
+   "pulldown": "R18"
+  },
+  {
+   "index": 18,
+   "net": "SNS18",
+   "connector": "J3",
+   "pin": 3,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 2,
+   "pulldown": "R19"
+  },
+  {
+   "index": 19,
+   "net": "SNS19",
+   "connector": "J3",
+   "pin": 4,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 3,
+   "pulldown": "R20"
+  },
+  {
+   "index": 20,
+   "net": "SNS20",
+   "connector": "J3",
+   "pin": 5,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 4,
+   "pulldown": "R21"
+  },
+  {
+   "index": 21,
+   "net": "SNS21",
+   "connector": "J3",
+   "pin": 6,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 5,
+   "pulldown": "R22"
+  },
+  {
+   "index": 22,
+   "net": "SNS22",
+   "connector": "J3",
+   "pin": 7,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 6,
+   "pulldown": "R23"
+  },
+  {
+   "index": 23,
+   "net": "SNS23",
+   "connector": "J3",
+   "pin": 8,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 7,
+   "pulldown": "R24"
+  },
+  {
+   "index": 24,
+   "net": "SNS24",
+   "connector": "J3",
+   "pin": 9,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 8,
+   "pulldown": "R25"
+  },
+  {
+   "index": 25,
+   "net": "SNS25",
+   "connector": "J3",
+   "pin": 10,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 9,
+   "pulldown": "R26"
+  },
+  {
+   "index": 26,
+   "net": "SNS26",
+   "connector": "J3",
+   "pin": 11,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 10,
+   "pulldown": "R27"
+  },
+  {
+   "index": 27,
+   "net": "SNS27",
+   "connector": "J3",
+   "pin": 12,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 11,
+   "pulldown": "R28"
+  },
+  {
+   "index": 28,
+   "net": "SNS28",
+   "connector": "J3",
+   "pin": 13,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 12,
+   "pulldown": "R29"
+  },
+  {
+   "index": 29,
+   "net": "SNS29",
+   "connector": "J3",
+   "pin": 14,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 13,
+   "pulldown": "R30"
+  },
+  {
+   "index": 30,
+   "net": "SNS30",
+   "connector": "J3",
+   "pin": 15,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 14,
+   "pulldown": "R31"
+  },
+  {
+   "index": 31,
+   "net": "SNS31",
+   "connector": "J3",
+   "pin": 16,
+   "mux": "B",
+   "mux_ref": "U6",
+   "channel": 15,
+   "pulldown": "R32"
+  },
+  {
+   "index": 32,
+   "net": "SNS32",
+   "connector": "J4",
+   "pin": 1,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 0,
+   "pulldown": "R33"
+  },
+  {
+   "index": 33,
+   "net": "SNS33",
+   "connector": "J4",
+   "pin": 2,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 1,
+   "pulldown": "R34"
+  },
+  {
+   "index": 34,
+   "net": "SNS34",
+   "connector": "J4",
+   "pin": 3,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 2,
+   "pulldown": "R35"
+  },
+  {
+   "index": 35,
+   "net": "SNS35",
+   "connector": "J4",
+   "pin": 4,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 3,
+   "pulldown": "R36"
+  },
+  {
+   "index": 36,
+   "net": "SNS36",
+   "connector": "J4",
+   "pin": 5,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 4,
+   "pulldown": "R37"
+  },
+  {
+   "index": 37,
+   "net": "SNS37",
+   "connector": "J4",
+   "pin": 6,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 5,
+   "pulldown": "R38"
+  },
+  {
+   "index": 38,
+   "net": "SNS38",
+   "connector": "J4",
+   "pin": 7,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 6,
+   "pulldown": "R39"
+  },
+  {
+   "index": 39,
+   "net": "SNS39",
+   "connector": "J4",
+   "pin": 8,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 7,
+   "pulldown": "R40"
+  },
+  {
+   "index": 40,
+   "net": "SNS40",
+   "connector": "J4",
+   "pin": 9,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 8,
+   "pulldown": "R41"
+  },
+  {
+   "index": 41,
+   "net": "SNS41",
+   "connector": "J4",
+   "pin": 10,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 9,
+   "pulldown": "R42"
+  },
+  {
+   "index": 42,
+   "net": "SNS42",
+   "connector": "J4",
+   "pin": 11,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 10,
+   "pulldown": "R43"
+  },
+  {
+   "index": 43,
+   "net": "SNS43",
+   "connector": "J4",
+   "pin": 12,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 11,
+   "pulldown": "R44"
+  },
+  {
+   "index": 44,
+   "net": "SNS44",
+   "connector": "J4",
+   "pin": 13,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 12,
+   "pulldown": "R45"
+  },
+  {
+   "index": 45,
+   "net": "SNS45",
+   "connector": "J4",
+   "pin": 14,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 13,
+   "pulldown": "R46"
+  },
+  {
+   "index": 46,
+   "net": "SNS46",
+   "connector": "J4",
+   "pin": 15,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 14,
+   "pulldown": "R47"
+  },
+  {
+   "index": 47,
+   "net": "SNS47",
+   "connector": "J4",
+   "pin": 16,
+   "mux": "C",
+   "mux_ref": "U7",
+   "channel": 15,
+   "pulldown": "R48"
+  },
+  {
+   "index": 48,
+   "net": "SNS48",
+   "connector": "J5",
+   "pin": 1,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 0,
+   "pulldown": "R49"
+  },
+  {
+   "index": 49,
+   "net": "SNS49",
+   "connector": "J5",
+   "pin": 2,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 1,
+   "pulldown": "R50"
+  },
+  {
+   "index": 50,
+   "net": "SNS50",
+   "connector": "J5",
+   "pin": 3,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 2,
+   "pulldown": "R51"
+  },
+  {
+   "index": 51,
+   "net": "SNS51",
+   "connector": "J5",
+   "pin": 4,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 3,
+   "pulldown": "R52"
+  },
+  {
+   "index": 52,
+   "net": "SNS52",
+   "connector": "J5",
+   "pin": 5,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 4,
+   "pulldown": "R53"
+  },
+  {
+   "index": 53,
+   "net": "SNS53",
+   "connector": "J5",
+   "pin": 6,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 5,
+   "pulldown": "R54"
+  },
+  {
+   "index": 54,
+   "net": "SNS54",
+   "connector": "J5",
+   "pin": 7,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 6,
+   "pulldown": "R55"
+  },
+  {
+   "index": 55,
+   "net": "SNS55",
+   "connector": "J5",
+   "pin": 8,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 7,
+   "pulldown": "R56"
+  },
+  {
+   "index": 56,
+   "net": "SNS56",
+   "connector": "J5",
+   "pin": 9,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 8,
+   "pulldown": "R57"
+  },
+  {
+   "index": 57,
+   "net": "SNS57",
+   "connector": "J5",
+   "pin": 10,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 9,
+   "pulldown": "R58"
+  },
+  {
+   "index": 58,
+   "net": "SNS58",
+   "connector": "J5",
+   "pin": 11,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 10,
+   "pulldown": "R59"
+  },
+  {
+   "index": 59,
+   "net": "SNS59",
+   "connector": "J5",
+   "pin": 12,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 11,
+   "pulldown": "R60"
+  },
+  {
+   "index": 60,
+   "net": "SNS60",
+   "connector": "J5",
+   "pin": 13,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 12,
+   "pulldown": "R61"
+  },
+  {
+   "index": 61,
+   "net": "SNS61",
+   "connector": "J5",
+   "pin": 14,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 13,
+   "pulldown": "R62"
+  },
+  {
+   "index": 62,
+   "net": "SNS62",
+   "connector": "J5",
+   "pin": 15,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 14,
+   "pulldown": "R63"
+  },
+  {
+   "index": 63,
+   "net": "SNS63",
+   "connector": "J5",
+   "pin": 16,
+   "mux": "D",
+   "mux_ref": "U8",
+   "channel": 15,
+   "pulldown": "R64"
+  }
+ ],
+ "notes": [
+  "Shift 32 bits MSB-first so that the LAST bit clocked lands on QA of U1 = SC1; shift_bit k is the bit that ends up on that output when bit 0 is the last one clocked in.",
+  "Mux channel c of mux X reads sense index 16*X + c. Stock pad SRn = J2 pin n = mux A channel n-1."
+ ]
+}
