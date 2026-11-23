@@ -1,0 +1,25 @@
+{
+  "schema_version": "tactile-fpc-design/v1",
+  "project_name": "hand-palm-16x22",
+  "matrix": {
+    "rows": 22,
+    "columns": 16,
+    "pitch_x_mm": 4.5,
+    "pitch_y_mm": 4.0,
+    "taxel_width_mm": 2.0,
+    "taxel_height_mm": 2.0
+  },
+  "routing": {
+    "row_sides": "both"
+  },
+  "tail": {
+    "top_length_mm": 30,
+    "bottom_length_mm": 40,
+    "row_side": "bottom",
+    "column_side": "bottom"
+  },
+  "connector": {
+    "row_pins": 32,
+    "column_pins": 16
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "schema_version": "tactile-fpc-design/v1",
+  "project_name": "hand-thumb-8x18",
+  "matrix": {
+    "rows": 8,
+    "columns": 18,
+    "pitch_x_mm": 2.5,
+    "pitch_y_mm": 2.0,
+    "taxel_width_mm": 1.0,
+    "taxel_height_mm": 1.0
+  },
+  "routing": {
+    "row_sides": "left"
+  },
+  "tail": {
+    "top_length_mm": 35,
+    "bottom_length_mm": 25,
+    "row_side": "bottom",
+    "column_side": "bottom"
+  },
+  "connector": {
+    "row_pins": 16,
+    "column_pins": 32
+  }
+}

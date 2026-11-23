@@ -1,0 +1,7 @@
+# Downloaded reference material. Re-fetch with scripts/fetch_refs.sh
+references/FlexiTac/
+references/paper/
+references/guide-doc/files/
+.DS_Store
+# Generator output (CC BY-NC tool output). Rebuild with python3 hardware/fpc/generate.py
+hardware/fpc/build/
