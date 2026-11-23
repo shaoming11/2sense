@@ -102,7 +102,7 @@ Design doc 4.7 and 4.8.
 
 1. USB-C receptacle (a 16-pin USB 2.0 type). `CC1` and `CC2` each get their own 5.1 kΩ to GND. Without them a USB-C host will not supply power.
 2. `D+`/`D-` → the MCU's USB pins through the socket. Both `D+` pins of the receptacle join, both `D-` pins join.
-3. `VBUS` → the dev board's 5 V input. **Check first** how the dev board selects its power source, and that two USB cables (its own connector plus yours) cannot back-feed each other. This depends on decision [5].
+3. `VBUS` → the dev board's 5 V input. **Check first** how the dev board selects its power source, and that two USB cables (its own connector plus yours) cannot back-feed each other. The dev board is the WeAct STM32G431CBU6 core board (decision [5], closed 2026-11-23), so check this on WeAct's schematic.
 4. The 595s, muxes and pulldown returns all run from the **same 3.3 V that the ADC uses as reference** (design doc 4.7). On rev 1 that rail comes from the dev board's regulator. Look up that regulator's current rating and compare it with the worst-case drive current from design doc section 5.
 5. Bulk capacitor (10 µF) where 3.3 V enters your board. Test points on 3.3 V and GND.
 6. Add a `PWR_FLAG` symbol on each rail that enters through a connector. Otherwise ERC reports "power input not driven".

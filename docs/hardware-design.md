@@ -1,6 +1,6 @@
 # Hardware design: whole-hand FlexiTac readout
 
-**Status:** draft v0.9, 2026-11-23. Nothing built or measured yet. **Everything in here is a working draft and open to redesign**, including the MCU, the topology and the pad layout.
+**Status:** draft v0.10, 2026-11-23. Nothing built or measured yet. Parts bought so far are in [orders.md](orders.md). **Everything in here is a working draft and open to redesign**, including the MCU, the topology and the pad layout.
 **Companion docs:** [reference-notes.md](reference-notes.md) (what the original does, with sources), [parts-list.md](parts-list.md) (what to buy), [kicad-pcb-guide.md](kicad-pcb-guide.md) (notes on drawing the board by hand, now superseded by the generated board) and [`hardware/rev1-reader/README.md`](../hardware/rev1-reader/README.md) (the generated reader board and how to order it).
 
 How to read the confidence tags:
@@ -99,7 +99,8 @@ Each layer: what the original does, what is wrong with that for a hand, the fix,
 
 - **Previous:** Arduino Nano (ATmega328P, 16 MHz, 8-bit). **[src]**
 - **Gap:** one ADC, no native USB, 5 V only, and ~$25 of a ~$30 unit. One Nano per 512 taxels. **[src]**
-- **Fix:** STM32G431. Two ADCs, DMA, timers, native USB, 3.3 V. **[est]** on the exact feature set until I have the datasheet open. Rev 1 uses a dev board plugged into my PCB, rev 2 puts the bare chip on the board.
+- **Fix:** STM32G431. Two ADCs, DMA, timers, native USB, 3.3 V. **[est]** on the exact feature set until I have the datasheet open. Rev 1 uses a **WeAct STM32G431CBU6 core board** plugged into my PCB: two ordered 2026-11-20 at C$8.89 each, due 2026-12-05 **[src: [orders.md](orders.md)]**. Rev 2 puts the bare chip on the board.
+- **Check on arrival:** the chip marking reads STM32G431CBU6, and the board's pins match `hardware/rev1-reader/pinmap.json`.
 - **Evaluate:** scan runs with zero dropped conversions and CPU headroom to spare. Cost per taxel.
 
 ### 4.2 ADC
@@ -271,7 +272,7 @@ The sense tail is narrower (8.5 mm) and sits inside the drive tail's span. The f
 - **Previous:** UART into the Nano's USB bridge at 2 Mbaud, about 200 kB/s, which caps a 514 byte frame at 389 Hz. **[calc]**
 - **Gap:** a whole-hand frame is 2,436 bytes (1,624 taxels packed at 12 bits) to 3,584 bytes (the full 32 x 56 grid at 2 bytes a cell). At 200 kB/s that is 56 to 82 Hz. **[calc]**
 - **Fix:** native full-speed USB, roughly 1 MB/s in practice **[est]**. At 100 Hz the unpacked frame needs about 360 kB/s, so it fits with margin. **[calc]**
-- **As generated:** the reader board has no USB connector. The WeAct board's own USB-C is wired to the MCU's USB pins **[src: `hardware/rev1-reader/README.md`, checked there against WeAct's schematic]**.
+- **Board detail, checked:** the ordered WeAct board's USB-C is wired to the MCU's own USB pins **[src: `hardware/rev1-reader/README.md`, which records the check against WeAct's schematic]**. The board has no debugger on it. Still to confirm on the real board when it arrives. The generated reader board has no USB connector of its own (4.13).
 - **Evaluate:** sustained bytes/s on the host, zero gaps in the frame counter over 10 minutes.
 
 ### 4.9 Firmware and scan engine
@@ -455,11 +456,11 @@ Checking the chats against the schematic and firmware changed these points:
 | 2 | Pulldown value | 10k / other | Measure a Velostat sample with copper tape and a multimeter. The generated board can be ordered first and the resistors fitted after the measurement | 64 resistors on the generated board, droop size |
 | 3 | Droop fix | A software / B parallel 595s / C buffers | A for rev 1 | 595 count (4 vs ~24) |
 | 4 | Mux select wiring | shared / two groups | shared | Pin budget |
-| 5 | ~~Dev board~~ | | **Closed by the generated board: WeAct STM32G431CBU6 mini**, using its own USB-C (4.13) | closed |
+| 5 | ~~Dev board~~ | | **Closed 2026-11-23: WeAct STM32G431CBU6 core board**, two ordered 2026-11-20 ([orders.md](orders.md)). The Nucleo-G431KB is dropped. The generated reader board is built around it (4.13) | closed |
 | 6 | Pad-to-board connection | (a) six pads, twelve tails into a glove board with twelve connectors / (b) the same pads into a passive hub, then cables to the generated reader board / (c) one hand-shaped sheet with a few tails at the wrist | **Open again.** The pads are designed for (a) with long tails (4.12), but the generated board has six connectors (4.13). Proposed: order that board for the bench, try the pads, then choose | Glove board layout, FPC outline |
 | 7 | Thumb pad | reuse finger design / own design | **Proposed: own design, 29 lines with the tail at the thumb's base.** A side tail lands on the thumb's joint, and the 18-line pad that avoided it was too short on the user's hand (4.6) | FPC design count (4 designs) |
 | 8 | How pads mount on a human hand | glove / adhesive / straps | **Glove: user's choice 2026-11-22** (one-size cotton, amazon.ca B07ZMXNCQ5). **Proposed** attachment: pad fixed at the fingertip only, held by loose fabric loops further down, so it can slide when the finger bends (4.6). Not tested | Tail routing, step A5 |
-| 9 | ~~Pin map~~ | | **Closed by the generated board** (4.13, `hardware/rev1-reader/pinmap.json`) | closed |
+| 9 | Pin map | which MCU pins reach ADC1 and ADC2 | **Proposed:** the map in `hardware/rev1-reader/pinmap.json`, drawn for the ordered WeAct board (mux commons on PA2, PA3, PA6, PA7; selects on PA0, PA1, PA4, PA5; 595 on PB3, PB5, PB7, PB9). 12 I/O. Its README records a check against ST datasheet DS12589 and WeAct's schematic. Not checked on a real board | Firmware, rev 1 board |
 
 ---
 
@@ -469,7 +470,7 @@ Checking the chats against the schematic and firmware changed these points:
 
 - **No stock board build.** Agreed 2026-11-19: the rev 1 board is small enough to design straight away, so building the original board and Nano first would only add two weeks.
 - **Stock pads as the test article.** Order the original 12 x 32 FPC pads now (Gerbers exist). They are the first thing rev 1 reads, while the hand FPCs are still being drawn.
-- **Rev 1:** new reading board with a socket for an STM32G431 dev board. **Generated, see 4.13.** It reads a stock pad and one or two hand pads, not the whole hand. Validates the risky parts: shared drive bus, per-line termination, flipped scan, dual ADC firmware.
+- **Rev 1:** new reading board with a socket for the WeAct STM32G431CBU6 core board (ordered, decision 5). **Generated, see 4.13.** It reads a stock pad and one or two hand pads, not the whole hand. Validates the risky parts: shared drive bus, per-line termination, flipped scan, dual ADC firmware.
 - **Rev 2:** bare G431 on the board, same pins and firmware, plus whatever droop fix and pulldown value rev 1's measurements call for.
 
 **Not fixed in rev 1 on purpose:** crosstalk within one sense line. The real fix is a transimpedance stage holding every sense line at a fixed voltage, which is 56 op-amp channels. Rev 1 measures how bad it is, and that decides whether rev 2 pays for it.
@@ -493,7 +494,7 @@ The pads and the board only meet at the connectors. Fix that interface first and
 | **C2** | Host reader, logging, calibration | Reads frames, checks counter and CRC | C1 |
 | **D** | Order, assemble, bring-up. Run each layer's "evaluate" test from section 4 | Bench numbers replace the [est] tags | all |
 
-Order of work: **0 first.** Then track A (pads) and track B (board) in parallel. Track C can start as soon as the dev board arrives, before any custom hardware exists.
+Order of work: **0 first.** Then track A (pads) and track B (board) in parallel. Track C can start as soon as the dev board arrives (due 2026-12-05), before any custom hardware exists.
 
 What takes a day and what does not:
 
@@ -521,6 +522,9 @@ This is the contract a glove board would need. The generated bench board (4.13) 
 | Palm, sense tail (16 pin) | Pin k carries line k | **[src: `pinout.csv`]** |
 | Which end is pin 1 once the pad is turned over and cabled | Not traced | open, step A5 |
 | Same pinout as the stock pad? | Not checked. The generator is built for the FlexiTac reader connectors, but compare its `pinout.csv` with the stock Gerbers before sharing a port | open |
+| Cables on order | 32 pin: B type (contacts on opposite faces), 250 mm, 10 pcs. 16 pin: A type (same face), 150 mm, 10 pcs. Both 0.5 mm, the guide's spec for the stock pad | **ordered [src: [orders.md](orders.md)]** |
+| Extenders on order | 2x 32 pin and 2x 16 pin, 0.5 mm. Top- or bottom-contact not known until they arrive | **ordered [src: [orders.md](orders.md)]** |
+| Do the hand pads need those cables and extenders? | Not under the 4.12 proposal: their tails plug straight into the board. The cables and extenders serve the stock pad, and the hub option in 4.13 would use the cables | proposed |
 | Contact face of each tail at the board, after its folds | Not traced | open, step A5 |
 | Gold finger pitch | 0.5 mm, as the original | carried over |
 
@@ -536,12 +540,13 @@ Newest first. Each entry: what was decided, what it was traded against, what wou
 | 2026-11-22 | Reader board generated by script: WeAct STM32G431CBU6 mini socket, no USB-C on the board, hand assembly, PCBWay (from `hardware/rev1-reader/README.md`, made in a separate session) | A USB-C on the reader board, fab-placed sockets, JLCPCB | The WeAct board's own USB-C reaches the MCU, and hand assembly needs no assembly order | A footprint fails the 1:1 print check |
 | 2026-11-23 | **Proposed:** tails 100 to 160 mm long, plugged straight into a board on the back of the hand, with one 45° fold where a tail has to turn | 25 to 40 mm tails with an extender and FFC cable each | The short finger tails ended past the back of the finger, pointed round it, and needed two extender boards on one finger segment. The generator's surface template makes tails up to 200 mm and all four designs pass DRC [src: generator] | The fold cracks, the board does not fit on the back of the hand, or the long FPCs cost too much |
 | 2026-11-23 | **Proposed:** pads resized to the user's hand (close to male means), replacing the male/female midpoint sizing: palm 25 x 16 at 4 x 4.5 mm (a 5 mm wide-pitch version curled over the palm edges on paper), finger pads 32 and 28 lines with 5 mm curled over the fingertip, thumb 29 lines with its tail at the base | Keeping the midpoint sizing | The user's paper try-on found the palm short of the knuckles and the thumb pad too short, and asked about covering the fingertip ends. Hand size estimated from photos to about 5 mm [est] | Ruler measurements disagree with the photos, or the second try-on shows the palm pad lifting at the finger crease |
+| 2026-11-23 | Dev board is the WeAct STM32G431CBU6 core board (decision 5 closed, user: bring the design into line with what was ordered) | ST Nucleo-G431KB | Two are already bought at C$8.89 each and due 2026-12-05. Its USB-C goes to the MCU's own USB pins, so the reading board needs no USB circuit [src: `hardware/rev1-reader/README.md`]. No debugger on board | The board that arrives is not a G431CBU6, or firmware debugging needs a probe (then add an ST-LINK, not a different board) |
 | 2026-11-22 | **Proposed:** every hand pad uses the stock 32 pin + 16 pin tail pair, twelve connectors on the board | Native pin counts per pad (8, 16, 18, 22, 24, 28), or one shared drive FPC | One connector type and one cable type, the cables already ordered fit, any pad tests alone on any port. Costs 8 dead contacts per finger sense tail and board edge | The board will not fit on the back of the hand |
 | 2026-11-22 | **Proposed:** palm pad 22 x 16 at 4 x 4.5 mm, sense lines 62 → 56 | 20 x 22 at 4 to 5 mm | 16 sense lines fit a 16 pin tail, and the 76.6 mm body fits the 85 mm standard hand with the side traces included. The draft 80 mm field came out 85 mm wide with its traces [src: generator] | Palm resolution is too coarse, or the mock-up shows the rectangle does not sit on the palm |
 | 2026-11-22 | **Proposed:** two finger pad lengths (28 and 24 lines at 2.5 mm) plus an 18-line thumb pad | One shared design, one per digit, or the thumb on the short pad | Covers 85 to 95% of each finger of the standard hand. The thumb cannot share: the tail of the short pad lands on its joint. Its own pad covers 65% | A per-digit design is cheap at the fab, or the tails can be redrawn off-centre by hand |
 | 2026-11-22 | **Proposed:** finger pad tails exit the long side, not the base | Tail at the base as in the stock pad | Base exit puts ten tails on the palm pad, where they would press on its taxels. Side exit sends them to the back of the hand. Board width is about the same either way, 21.9 against 22.7 to 24.3 mm [src: generator] | The side fan-in strip wrinkles when the finger bends |
 | 2026-11-22 | Pads mount on a one-size cotton glove, amazon.ca B07ZMXNCQ5 (user's choice) | Adhesive or straps | User already owns them. No size chart, so pads are sized to published hand data, midpoint of male and female means | The glove is too loose to hold the pads in place |
-| 2026-11-22 | **Superseded the same day by the generated board, which is hand-assembled (row above).** Fab places the dev-board pin sockets (through-hole) in the rev 1 assembly order (agreed) | Hand-soldering them | Every board arrives ready to plug in, and the cost is small: at JLCPCB's listed manual-assembly rate of about US$0.0164 per joint plus a US$3.50 hand-soldering fee per order [src: JLCPCB price page, not quoted for this board], 5 boards with about 40 socket pins each come to about US$6.80 plus the sockets [calc; 40 pins per board is an est. for the WeAct G431 core board, count it] | The quote comes out much higher, or the socket part is not stocked at LCSC |
+| 2026-11-22 | **Superseded the same day by the generated board, which is hand-assembled.** Fab places the dev-board pin sockets (through-hole) in the rev 1 assembly order (agreed) | Hand-soldering them | Every board arrives ready to plug in, and the cost is small: at JLCPCB's listed manual-assembly rate of about US$0.0164 per joint plus a US$3.50 hand-soldering fee per order [src: JLCPCB price page, not quoted for this board], 5 boards with 48 socket pins each come to about US$7.44 plus the sockets [calc: 5 x 48 x 0.0164 + 3.50; 48 pins is two 2x12 headers on the ordered WeAct board, src: `hardware/rev1-reader/README.md`] | The quote comes out much higher, or the socket part is not stocked at LCSC |
 | 2026-11-19 | **Proposed:** 4-layer rev 1 board (signal / GND / 3.3 V / signal) | 2 layers | 88 sensor lines (94 when this was logged) between eight ICs would cut a 2-layer ground pour into strips under the sense traces. See kicad-pcb-guide 2 | The fab quote is much higher, or the board is sparse enough for 2 layers |
 | 2026-11-19 | **Proposed:** pull-up on the 595 OE line | OE grounded as in the original | Keeps all 32 drive outputs off while the MCU boots | never, it is one resistor |
 | 2026-11-19 | **Proposed:** unpopulated series R + shunt C footprints on each mux common | No filter footprints | Lets an ADC input filter be tried at the bench without a respin. 0 Ω link by default | Board area is too tight |
@@ -579,14 +584,16 @@ Each one points at where it showed up in this design.
 16. **When a fix has a bad side effect, change the constraint, not the size.** Shortening the thumb pad moved its tail off the joint and left the thumb a third bare. Moving the tail to the base removed the conflict. (4.6)
 13. **Standardise the interface, then spend the waste on purpose.** Every pad uses the stock 32 + 16 pin pair. That leaves 8 dead contacts on each finger sense tail, and buys one connector type, one cable type, and a board that tests any pad on any port. (4.6, 8.3)
 14. **A table is a starting point, a try-on is the answer.** The first pads were sized to the midpoint of published male and female means. One paper print on the real hand showed the palm and thumb too small in ten minutes, before any money was spent. (4.6)
+20. **Once a part is bought, write it back into the design.** The dev board was ordered while its decision was still open, because it was cheap and two weeks away. The doc kept saying "either board" until the order was read back in and the decision closed. (7, decision 5)
 
 ---
 
 ## 11. Changelog
 
-- **v0.9, 2026-11-23:** the generated reader board (`hardware/rev1-reader/`) is merged in and reviewed (new section 4.13). Decisions 5 and 9 closed by it. It has six connectors where the hand needs twelve, so decision 6 is open again with three options, including a one-piece hand sheet. USB-C, socket assembly and fab updated to match the board.
-- **v0.8, 2026-11-23:** wiring worked out (new section 4.12). The short tails with extenders did not work on a finger. All tails are now 100 to 160 mm and plug straight into a board on the back of the hand. Palm narrowed back to 4.5 mm pitch across after it curled over the palm edges on paper.
-- **v0.7, 2026-11-23:** pads resized after the user's paper try-on and photos. Sizing basis moves from the male/female midpoint to male means. Palm 22 x 16 → 25 x 16, reaching the knuckles (5 mm across was tried and was too wide, so it stays at 4.5 mm). Finger pads 10 mm longer to curl over the fingertip (32 and 28 lines). Thumb 18 → 29 lines with the tail at its base. 1,360 → 1,624 taxels, all 32 drive lines now used. Print sheets are A4 PDFs.
+- **v0.10, 2026-11-23:** the generated reader board (`hardware/rev1-reader/`) is merged in and reviewed (new section 4.13). Merged with v0.7's order-tracking changes; decision 9's pin map comes from this board. It has six connectors where the hand needs twelve, so decision 6 is open again with three options, including a one-piece hand sheet. USB-C, socket assembly and fab updated to match the board.
+- **v0.9, 2026-11-23:** wiring worked out (new section 4.12). The short tails with extenders did not work on a finger. All tails are now 100 to 160 mm and plug straight into a board on the back of the hand. Palm narrowed back to 4.5 mm pitch across after it curled over the palm edges on paper.
+- **v0.8, 2026-11-23:** pads resized after the user's paper try-on and photos. Sizing basis moves from the male/female midpoint to male means. Palm 22 x 16 → 25 x 16, reaching the knuckles (5 mm across was tried and was too wide, so it stays at 4.5 mm). Finger pads 10 mm longer to curl over the fingertip (32 and 28 lines). Thumb 18 → 29 lines with the tail at its base. 1,360 → 1,624 taxels, all 32 drive lines now used. Print sheets are A4 PDFs.
+- **v0.7, 2026-11-23:** brought into line with what has been ordered ([orders.md](orders.md)). Decision 5 closed: WeAct STM32G431CBU6 core board. Decision 9 now points at the pin map drawn for that board (proposed). USB wiring of the dev board recorded as checked on paper (4.8). Interface contract lists the cables and extenders on order. Socket pin count 40 → 48 in the assembly-cost row. Principle 20 added (numbered 16 when written).
 - **v0.6, 2026-11-22:** hand FPCs designed for a standard hand on the user's glove: four pad designs (long finger, short finger, thumb, palm), 1,360 taxels, 32 drive x 56 sense. Section 4.6 rewritten, sense-line count 62 → 56 throughout, decisions 6 to 8 and the interface contract filled in as proposals, steps A1 to A3 done. Design files and build script in `hardware/fpc/`.
 - **v0.5, 2026-11-22:** the fab places the dev-board pin sockets (decision log).
 - **v0.4, 2026-11-19:** added [kicad-pcb-guide.md](kicad-pcb-guide.md). Four proposals from it logged in section 9: 4-layer board, OE pull-up, DNP filter footprints, draft sense-line mapping. No agreed decision changed.
