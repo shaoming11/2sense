@@ -9,6 +9,7 @@ Tactile sensing + video for simulation. Builds on [FlexiTac](https://flexitac.gi
 | [docs/hardware-design.md](docs/hardware-design.md) | The living design doc: requirements, architecture, each layer as previous / gap / fix / evaluate, open decisions, decision log, engineering principles |
 | [docs/parts-list.md](docs/parts-list.md) | What to buy, from where, and how long it takes to arrive |
 | [docs/orders.md](docs/orders.md) | What has been bought: order numbers, what was paid, delivery status, what to check on arrival |
+| [hardware/rev1-reader/](hardware/rev1-reader/) | Rev 1 reading board: `gen_board.py` writes the KiCad board, `build.sh` checks it and rebuilds the PCBWay files in `fab/`. Its README has the order settings and the checks to do before ordering |
 | [hardware/fpc/](hardware/fpc/) | Hand sensor FPCs: one design file per pad in `designs/`, and `generate.py`, which runs FlexiTac's generator on them and writes Gerbers and 1:1 print sheets to `build/` (gitignored, generator output) |
 | [docs/reference-notes.md](docs/reference-notes.md) | What the original FlexiTac does, fact by fact with sources |
 | [references/guide-doc/guide-summary.md](references/guide-doc/guide-summary.md) | Summary of the FlexiTac fabrication guide and its BOM |

@@ -107,14 +107,16 @@ Not checked:
 - **Only two of the four mounting holes are at corners** (the 595 column and the connectors take the top-left and bottom-right). Holes are at (4.5, 5), (38, 49), (94, 44) and (94, 64.5) mm from the bottom-left corner.
 - **Licence:** the FFC land patterns and pinout follow FlexiTac hardware, which is CC BY-NC 4.0.
 
-## Changes this makes to the design docs
+## In the design docs
 
-Not yet written into `docs/` (those files are uncommitted in another worktree):
+Written into `docs/hardware-design.md` v0.8 and `docs/parts-list.md` v2.3 on 2026-11-23:
 
 - No USB-C on the reader board. The WeAct board's own connector is used.
 - Dev-board sockets are hand-soldered, not placed by the fab. Assembly is by hand throughout, and the fab is PCBWay.
-- Decision [5] closed: WeAct STM32G431CBU6 mini. Decision [9] closed: pin map above.
-- 64 pulldowns and 64 wired sense inputs, not 62.
+- Decision [5] closed: WeAct STM32G431CBU6 mini. Decision [9]: the pin map above, still marked Proposed there.
+- 64 pulldowns and 64 wired sense inputs. The hand pads use 56 of them.
 - Mux selects are on PA0/PA1/PA4/PA5, latch on PB7, output enable on PB9.
 - Second drive connector J6 on the back, mirrored pin order.
 - 595 bit order is the same as the original board: SC1 is QA of the first chip in the chain.
+
+**Open in the design doc (decision [6]):** the hand pads were drawn for six ports of one 32-pin and one 16-pin connector each. This board has two drive and four sense connectors, so it takes two pads at once. A whole hand needs adapters or a respin.

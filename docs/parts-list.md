@@ -1,6 +1,6 @@
 # Parts list
 
-**Status:** draft v2.2, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.7. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
+**Status:** draft v2.3, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.8. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
 
 Read this first:
 
@@ -15,7 +15,8 @@ Read this first:
 |---|---|---|
 | **Adafruit** or a Canadian reseller | Velostat, compact FFC extenders | not checked for Canada |
 | **Custom FPC** (JLCPCB-style flex fab) | Sensor electrodes | 5 to 8 days build + express shipping, about 2 weeks (est.) |
-| **Custom PCB** (fab + assembly) | Reading board, chips placed by the fab from LCSC stock | About 1 week (guide), allow 2 |
+| **Custom PCB** (PCBWay, bare board, hand assembly) | Reading board | not quoted. The guide's figure for an assembled board was about 1 week |
+| **LCSC** or a distributor | Loose parts for the reading board (section 2) | not checked |
 | **AliExpress** | Tape, laminating sheets, FFC cables and extenders, dev boards | Ordered 2026-11-20, shipped 2026-11-21, estimated delivery Dec 3 to 5 as read off the order pages 2026-11-23 **[src]** (the cart had shown Nov 26 to Dec 8) |
 | **amazon.ca** | Bench tools only (third hand, flux), ordered 2026-11-22. Older listings and prices kept in the changelog history | 2 days for that order **[src]**; 2 to 9 days seen on other listings |
 | **Distributor** (DigiKey / Mouser) | Anything needed fast | not checked for Canada |
@@ -92,25 +93,32 @@ Dev board (decision [5] closed 2026-11-23):
 
 ---
 
-## 2. Rev 1 reading board (order when the PCB is designed)
+## 2. Rev 1 reading board (generated, not ordered)
 
-All placed by the fab unless noted. Lead time is with the board, about 2 weeks.
+Rebuilt from `hardware/rev1-reader/fab/bom.csv` **[src]**. The board is a **bare PCB from PCBWay with every part soldered by hand** (design doc v0.8, decision log), so **nothing here is placed by the fab and every line has to be bought.** Quantities are per board.
 
-| Part | Qty | Source | Notes |
-|---|---|---|---|
-| Rev 1 reading board PCB + assembly | 5 | Custom PCB | Socket for the dev board |
-| CD74HC4067M96 16:1 analog mux | 4 | LCSC C496123 | Same part as the original |
-| SN74HC595NSR shift register | 4, or ~24 **TBD [3]** | LCSC C191873 | 24 if each pad gets its own set |
-| Pulldown resistor, 1% | 56 | LCSC | Value **TBD [2]**, 10k placeholder. 0603 or resistor arrays |
-| 100 nF decoupling caps | ~10 to 30 | LCSC | One per IC |
-| Bulk caps + VDDA filter (ferrite bead, 1 µF, 10 µF) | a few | LCSC | |
-| FFC connector 32 pin (THD0515-32CL-SN), one per pad port | 6 **proposed [6]** | LCSC C283153 | Original part and pinout. The palm port doubles as the stock-pad port |
-| FFC connector 16 pin (FFC05001-16SBB124W5M), one per pad port | 6 **proposed [6]** | LCSC C2856801 | Original part and pinout. Finger ports wire 8 of the 16 pins |
-| USB-C receptacle + 2x 5.1k CC resistors | 1 | LCSC | Wired to the MCU's own USB pins |
-| Pin sockets for the dev board | 2 rows | LCSC, **placed by the fab** (through-hole) | Agreed 2026-11-22. Roughly US$0.79 of assembly per board (48 pins, two 2x12 sockets for the WeAct board) plus US$3.50 per order at JLCPCB's listed rates **[calc, not quoted]**. Pick an LCSC-stocked part whose pitch and row count match the WeAct board |
-| Test points: ADC inputs, one drive line, 3.3 VA, GND | ~8 | on PCB | For the droop and noise measurements |
-| Debug probe (ST-LINK) | 0 for now | Amazon / distributor | The ordered WeAct board has no debugger on it. Not bought: firmware should load over its USB-C with BOOT0 held **[est, see the Abra note in section 1]**. Buy one if that fails or breakpoints are needed |
-| USB-C cable | 1 | Amazon | |
+**Not checked for any row:** price, stock, lead time, and whether LCSC ships these to Canada at a sensible cost. The LCSC numbers are the ones in the BOM. Nothing in this section is ordered.
+
+| Ref | Part | Qty per board | Source | Notes |
+|---|---|---|---|---|
+| | Rev 1 reading board, bare PCB, 99 x 69 mm, 4 layers, 1.6 mm | board count not set | PCBWay, upload `fab/touchy-rev1-reader-gerbers.zip` | Order form settings and the five pre-order checks are in `hardware/rev1-reader/README.md`. No quote taken. 4 layers is still Proposed and costs more than 2 |
+| U1 to U4 | SN74HC595NSR shift register | 4 | LCSC C191873 | TI NS package, 5.3 mm body. The footprint is for this package only. More chips only if droop option B is chosen **TBD [3]**, which also needs a new board |
+| U5 to U8 | CD74HC4067M96 16:1 analog mux | 4 | LCSC C496123 | SOIC-24 wide. Same part as the original |
+| J1, J6 | FFC connector 32 pin, 0.5 mm, THD0515-32CL-SN | 2 (J6 on the back is optional) | LCSC C283153 | The land pattern is copied from the original board and fits only this part |
+| J2 to J5 | FFC connector 16 pin, 0.5 mm, FFC05001-16SBB124W5M | 4 | LCSC C2856801 | Same: only this part fits. Connector count is **open [6]** |
+| R1 to R64 | Pulldown resistor, 0603, 1% | 64 | not chosen | Value **TBD [2]**, 10k placeholder. Can be bought and fitted after the Velostat measurement. 1.27 mm row pitch, tight by hand |
+| R69 | 10k, 0603 | 1 | not chosen | Pull-up on the 595 output enable |
+| R65 to R68 | 0 Ω, 0603 | 4 | not chosen | Links between each mux and its ADC pin. A solder blob also works |
+| C1 to C8 | 100 nF, 0603 | 8 | not chosen | One per IC |
+| C13 | 10 µF, 0805 | 1 | not chosen | Bulk capacitor on 3.3 V |
+| C9 to C12 | ADC filter capacitor, 0603 | 0 | | Footprints left empty at first |
+| (for A1) | 2x12 female pin socket, 2.54 mm | 2 | not chosen | The WeAct board plugs into these. The user's 1 x 40 female headers (orders.md section 3) might be cut to 1 x 12 and fitted in pairs **[est: not checked that two single rows sit side by side on a 2.54 mm grid]** |
+| A1 | WeAct STM32G431CBU6 core board | 1 | section 1 row 10 | **ordered x2**. Needs its 2x12 pin headers soldered on, pins down. Whether headers come in the box is not known |
+| TP6, TP7 and the mux / `SC32` test points | Wire loops | a few | offcuts | 1 mm holes on the board |
+| | Debug probe (ST-LINK) | 0 for now | Amazon / distributor | The ordered WeAct board has no debugger on it. Not bought: firmware should load over its USB-C with BOOT0 held **[est, see the Abra note in section 1]**. Buy one if that fails or breakpoints are needed |
+| | USB-C cable | 1 | not chosen | Plugs into the WeAct board. The reading board has no USB connector |
+
+Gone from this section since v2.2: the USB-C receptacle and CC resistors (USB goes through the WeAct board), the ferrite and VDDA filter parts (not on the generated board, see design doc 4.7), fab assembly and the socket assembly estimate.
 
 ---
 
@@ -137,13 +145,14 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 ## 4. Order sequence
 
 1. **Done 2026-11-20:** AliExpress order placed (in transit, due Dec 3 to 5). **Done 2026-11-22:** amazon.ca bench tools ordered. Run the arrival checks in [orders.md](orders.md) as each parcel lands. **Still to do:** upload the stock FPC Gerbers to the flex fab (slowest item), and order Velostat from Abra Electronics. The dev board is settled (decision [5] closed).
-2. **This week:** measure Velostat resistance when it arrives. Fix the interface contract (design doc 8.3). Draw the rev 1 schematic.
-3. **When connector positions are fixed:** order the rev 1 board (~2 weeks).
+2. **This week:** measure Velostat resistance when it arrives. Pick a route for decision [6] (the generated board does not take a whole hand, design doc 8.3). Run the pre-order checks in `hardware/rev1-reader/README.md`.
+3. **When those checks pass and the connector positions are accepted:** order the rev 1 board from PCBWay and the loose parts in section 2 (lead times not checked).
 4. **When the hand FPCs pass DRC:** order them (~2 weeks). Ideally the same week as the board.
 5. **Board arrives:** test it on a stock pad. Hand pads follow.
 
 ## 5. Changelog
 
+- **v2.3, 2026-11-23:** follows design doc v0.8. Section 2 rebuilt from the generated board's BOM: bare board from PCBWay, hand assembly, every part bought loose. 64 pulldowns, 2 + 4 FFC connectors. USB-C receptacle, VDDA filter parts and fab assembly removed.
 - **v2.2, 2026-11-23:** follows design doc v0.7. Dev board decision [5] closed on the WeAct STM32G431CBU6 already ordered; Nucleo dropped. Debug probe row set to 0 for now. Socket assembly estimate redone for 48 pins.
 - **v2.1, 2026-11-23:** order pages read. New [orders.md](orders.md) tracks order numbers, charged totals, delivery dates and arrival checks. AliExpress total confirmed at C$55.36, delivery now Dec 3 to 5. amazon.ca bench cart is bought ($37.11, coupon was $2.58 not $2.59). Glove price corrected to the $14.99 paid.
 - **v2.0, 2026-11-22:** hand pads designed: section 3 now lists the four real designs with sizes and Gerber paths. Glove recorded as owned. Board connectors become six 32 + 16 pin pairs (proposed), pulldowns 62 → 56.
