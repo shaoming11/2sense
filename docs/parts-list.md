@@ -1,6 +1,6 @@
 # Parts list
 
-**Status:** draft v2.1, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.6. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
+**Status:** draft v2.2, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.7. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
 
 Read this first:
 
@@ -18,7 +18,7 @@ Read this first:
 | **Custom PCB** (fab + assembly) | Reading board, chips placed by the fab from LCSC stock | About 1 week (guide), allow 2 |
 | **AliExpress** | Tape, laminating sheets, FFC cables and extenders, dev boards | Ordered 2026-11-20, shipped 2026-11-21, estimated delivery Dec 3 to 5 as read off the order pages 2026-11-23 **[src]** (the cart had shown Nov 26 to Dec 8) |
 | **amazon.ca** | Bench tools only (third hand, flux), ordered 2026-11-22. Older listings and prices kept in the changelog history | 2 days for that order **[src]**; 2 to 9 days seen on other listings |
-| **Distributor** (DigiKey / Mouser) | Nucleo board, anything needed fast | not checked for Canada |
+| **Distributor** (DigiKey / Mouser) | Anything needed fast | not checked for Canada |
 
 **Critical path: custom FPC and custom PCB, about 2 weeks each.** The stock pads can go out today. The rev 1 board and the hand pads each go out when their design is done.
 
@@ -42,7 +42,7 @@ The stock board and the Arduino Nano are **not** on this list. Rev 1 reads the s
 | 8a | FFC extender board, 32 pin, 0.5 mm, 2 pcs | 1 pack | 1005006659238679 (XMS Store, Choice), 32P / 0.5MM / 2PCS | C$3.39, free shipping | ordered | Replaces the guide's listing (1005001848723233, C$1.32 each but C$6.26 shipping for four boards) |
 | 8b | FFC extender board, 16 pin, 0.5 mm, 2 pcs | 1 pack | Same listing, 16P / 0.5MM / 2PCS | C$2.92, free shipping | ordered | One review on the listing reports a 16 pin board arriving for a 15 pin order, so count the contacts on arrival |
 | 9 | Adafruit compact FFC extenders (guide IDs 10, 11, US$0.95 each) | 0 | Adafruit #4523, #5203 | | **not needed** | **Verified against the guide 2026-11-20 [src].** Its note under the BOM: "We also provide an alternative extender from AliExpress (ID 12) that is easier to install, although it is bulkier. When ordering from AliExpress, select the 16-pin and 32-pin specifications." So 8a/8b replace these. Two more facts from Adafruit's pages: the guide's labels are swapped (#4523 is the **40** pin part, #5203 the **20** pin), and both need type A (same-side) cables, which the guide's 32 pin B type cable is not |
-| 10 | STM32G431 dev board: WeAct STM32G431CBU6 core board | 2 | 1005006552207317 (WeAct Studio Official Store), STM32G431CBU6 | C$8.89 each | ordered x2 | **Proposed, decision [5] is not closed.** Added because the user asked for everything in one cart. USB-C on board. Firmware can probably be loaded over USB without a debug probe **[est]**. Its pinout has to be checked against the pin map (decision [9]) |
+| 10 | STM32G431 dev board: WeAct STM32G431CBU6 core board | 2 | 1005006552207317 (WeAct Studio Official Store), STM32G431CBU6 | C$8.89 each | ordered x2 | **Decision [5] closed 2026-11-23: this is the rev 1 dev board.** USB-C on board, wired to the MCU's own USB pins **[src: `hardware/rev1-reader/README.md`]**. Firmware can probably be loaded over USB without a debug probe **[est]**. Check its pinout against `hardware/rev1-reader/pinmap.json` when it arrives (decision [9]) |
 | 11 | Force reference for calibration | 0 | User's own gram scale | $0 | nothing to buy | Design doc 4.10. Press the pad on the scale and read the force off it. Check the scale's range covers a firm fingertip press |
 
 **AliExpress order, cart total before checkout 2026-11-20 [src: cart page]: C$55.36** = C$55.49 items, less C$0.13 discount, **shipping free**, before tax. Every line is a "Choice" item.
@@ -85,11 +85,10 @@ Removed at the user's request: desoldering pump (DP-366D, $9.95). Removed after 
 
 Solder price check on amazon.ca, same day **[src]**: MG Chemicals 60/40 no-clean 0.032 in 1/2 lb $38.55, 63/37 rosin core 1/2 lb $39.63, 63/37 no-clean 1 lb $58.48, 63/37 rosin pocket pack 0.6 oz $7.61. Abra S031 at $36.95/lb is about half the per-pound price, and it also keeps the Abra order above its minimum (without it the Abra subtotal is 26.81).
 
-Dev board alternatives for #10 (decision [5] is still open):
+Dev board (decision [5] closed 2026-11-23):
 
-- **WeAct STM32G431CBU6 core board** is what is in the cart, see row 10.
-- **ST NUCLEO-G431KB.** amazon.ca lists it at $185.61 (B0GHXZHS74), a reseller markup. Get a distributor price (DigiKey.ca / Mouser.ca), not checked. Built-in debugger. To verify in ST's user manual: I believe its USB connector goes to the debugger only, not to the MCU's USB pins.
-- The rev 1 board carries its own USB-C wired to the MCU, so either works.
+- **WeAct STM32G431CBU6 core board**, row 10, two ordered.
+- **Dropped: ST NUCLEO-G431KB.** amazon.ca listed it at $185.61 (B0GHXZHS74), a reseller markup; no distributor price was checked. It has a built-in debugger, which the WeAct board lacks (see the debug probe row in section 2).
 
 ---
 
@@ -108,9 +107,9 @@ All placed by the fab unless noted. Lead time is with the board, about 2 weeks.
 | FFC connector 32 pin (THD0515-32CL-SN), one per pad port | 6 **proposed [6]** | LCSC C283153 | Original part and pinout. The palm port doubles as the stock-pad port |
 | FFC connector 16 pin (FFC05001-16SBB124W5M), one per pad port | 6 **proposed [6]** | LCSC C2856801 | Original part and pinout. Finger ports wire 8 of the 16 pins |
 | USB-C receptacle + 2x 5.1k CC resistors | 1 | LCSC | Wired to the MCU's own USB pins |
-| Pin sockets for the dev board | 2 rows | LCSC, **placed by the fab** (through-hole) | Agreed 2026-11-22. Roughly US$0.66 of assembly per board plus US$3.50 per order at JLCPCB's listed rates **[calc, not quoted]**. Pick an LCSC-stocked part whose pitch and row count match the WeAct board |
+| Pin sockets for the dev board | 2 rows | LCSC, **placed by the fab** (through-hole) | Agreed 2026-11-22. Roughly US$0.79 of assembly per board (48 pins, two 2x12 sockets for the WeAct board) plus US$3.50 per order at JLCPCB's listed rates **[calc, not quoted]**. Pick an LCSC-stocked part whose pitch and row count match the WeAct board |
 | Test points: ADC inputs, one drive line, 3.3 VA, GND | ~8 | on PCB | For the droop and noise measurements |
-| Debug probe (ST-LINK) | 1 | Amazon / distributor | Only if the dev board has none |
+| Debug probe (ST-LINK) | 0 for now | Amazon / distributor | The ordered WeAct board has no debugger on it. Not bought: firmware should load over its USB-C with BOOT0 held **[est, see the Abra note in section 1]**. Buy one if that fails or breakpoints are needed |
 | USB-C cable | 1 | Amazon | |
 
 ---
@@ -137,7 +136,7 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 
 ## 4. Order sequence
 
-1. **Done 2026-11-20:** AliExpress order placed (in transit, due Dec 3 to 5). **Done 2026-11-22:** amazon.ca bench tools ordered. Run the arrival checks in [orders.md](orders.md) as each parcel lands. **Still to do:** upload the stock FPC Gerbers to the flex fab (slowest item), order Velostat from Abra Electronics, and confirm or change the dev board (decision [5]) before paying.
+1. **Done 2026-11-20:** AliExpress order placed (in transit, due Dec 3 to 5). **Done 2026-11-22:** amazon.ca bench tools ordered. Run the arrival checks in [orders.md](orders.md) as each parcel lands. **Still to do:** upload the stock FPC Gerbers to the flex fab (slowest item), and order Velostat from Abra Electronics. The dev board is settled (decision [5] closed).
 2. **This week:** measure Velostat resistance when it arrives. Fix the interface contract (design doc 8.3). Draw the rev 1 schematic.
 3. **When connector positions are fixed:** order the rev 1 board (~2 weeks).
 4. **When the hand FPCs pass DRC:** order them (~2 weeks). Ideally the same week as the board.
@@ -145,6 +144,7 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 
 ## 5. Changelog
 
+- **v2.2, 2026-11-23:** follows design doc v0.7. Dev board decision [5] closed on the WeAct STM32G431CBU6 already ordered; Nucleo dropped. Debug probe row set to 0 for now. Socket assembly estimate redone for 48 pins.
 - **v2.1, 2026-11-23:** order pages read. New [orders.md](orders.md) tracks order numbers, charged totals, delivery dates and arrival checks. AliExpress total confirmed at C$55.36, delivery now Dec 3 to 5. amazon.ca bench cart is bought ($37.11, coupon was $2.58 not $2.59). Glove price corrected to the $14.99 paid.
 - **v2.0, 2026-11-22:** hand pads designed: section 3 now lists the four real designs with sizes and Gerber paths. Glove recorded as owned. Board connectors become six 32 + 16 pin pairs (proposed), pulldowns 62 → 56.
 - **v1.9, 2026-11-22:** dev-board pin sockets move to fab assembly.
