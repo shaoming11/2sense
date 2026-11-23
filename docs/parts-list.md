@@ -153,7 +153,7 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 
 ## 5. Changelog
 
-- **v2.6, 2026-11-23:** merged the reader-board session's rebuild of section 2 (per-reference BOM table) with the hand-pad changes below. Follows design doc v0.11.
+- **v2.6, 2026-11-23:** merged the reader-board session's rebuild of section 2 (per-reference BOM table) with the hand-pad changes below. Follows design doc v0.11. Capacitor rows checked against the board's `fab/bom.csv`.
 - **v2.5, 2026-11-23:** section 2 now follows the generated reader board's BOM: PCBWay bare boards, hand assembly, 64 pulldowns, two 32 pin and four 16 pin connectors, no USB-C part. Dev board choice closed.
 - **v2.4, 2026-11-23:** hand pads now have long tails that plug straight into the board (design doc 4.12), so the hand needs no extenders or FFC cables. Those stay for the stock pad only.
 - **v2.3, 2026-11-23:** hand pads resized to the user's hand after a paper try-on (design doc v0.8): section 3 sizes updated, thumb tails now 70 and 80 mm.

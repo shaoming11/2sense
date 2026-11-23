@@ -109,14 +109,4 @@ Not checked:
 
 ## In the design docs
 
-Written into `docs/hardware-design.md` v0.8 and `docs/parts-list.md` v2.3 on 2026-11-23:
-
-- No USB-C on the reader board. The WeAct board's own connector is used.
-- Dev-board sockets are hand-soldered, not placed by the fab. Assembly is by hand throughout, and the fab is PCBWay.
-- Decision [5] closed: WeAct STM32G431CBU6 mini. Decision [9]: the pin map above, still marked Proposed there.
-- 64 pulldowns and 64 wired sense inputs. The hand pads use 56 of them.
-- Mux selects are on PA0/PA1/PA4/PA5, latch on PB7, output enable on PB9.
-- Second drive connector J6 on the back, mirrored pin order.
-- 595 bit order is the same as the original board: SC1 is QA of the first chip in the chain.
-
-**Open in the design doc (decision [6]):** the hand pads were drawn for six ports of one 32-pin and one 16-pin connector each. This board has two drive and four sense connectors, so it takes two pads at once. A whole hand needs adapters or a respin.
+This board is described and reviewed in `docs/hardware-design.md` section 4.13, and its parts are in `docs/parts-list.md` section 2. The review's main finding: the board has two drive and four sense connectors, where the six hand pads need twelve, so it is a bench board for a stock pad or one or two hand pads. How the whole hand connects is open (decision [6]).
