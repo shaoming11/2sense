@@ -1,6 +1,6 @@
 # Hardware design: whole-hand FlexiTac readout
 
-**Status:** draft v0.10, 2026-11-23. Nothing built or measured yet. Parts bought so far are in [orders.md](orders.md). **Everything in here is a working draft and open to redesign**, including the MCU, the topology and the pad layout.
+**Status:** draft v0.11, 2026-11-23. Nothing built or measured yet. Parts bought so far are in [orders.md](orders.md). **Everything in here is a working draft and open to redesign**, including the MCU, the topology and the pad layout.
 **Companion docs:** [reference-notes.md](reference-notes.md) (what the original does, with sources), [parts-list.md](parts-list.md) (what to buy), [kicad-pcb-guide.md](kicad-pcb-guide.md) (notes on drawing the board by hand, now superseded by the generated board) and [`hardware/rev1-reader/README.md`](../hardware/rev1-reader/README.md) (the generated reader board and how to order it).
 
 How to read the confidence tags:
@@ -264,6 +264,8 @@ The sense tail is narrower (8.5 mm) and sits inside the drive tail's span. The f
 - **Previous:** 5 V from the Nano, no decoupling capacitors anywhere on the board. **[src]**
 - **Gap:** a 5 V divider into a 3.3 V ADC is out of range, and supply noise goes straight into the reading.
 - **Fix:** 595s, muxes and pulldowns all on the 3.3 V rail that is also the ADC reference. The reading is then a ratio and supply drift cancels. 100 nF on every IC, ground plane, filtered VDDA, an analog test point.
+- **On the generated board (4.13) [src: `hardware/rev1-reader/fab/bom.csv`, README]:** eight 100 nF capacitors, one per IC, one 10 µF bulk capacitor, and test points on the four mux commons, one drive line, GND and 3.3 V. 3.3 V comes from the WeAct board's regulator.
+- **Open:** that board has **no ferrite or VDDA filter**. Whether the WeAct board filters its VDDA, and whether its ADC reference is the same 3.3 V the dividers run from, is not recorded anywhere in the repo. Check WeAct's schematic before trusting the ratio argument above.
 - **Side effect to check:** HC logic at 3.3 V is slower and has higher on-resistance than at 5 V **[est]**. That feeds the droop in section 5.
 - **Evaluate:** rest noise on USB power vs a bench supply. A small difference means the rail is fine.
 
@@ -590,6 +592,7 @@ Each one points at where it showed up in this design.
 
 ## 11. Changelog
 
+- **v0.11, 2026-11-23:** 4.7 now says what the generated board carries for decoupling, and marks VDDA filtering and the ADC reference rail as open: the board has no filter of its own.
 - **v0.10, 2026-11-23:** the generated reader board (`hardware/rev1-reader/`) is merged in and reviewed (new section 4.13). Merged with v0.7's order-tracking changes; decision 9's pin map comes from this board. It has six connectors where the hand needs twelve, so decision 6 is open again with three options, including a one-piece hand sheet. USB-C, socket assembly and fab updated to match the board.
 - **v0.9, 2026-11-23:** wiring worked out (new section 4.12). The short tails with extenders did not work on a finger. All tails are now 100 to 160 mm and plug straight into a board on the back of the hand. Palm narrowed back to 4.5 mm pitch across after it curled over the palm edges on paper.
 - **v0.8, 2026-11-23:** pads resized after the user's paper try-on and photos. Sizing basis moves from the male/female midpoint to male means. Palm 22 x 16 → 25 x 16, reaching the knuckles (5 mm across was tried and was too wide, so it stays at 4.5 mm). Finger pads 10 mm longer to curl over the fingertip (32 and 28 lines). Thumb 18 → 29 lines with the tail at its base. 1,360 → 1,624 taxels, all 32 drive lines now used. Print sheets are A4 PDFs.

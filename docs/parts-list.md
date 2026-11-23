@@ -1,6 +1,6 @@
 # Parts list
 
-**Status:** draft v2.5, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.10. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
+**Status:** draft v2.6, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.11. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
 
 Read this first:
 
@@ -97,7 +97,7 @@ Dev board (decision [5] closed 2026-11-23):
 
 Quantities below are per board, from `hardware/rev1-reader/fab/bom.csv` **[src]**. Assembly is by hand.
 
-All placed by the fab unless noted. Lead time is with the board, about 2 weeks.
+Nothing is placed by the fab, so every part below has to be bought loose. Prices, stock and lead times are not checked.
 
 | Part | Qty | Source | Notes |
 |---|---|---|---|
@@ -105,8 +105,8 @@ All placed by the fab unless noted. Lead time is with the board, about 2 weeks.
 | CD74HC4067M96 16:1 analog mux | 4 | LCSC C496123 | Same part as the original |
 | SN74HC595NSR shift register | 4, or ~24 **TBD [3]** | LCSC C191873 | 24 if each pad gets its own set |
 | Pulldown resistor, 1%, 0603 | 64 | LCSC | Value **TBD [2]**, 10k placeholder. Can be fitted after the Velostat measurement |
-| 100 nF decoupling caps | ~10 to 30 | LCSC | One per IC |
-| Bulk caps + VDDA filter (ferrite bead, 1 µF, 10 µF) | a few | LCSC | |
+| 100 nF decoupling caps, 0603 | 8 (C1 to C8) | LCSC | One per IC |
+| 10 µF bulk capacitor, 0805 | 1 (C13) | LCSC | On the 3.3 V rail. The board has no ferrite or VDDA filter (design doc 4.7, open) |
 | FFC connector 32 pin (THD0515-32CL-SN) | 2 (J1 front, J6 back, optional) | LCSC C283153 | Original part and pinout. A glove board would need 6 (design doc 4.13) |
 | FFC connector 16 pin (FFC05001-16SBB124W5M) | 4 (J2 to J5) | LCSC C2856801 | Original part and pinout. A glove board would need 6 |
 | 0 Ω links (0603) and 10k pull-up | 4 + 1 | LCSC | ADC filter links R65 to R68, output-enable pull-up R69. No USB-C part: the WeAct board's connector is used |
@@ -147,6 +147,7 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 
 ## 5. Changelog
 
+- **v2.6, 2026-11-23:** section 2 corrected against the board's BOM: 8 decoupling capacitors and one 10 µF, no VDDA filter parts, and the leftover "placed by the fab" line removed.
 - **v2.5, 2026-11-23:** section 2 now follows the generated reader board's BOM: PCBWay bare boards, hand assembly, 64 pulldowns, two 32 pin and four 16 pin connectors, no USB-C part. Dev board choice closed.
 - **v2.4, 2026-11-23:** hand pads now have long tails that plug straight into the board (design doc 4.12), so the hand needs no extenders or FFC cables. Those stay for the stock pad only.
 - **v2.3, 2026-11-23:** hand pads resized to the user's hand after a paper try-on (design doc v0.8): section 3 sizes updated, thumb tails now 70 and 80 mm.
