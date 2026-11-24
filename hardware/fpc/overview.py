@@ -60,9 +60,10 @@ def path(pts):
 
 
 def drive_board(key):
-    r = generate_design(json.loads((HERE / "designs" / f"{key}.json").read_text()))
+    design = "finger_long" if key == "thumb" else key          # the thumb wears a long finger pad
+    r = generate_design(json.loads((HERE / "designs" / f"{design}.json").read_text()))
     assert r["ok"], key
-    role = "row" if key in ("palm", "thumb") else "column"
+    role = "row" if key == "palm" else "column"
     return r["boards"][role]
 
 
@@ -113,11 +114,13 @@ def main():
         g = boards[key]["grid_registration"]["active_region"]
         pads.append((key, d, placed(boards[key], 90 * side, (cx, by + ln + CURL - g["width"] / 2), STUB[d])))
     g = boards["thumb"]["grid_registration"]["active_region"]
-    far = tl + CURL - g["height"] / 2
-    pads.append(("thumb", "thumb", placed(boards["thumb"], -ta, (tx + far * tdir[0], ty + far * tdir[1]), STUB["thumb"])))
+    far = tl + CURL - g["width"] / 2                       # same layout as a finger pad: tail off the middle of one long side
+    pads.append(("thumb", "thumb", placed(boards["thumb"], 90 - ta, (tx + far * tdir[0], ty + far * tdir[1]), STUB["thumb"])))
     g = boards["palm"]["grid_registration"]["active_region"]
+    # As the user tapes it: turned a quarter turn, long side parallel to the knuckles, top edge 5 mm below the index
+    # finger's base, tail pointing at the thumb so it passes through the gap between thumb and index finger.
     body = boards["palm"]["metrics"]["outline_height_mm"] - boards["palm"]["tail"]["length_mm"]
-    pads.append(("palm", "palm", placed(boards["palm"], 0, (b / 2, 5 + body - (boards["palm"]["metrics"]["outline_height_mm"] - g["y"] - g["height"] / 2)), STUB["palm"])))
+    pads.append(("palm", "palm", placed(boards["palm"], 90, (b / 2 - (body - g["height"]) / 2, HAND["index"][1] - 5 - boards["palm"]["metrics"]["outline_width_mm"] / 2), STUB["palm"])))
 
     defs = []
     for i, (key, d, p) in enumerate(pads):

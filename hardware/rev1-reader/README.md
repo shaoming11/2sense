@@ -2,7 +2,7 @@
 
 **Status:** generated 2026-11-22. Passes KiCad DRC and a connection audit (both re-run 2026-11-23 from a fresh `gen_board.py` run: same tracks, footprints, netlist and pin map as the committed board). **Not yet checked against real parts.** Nothing here has been built or measured.
 
-**This board will not be ordered** (decision 6 in `docs/hardware-design.md`, agreed 2026-11-23). It is a bench board with six connectors, and the hand has twelve tails. The plan is one glove board with the same circuit and twelve sockets: six 32 pin, one 16 pin, five 8 pin. This folder is kept as the starting point for that board's script. The order instructions below describe this board as generated and are not a to-do list. See `docs/HANDOFF.md`.
+**Update, late 2026-11-23: this board will be built after all, for one job:** reading two stock FlexiTac pads on an SO-101 gripper (user's decision, design doc decision log). Firmware: `firmware/flexitac_compat/`. The pre-order checks below now apply again. It is still not the glove's board: it is a bench board with six connectors, and the hand has twelve tails (decision 6, agreed 2026-11-23). The plan is one glove board with the same circuit and twelve sockets: six 32 pin, one 16 pin, five 8 pin. This folder is kept as the starting point for that board's script. The order instructions below describe this board as generated and are not a to-do list. See `docs/HANDOFF.md`.
 
 A 99 x 69 mm, 4-layer board that reads a 32 x 64 resistive tactile grid with a plug-in WeAct STM32G431CBU6 core board. It implements the rev 1 architecture in `docs/hardware-design.md` (shared drive bus, one pulldown per sense line, four muxes into two ADCs).
 
@@ -48,7 +48,7 @@ These need you and real parts. None is checked by software.
 | J2 | 16-pin FFC | Sense 0-15 into mux A. Stock pad port: pin n = SRn. The stock pad's own sense tail is 12 pin and 6.5 mm wide (measured on its Gerbers), narrower than this 8.5 mm slot, so which 12 contacts it lands on depends on which side it is pushed to. Not traced |
 | J3, J4, J5 | 16-pin FFC | Sense 16-31, 32-47, 48-63 into mux B, C, D |
 
-This is a **proposed** answer to open decision [6] (pad-to-board connection): 64 sense inputs on four generic 16-pin connectors and the drive bus on two 32-pin connectors. Hand pads that need a different split will need an adapter or a respin.
+This layout was one answer to decision [6] (pad-to-board connection): 64 sense inputs on four generic 16-pin connectors and the drive bus on two 32-pin connectors. **Decision 6 was settled the other way on 2026-11-23** (one glove board, twelve sockets), which is why this board is not ordered.
 
 ## MCU pins
 
@@ -115,4 +115,4 @@ Not checked:
 
 ## In the design docs
 
-This board is described and reviewed in `docs/hardware-design.md` section 4.13, and its parts are in `docs/parts-list.md` section 2. The review's main finding: the board has two drive and four sense connectors, where the six hand pads need twelve, so it is a bench board for a stock pad or one or two hand pads. How the whole hand connects is open (decision [6]).
+This board is described and reviewed in `docs/hardware-design.md` section 4.13, and its parts are in `docs/parts-list.md` section 2. The review's main finding: the board has two drive and four sense connectors, where the six hand pads need twelve, so it is a bench board for a stock pad or one or two hand pads. How the whole hand connects was settled on 2026-11-23 (decision [6]): a glove board with twelve sockets, not this one.

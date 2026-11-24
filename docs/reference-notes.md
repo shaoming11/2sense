@@ -10,6 +10,8 @@ Source tags: **[paper]** **[schematic]** (the two reading-board PDFs from the gu
 - Three-layer laminate: FPC, Velostat, FPC, sealed in laminating sheets. Under 1 mm thick. [paper §2.1]
 - V2 pad: 12 x 32 taxels at 2 mm pitch, active area 24 x 64 mm. Top FPC has 12 vertical electrodes and a 12 pin gold finger, bottom FPC has 32 horizontal electrodes and a 32 pin gold finger. [paper §2.2, Fig. 2b, Fig. 3]
 - Electrodes are exposed copper openings on the FPC. Slots between electrodes add compliance and concentrate pressure. A supporting beam and 0.2 mm polyimide stiffeners keep the bottom FPC from warping. [paper §2.2]
+- **Stiffeners on the stock pad, measured from its Gerbers** (`Gerber_Bottom_FPC_2026-03-02.zip`, `Gerber_Top_FPC_2026-03-02.zip`, stiffener layers, read 2026-11-23) **[guide files]**: each FPC carries two polyimide stiffener layers, 0.1 mm and 0.2 mm. The 0.2 mm one is under the gold fingers (16.5 x 4.7 mm on the 32 pin tail, 6.5 x 10.7 mm on the 12 pin tail). The 0.1 mm one is in patches away from the contacts: on the bottom FPC four patches (two of about 4.4 x 16 mm and two larger, 12.4 x 11.4 and 20.1 x 14.8 mm), on the top FPC two (24.1 x 7.3 and 4.6 x 6.7 mm). The paper's figure labels these "Stiffness" at the places where the tail strips join the pad and at the contacts.
+- **The stock bottom FPC brings its 32 lines out on two strips**, which merge into one 32 pin gold finger; the top FPC's 12 lines leave on a third strip. [paper Fig. 3b]
 - Other shipped sizes: 32 x 32 mat (160 x 160 mm, so 5 mm pitch), 8 x 16, 16 x 16. [paper Fig. 2]
 - Velostat and laminating sheets are cut on a Silhouette Cameo 5. [paper §2.1]
 - Response is described as "approximately linear" under typical manipulation loads. No curve or numbers given. [paper §3.3]
@@ -87,3 +89,13 @@ FlexiTac hardware files, firmware and the generator are CC BY-NC 4.0, Columbia U
 - Measured crosstalk, noise, hysteresis or drift.
 - Glove specs (see 7a).
 - Frame rate of the 32 x 32 board.
+
+## 8. FlexiTac on the SO-101 arm (LeFlexiTac)
+
+Read 2026-11-23 from `https://tna001-ai.github.io/LeFlexiTac/docs.html` and `https://github.com/TNA001-AI/LeFlexiTac` **[site]**, and from flexitac-gen's library notice **[repo `web/library/NOTICE.md`]**. The project pages are thin, and parts of them are drawn by script and may not have been read.
+
+- A separate project (Columbia University authors) that puts a FlexiTac pad on the LeRobot SO-101 gripper. It provides two printable parts: a remade moving jaw that holds the pad (`Moving_Jaw_08d.stl`) and a remade wrist roll (`Wrist_Roll_08c.stl`), both remodelled from SO-ARM100's Apache-2.0 parts. **[repo]** **[site]**
+- The pages describe one pad, on the moving jaw. A holder for a second pad on the fixed jaw is not mentioned. **[site]**
+- The driver "exposes a 12 x 32 tactile map" read at 2,000,000 baud, which matches the stock pad and the stock firmware. The reading board and microcontroller are not named. Software: PyFlexiTac (`pip install "flexitac[examples]"`) and a `lerobot_tactile` repository. **[site]**
+- No bill of materials, no wiring details and no licence are stated. flexitac-gen records that the STL files are shared with the authors' permission and carry no licence. **[site]** **[repo]**
+

@@ -1,6 +1,6 @@
 # Parts list
 
-**Status:** draft v2.8, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.13. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
+**Status:** draft v2.12, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.17. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
 
 Read this first:
 
@@ -137,9 +137,8 @@ Gone from this section since v2.2: the USB-C receptacle and CC resistors (USB go
 
 | Part | Qty per hand | Source | Lead (est.) | Notes |
 |---|---|---|---|---|
-| Long finger pad, top + bottom FPC (32 x 8, 2.5 x 2 mm pitch, 81.6 x 22.7 mm body) | 3 (index, middle, ring) | Custom FPC | ~2 weeks (est.) | `hardware/fpc/build/finger_long__*_gerber.zip`. 32 pin drive tail, **8 pin sense tail**. Not ordered |
+| Long finger pad, top + bottom FPC (32 x 8, 2.5 x 2 mm pitch, 81.6 x 22.7 mm body) | 4 (index, middle, ring, thumb) | Custom FPC | ~2 weeks (est.) | `hardware/fpc/build/finger_long__*_gerber.zip`. 32 pin drive tail, **8 pin sense tail**. Not ordered |
 | Short finger pad, top + bottom FPC (28 x 8, 2.5 x 2 mm pitch, 71.6 x 21.9 mm body) | 1 (little) | Custom FPC | ~2 weeks (est.) | `finger_short__*_gerber.zip`. 32 pin drive tail, 8 pin sense tail |
-| Thumb pad, top + bottom FPC (29 x 8, 2.5 x 2 mm pitch, 76.4 x 24.0 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `thumb__*_gerber.zip`. 32 pin drive tail, 8 pin sense tail. Own design **proposed [7]** |
 | Palm pad, top + bottom FPC (25 x 16, 4 x 4.5 mm pitch, 77.4 x 105.3 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `palm__*_gerber.zip`. 32 pin drive tail, 16 pin sense tail. Largest panel, expect a higher unit price. Not quoted |
 | FFC cables, 0.5 mm | 0 for the hand **(agreed [6])** | | | The hand pads' tails plug straight into the glove board (design doc 4.12). The cables in section 1 rows 6 and 7 are for the stock pad |
 | FFC extenders | 0 for the hand **(agreed [6])** | | | Same reason. The two of each already ordered (rows 8a, 8b) cover the stock pad |
@@ -147,7 +146,7 @@ Gone from this section since v2.2: the USB-C receptacle and CC resistors (USB go
 
 **Not ready to order.** The five digit sense tails are now 8 pin (decision [6], agreed 2026-11-23, rebuilt and passing the generator's checks). Still waiting on: the paper fold test for tail lengths, the choice of 8 pin connector (its drawing has to confirm the 4.5 mm tail), and the contact face of each tail.
 
-Four designs, eight FPC files (top and bottom of each). Tails are 100 to 160 mm long, so the boards are 172 to 235 mm long overall. **Print the 1:1 sheets in `hardware/fpc/build/` and try them on the glove before ordering.**
+Three designs, six FPC files (top and bottom of each). Tails are 100 to 160 mm long, so the boards are 172 to 235 mm long overall. **Print the 1:1 sheets in `hardware/fpc/build/` and try them on the glove before ordering.**
 
 Order options, from the generator's `ORDER_NOTES.txt` (inside each `*__project_review_bundle.zip`) **[src]**. It is written for JLCPCB's flex service; another fab needs the same things asked for in its own form:
 
@@ -180,6 +179,10 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 
 ## 5. Changelog
 
+- **v2.12, 2026-11-23:** follows design doc v0.17. The thumb wears a long finger pad: four long pads per hand, no thumb design, three designs and six FPC files in all.
+- **v2.11, 2026-11-23 (superseded by v2.12):** follows design doc v0.16. Thumb pad redrawn in the finger layout; tails 150 / 160 mm. On every pad but the palm the `*__bottom_fpc_gerber.zip` is now the drive board. **Proposed:** reuse the short finger pad for the thumb and order three designs, not four.
+- **v2.10, 2026-11-23:** follows design doc v0.15. No part changes. The palm pad's stack order is back to the original: its `*__top_fpc_gerber.zip` is the drive board again. Only the thumb keeps the swap noted in v2.9.
+- **v2.9, 2026-11-23:** follows design doc v0.14. No part changes. On the thumb and palm pads the `*__top_fpc_gerber.zip` file is now the sense board and `*__bottom_fpc_gerber.zip` the drive board, as on the finger pads.
 - **v2.8, 2026-11-23:** decision [6] agreed: glove board, bench board not ordered. Section 2 now leads with the connector counts for the glove board (six 32 pin, one 16 pin, five 8 pin, the 8 pin part not chosen). Section 3: digit sense tails are 8 pin. Order sequence rewritten.
 - **v2.7, 2026-11-23:** review pass, follows design doc v0.12. Order sequence and critical path no longer read as if the bench board goes out next: both custom orders wait on decision [6]. Section 3 gains the generator's FPC order options (stiffener, outline tolerance) and the coverlay-opening risk. Flux note corrected for hand assembly. Test-point row corrected.
 

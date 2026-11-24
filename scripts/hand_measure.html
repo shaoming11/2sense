@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>touchy: measure a hand with the camera</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 15px/1.45 -apple-system, sans-serif; margin: 16px; color: #222; background: #fff; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  button, input { font: inherit; padding: 5px 10px; margin: 2px 4px 2px 0; }
+  #wrap { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  #view { background: #111; max-width: 100%; width: 900px; height: auto; touch-action: none; cursor: grab; }
+  #status { font-weight: 600; padding: 8px 10px; background: #fff3c4; border-radius: 6px; margin: 8px 0; }
+  table { border-collapse: collapse; font-size: 14px; }
+  td, th { border: 1px solid #ccc; padding: 3px 8px; text-align: left; }
+  td.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.check td { background: #ffe9e0; }
+  ol { padding-left: 20px; margin: 6px 0; }
+  .muted { color: #666; }
+</style>
+</head>
+<body>
+<h1>Measure a hand with the camera</h1>
+<ol>
+  <li>Hold your <b>right hand</b> up, palm to the camera, fingers spread wide, in front of a plain background.</li>
+  <li>With the other hand, hold a bank or ID card flat <b>against the lower half of that palm</b> (not the wrist or forearm: they slope away from the camera and the card then reads the wrong size).</li>
+  <li>Press <b>Take photo in 3 s</b>. The page finds the hand and measures it.</li>
+  <li>Check the <b>yellow outline</b>: it should sit on the card's edges. If it does not, drag the two yellow dots onto the middle of the card's two short ends. Then drag any other dot that is in the wrong place. The table updates as you go.</li>
+</ol>
+<div>
+  <button id="cam">Start camera</button>
+  <button id="shot" disabled>Take photo in 3 s</button>
+  <button id="live" disabled>Retake</button>
+  <label>or open a photo <input type="file" id="file" accept="image/*"></label>
+  <button id="save" disabled>Save marked-up photo</button>
+  <button id="copy" disabled>Copy results</button>
+  Card length (mm): <input id="ref" type="number" value="85.6" step="0.1" style="width:80px">
+</div>
+<div id="status">Loading the hand finder…</div>
+<div id="wrap">
+  <canvas id="view" width="1280" height="720"></canvas>
+  <table id="results"></table>
+</div>
+<p class="muted">Rows in red are ones the page could not place well: check their dots. Dots marked A on finger and palm lengths sit on a crease the page can only guess, so always check those. The photo never leaves this computer; the page downloads only the hand-finding model and an image library (OpenCV) for finding the card.</p>
+<video id="video" autoplay playsinline muted hidden></video>
+<script type="module">
+const $ = id => document.getElementById(id);
+const video = $("video"), view = $("view"), ctx = view.getContext("2d");
+const frame = document.createElement("canvas"), fctx = frame.getContext("2d", { willReadFrequently: true });
+let mode = "idle", pixels = null, M = [], card = null, drag = null, countdown = 0, finder = null;
+const canSave = location.protocol.startsWith("http") && !location.search.includes("nosave");   // ?nosave: testing, leave the saved capture alone
+const post = (name, body) => canSave && fetch("/save/" + name, { method: "POST", body }).catch(() => {});
+let saveTimer = null;
+const say = t => { $("status").textContent = t; if (typeof saveSoon === "function") saveSoon(); };
+
+// ---------- hand finder (MediaPipe, loaded from the web) ----------
+try {
+  const mp = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
+  const files = await mp.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
+  finder = await mp.HandLandmarker.createFromOptions(files, {
+    baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" },
+    numHands: 2, runningMode: "IMAGE" });
+  say("Ready. Start the camera or open a photo.");
+} catch (e) {
+  say("Could not load the hand finder (" + e.message + "). You can still open a photo and drag every dot by hand.");
+}
+
+// ---------- card finder (OpenCV, loaded from the web on first use) ----------
+let cvLoading = null;
+function loadCv() {
+  // Never await or resolve with the cv object itself: it can be "thenable" and that hangs the page.
+  return cvLoading ||= new Promise((res, rej) => {
+    const s = document.createElement("script"); s.src = "https://docs.opencv.org/4.8.0/opencv.js";
+    s.onerror = () => rej(new Error("OpenCV did not load"));
+    s.onload = () => {
+      if (window.cv instanceof Promise) window.cv.then(m => { window.cv = m; });
+      const t0 = Date.now(), poll = setInterval(() => {
+        if (window.cv && window.cv.Mat) { clearInterval(poll); res(); }
+        else if (Date.now() - t0 > 30000) { clearInterval(poll); rej(new Error("OpenCV did not start")); }
+      }, 100);
+    };
+    document.head.appendChild(s);
+  });
+}
+loadCv().catch(() => {});
+// The card is found by sliding a card-shaped outline (fixed 85.6 : 53.98 proportions) over the picture's edges
+// and keeping the position, angle and size where all four sides sit on edges running the right way.
+// It looks around the wrist and palm only, and first at quarter size, then again at full size for accuracy.
+const RATIO = 85.6 / 53.98, NB = 6;
+function orientedEdges(cv, k) {                 // per edge direction: distance from every pixel to the nearest such edge
+  const W = Math.round(frame.width * k), H = Math.round(frame.height * k), N = W * H;
+  const src = cv.imread(frame), small = new cv.Mat(), rgb = new cv.Mat(), lab = new cv.Mat(), chans = new cv.MatVector();
+  const norm = new cv.Mat(), e = new cv.Mat(), gx = new cv.Mat(), gy = new cv.Mat(), m = new cv.Mat(H, W, cv.CV_8UC1), dt = new cv.Mat();
+  const mag = new Float32Array(N), bin = new Int8Array(N), isEdge = new Uint8Array(N), raw = [];
+  try {
+    cv.resize(src, small, new cv.Size(W, H), 0, 0, cv.INTER_AREA);
+    cv.cvtColor(small, rgb, cv.COLOR_RGBA2RGB); cv.cvtColor(rgb, lab, cv.COLOR_RGB2Lab); cv.GaussianBlur(lab, lab, new cv.Size(5, 5), 0);
+    cv.split(lab, chans);
+    for (let c = 0; c < 3; c++) {
+      const ch = chans.get(c);
+      cv.normalize(ch, norm, 0, 255, cv.NORM_MINMAX); cv.Canny(norm, e, 15, 45);
+      cv.Sobel(ch, gx, cv.CV_32F, 1, 0, 3); cv.Sobel(ch, gy, cv.CV_32F, 0, 1, 3);
+      const E = e.data, X = gx.data32F, Y = gy.data32F;
+      for (let i = 0; i < N; i++) {
+        if (E[i]) isEdge[i] = 1;
+        const g = Math.hypot(X[i], Y[i]);
+        if (g > mag[i]) { mag[i] = g; const a = (Math.atan2(Y[i], X[i]) + Math.PI * 1.5) % Math.PI; bin[i] = Math.min(NB - 1, Math.floor(a / Math.PI * NB)); }
+      }
+      ch.delete();
+    }
+    for (let b = 0; b < NB; b++) {
+      const M = m.data; for (let i = 0; i < N; i++) M[i] = isEdge[i] && bin[i] === b ? 0 : 255;
+      cv.distanceTransform(m, dt, cv.DIST_L2, 3); raw.push(Float32Array.from(dt.data32F));
+    }
+  } finally { for (const x of [src, small, rgb, lab, chans, norm, e, gx, gy, m, dt]) x.delete(); }
+  const D = raw.map((d, b) => { const p = raw[(b + 1) % NB], q = raw[(b + NB - 1) % NB], o = new Float32Array(N); for (let i = 0; i < N; i++) o[i] = Math.min(4, d[i], p[i] + 0.5, q[i] + 0.5); return o; });
+  return { W, H, D };
+}
+function cardTemplate(DT, short, th, step) {
+  const long = short * RATIO, u = [Math.cos(th), Math.sin(th)], n = [-u[1], u[0]], sides = [];
+  const binOf = a => Math.min(NB - 1, Math.floor((((a % Math.PI) + Math.PI) % Math.PI) / Math.PI * NB));
+  for (const [d, half, o, a] of [[u, long / 2, mul(n, short / 2), th], [u, long / 2, mul(n, -short / 2), th], [n, short / 2, mul(u, long / 2), th + Math.PI / 2], [n, short / 2, mul(u, -long / 2), th + Math.PI / 2]]) {
+    const idx = []; for (let t = -half * 0.9; t <= half * 0.9; t += step) idx.push(Math.round(o[0] + t * d[0]) + Math.round(o[1] + t * d[1]) * DT.W);
+    sides.push({ idx: Int32Array.from(idx), D: DT.D[binOf(a)] });
+  }
+  return { sides, reach: Math.ceil(Math.hypot(long, short) / 2) + 2 };
+}
+function templateScore(T, DT, x, y) {            // lower is better: how far the four sides are from matching edges
+  if (x < T.reach || y < T.reach || x >= DT.W - T.reach || y >= DT.H - T.reach) return Infinity;
+  const base = x + y * DT.W, s = [0, 0, 0, 0];
+  for (let i = 0; i < 4; i++) { const { idx, D } = T.sides[i]; let a = 0; for (let j = 0; j < idx.length; j++) a += D[base + idx[j]]; s[i] = a / idx.length; }
+  const mean = (s[0] + s[1] + s[2] + s[3]) / 4; s.sort((p, q) => p - q);
+  return 0.5 * mean + 0.5 * s[2];
+}
+async function findCard(L, skin) {
+  await loadCv(); const cv = window.cv;
+  // coarse pass at quarter size
+  const kc = Math.min(1, 480 / frame.width), C = orientedEdges(cv, kc);
+  const handPx = len(sub(L[0], L[12])) * kc, exp = handPx * 53.98 / 180, rad = handPx * 0.8, px = L[0][0] * kc, py = L[0][1] * kc;
+  let best = null;
+  for (let f = 0.55; f <= 1.36; f += 0.05) for (let deg = 0; deg < 180; deg += 4) {
+    const T = cardTemplate(C, exp * f, deg * Math.PI / 180, 2);
+    for (let y = Math.round(py - rad); y <= py + rad; y += 3) for (let x = Math.round(px - rad); x <= px + rad; x += 3) {
+      const raw = templateScore(T, C, x, y), sc = raw + 0.3 * Math.hypot(x - px, y - py) / rad;
+      if (!best || sc < best.sc) best = { sc, raw, x, y, short: exp * f, deg };
+    }
+  }
+  if (!best || best.raw > 0.9) return null;
+  // fine pass at full size, close to the coarse answer
+  const kf = Math.min(1, 1920 / frame.width), F = orientedEdges(cv, kf), z = kf / kc;
+  let fine = null;
+  for (let f = 0.92; f <= 1.081; f += 0.0075) for (let dd = -5; dd <= 5; dd += 0.5) {
+    const short = best.short * z * f, deg = best.deg + dd, T = cardTemplate(F, short, deg * Math.PI / 180, 2);
+    for (let y = Math.round(best.y * z) - 8; y <= best.y * z + 8; y++) for (let x = Math.round(best.x * z) - 8; x <= best.x * z + 8; x++) {
+      const sc = templateScore(T, F, x, y);
+      if (!fine || sc < fine.sc) fine = { sc, x, y, short, deg };
+    }
+  }
+  const th = fine.deg * Math.PI / 180, u = [Math.cos(th), Math.sin(th)], n = [-u[1], u[0]], c = [fine.x / kf, fine.y / kf], short = fine.short / kf, long = short * RATIO;
+  // what is inside must not be skin
+  let notSkin = 0, total = 0;
+  for (const a of [-0.3, 0, 0.3]) for (const b of [-0.3, 0, 0.3]) { const col = colorAt(add(add(c, mul(u, a * long)), mul(n, b * short))); total++; if (Math.hypot(col[0] - skin[0], col[1] - skin[1], col[2] - skin[2]) > 45) notSkin++; }
+  if (notSkin / total < 0.6) return null;
+  const corner = (a, b) => add(add(c, mul(u, a * long / 2)), mul(n, b * short / 2));
+  return { a: corner(-1, 0), b: corner(1, 0), rect: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], coarse: best.raw, fine: fine.sc, short, long };
+}
+
+// ---------- geometry ----------
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]], add = (a, b) => [a[0] + b[0], a[1] + b[1]];
+const mul = (a, k) => [a[0] * k, a[1] * k], len = a => Math.hypot(a[0], a[1]);
+const unit = a => mul(a, 1 / (len(a) || 1)), perp = a => [-a[1], a[0]];
+const lerp = (a, b, t) => add(a, mul(sub(b, a), t));
+const median = v => { const s = [...v].sort((x, y) => x - y); return s[s.length >> 1] ?? 0; };
+function colorAt(p) {
+  const x = Math.min(frame.width - 1, Math.max(0, Math.round(p[0]))), y = Math.min(frame.height - 1, Math.max(0, Math.round(p[1])));
+  const i = (y * frame.width + x) * 4;
+  return [pixels[i], pixels[i + 1], pixels[i + 2]];
+}
+function skinColor(a, b) {           // median colour along a line known to be on the hand
+  const c = []; for (let t = 0.2; t <= 0.8; t += 0.05) c.push(colorAt(lerp(a, b, t)));
+  return [0, 1, 2].map(k => median(c.map(x => x[k])));
+}
+// Walk from p along dir until the colour stops looking like skin. Returns the edge point.
+function edge(p, dir, maxLen, skin) {
+  const d = [], n = Math.max(10, Math.round(maxLen));
+  for (let t = 0; t < n; t++) { const c = colorAt(add(p, mul(dir, t))); d.push(Math.hypot(c[0] - skin[0], c[1] - skin[1], c[2] - skin[2])); }
+  const near = median(d.slice(0, Math.ceil(n * 0.2))), far = [...d].sort((x, y) => x - y)[n - 3];   // third largest: also catches a narrow gap to the next finger
+  if (far - near < 25) return { pt: add(p, mul(dir, n * 0.5)), ok: false };
+  const thr = (near + far) / 2;
+  for (let t = 0; t < n - 2; t++) if (d[t] > thr && d[t + 1] > thr && d[t + 2] > thr) return { pt: add(p, mul(dir, t)), ok: true };
+  return { pt: add(p, mul(dir, n * 0.5)), ok: false };
+}
+
+// ---------- measurements from the 21 hand points ----------
+const FINGERS = { index: [5, 6, 7, 8], middle: [9, 10, 11, 12], ring: [13, 14, 15, 16], little: [17, 18, 19, 20] };
+function analyze(L) {
+  M = [];
+  const put = (name, a, b, ok, note) => M.push({ name, a: a.slice(), b: b.slice(), ok, note });
+  const digit = (name, base, mid, joint, tip, baseNote, basePt) => {
+    const axis = unit(sub(tip, mid)), seg = len(sub(tip, joint)), skin = skinColor(mid, tip);
+    const w1 = edge(joint, perp(axis), seg * 0.8, skin), w2 = edge(joint, mul(perp(axis), -1), seg * 0.8, skin);
+    put(name + " width at last joint", w1.pt, w2.pt, w1.ok && w2.ok, w1.ok && w2.ok ? "auto" : "check: edge not found");
+    const end = edge(tip, unit(sub(tip, joint)), seg * 0.8, skin);
+    put(name + " length, " + baseNote + " to tip", basePt, end.pt, end.ok, "check dot A (" + baseNote + ")");
+    return end;
+  };
+  let middleEnd = null, middleBase = null;
+  for (const [name, [mcp, pip, dip, tip]] of Object.entries(FINGERS)) {
+    const base = lerp(L[mcp], L[pip], 0.25);         // guess: the crease is a little past the knuckle centre
+    const end = digit(name, L[mcp], L[pip], L[dip], L[tip], "base crease", base);
+    if (name === "middle") { middleEnd = end; middleBase = base; }
+  }
+  digit("thumb", L[2], L[2], L[3], L[4], "web", lerp(L[2], L[5], 0.25));
+  const across = unit(sub(L[5], L[17])), span = len(sub(L[5], L[17])), palmSkin = skinColor(L[5], L[17]);
+  const p1 = edge(L[5], across, span * 0.5, palmSkin), p2 = edge(L[17], mul(across, -1), span * 0.5, palmSkin);
+  put("palm width across the knuckles", p1.pt, p2.pt, p1.ok && p2.ok, p1.ok && p2.ok ? "auto" : "check: edge not found");
+  put("palm length, wrist crease to middle base", L[0], middleBase, true, "check both dots (creases)");
+  put("hand length, wrist crease to middle tip", L[0], middleEnd.pt, middleEnd.ok, "check dot A (wrist crease)");
+  const handPx = len(sub(L[0], middleEnd.pt)), cardPx = handPx * 85.6 / 190;   // starting guess only
+  const lo = Math.min(frame.height - 30, Math.max(...L.map(p => p[1])) + 40);
+  card = { a: [L[0][0] - cardPx / 2, lo], b: [L[0][0] + cardPx / 2, lo], moved: false };
+  table();
+  return palmSkin;
+}
+// A hand far outside human sizes means the card is not a fair ruler in this photo.
+function sanity() {
+  if (!card || !card.moved || M.length < 13) return "";
+  const k = mmPerPx(), hand = len(sub(M[12].a, M[12].b)) * k, palm = len(sub(M[10].a, M[10].b)) * k;
+  return hand < 150 || hand > 225 || palm < 65 || palm > 110 ? " WARNING: these sizes are not believable for a hand (length " + hand.toFixed(0) + " mm, palm " + palm.toFixed(0) + " mm). The card is tilted or not at the same distance as the hand. Hold it flat against the heel of the palm and retake." : "";
+}
+// The yellow line may lie along the card's long side (85.6 mm) or its short side (53.98 mm).
+// Only one of the two gives a believable hand, so pick that one.
+function cardMm() {
+  const ref = parseFloat($("ref").value);
+  if (!card || M.length < 13) return ref;
+  const px = len(sub(card.a, card.b)) || 1, hand = len(sub(M[12].a, M[12].b)), ok = mm => hand * mm / px >= 150 && hand * mm / px <= 225;
+  return !ok(ref) && ok(ref / RATIO) ? ref / RATIO : ref;
+}
+const mmPerPx = () => cardMm() / (len(sub(card.a, card.b)) || 1);
+
+// ---------- drawing and table ----------
+function draw() {
+  if (mode === "live") {
+    if (video.videoWidth && (frame.width !== video.videoWidth)) { frame.width = view.width = video.videoWidth; frame.height = view.height = video.videoHeight; }
+    ctx.drawImage(video, 0, 0, view.width, view.height);
+    if (countdown) { ctx.fillStyle = "#fff"; ctx.font = "bold " + view.height / 3 + "px sans-serif"; ctx.textAlign = "center"; ctx.fillText(countdown, view.width / 2, view.height * 0.6); }
+    requestAnimationFrame(draw); return;
+  }
+  if (!pixels) return;
+  ctx.drawImage(frame, 0, 0);
+  const r = Math.max(5, view.width / 220);
+  ctx.font = "bold " + r * 2.4 + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineWidth = r / 2.5;
+  const seg = (m, color, label) => {
+    ctx.strokeStyle = color; ctx.beginPath(); ctx.moveTo(...m.a); ctx.lineTo(...m.b); ctx.stroke();
+    for (const [p, t] of [[m.a, "A"], [m.b, ""]]) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); ctx.strokeStyle = "#000"; ctx.stroke(); if (t) { ctx.fillStyle = "#000"; ctx.font = "bold " + r * 1.4 + "px sans-serif"; ctx.fillText(t, p[0], p[1]); ctx.font = "bold " + r * 2.4 + "px sans-serif"; } }
+    const mid = lerp(m.a, m.b, 0.5); ctx.strokeStyle = "#000"; ctx.lineWidth = r / 1.5; ctx.strokeText(label, mid[0] + r * 2, mid[1] - r * 2); ctx.fillStyle = color; ctx.fillText(label, mid[0] + r * 2, mid[1] - r * 2); ctx.lineWidth = r / 2.5;
+  };
+  M.forEach((m, i) => seg(m, m.ok ? (m.name.includes("width") ? "#00e5ff" : "#7CFC00") : "#ff5a36", String(i + 1)));
+  if (card && card.rect) { ctx.strokeStyle = "#ffd400"; ctx.beginPath(); card.rect.forEach((p, i) => i ? ctx.lineTo(...p) : ctx.moveTo(...p)); ctx.closePath(); ctx.stroke(); }
+  if (card) seg(card, "#ffd400", card.moved ? "card" : "DRAG TO CARD");
+}
+function table() {
+  const k = card ? mmPerPx() : 0;
+  $("results").innerHTML = (card && card.moved ? `<caption style="text-align:left;padding:4px 0">Yellow line read as ${cardMm().toFixed(1)} mm (the card's ${cardMm() < 60 ? "short" : "long"} side)</caption>` : "") + "<tr><th>#</th><th>Measurement</th><th>mm</th><th>Note</th></tr>" + M.map((m, i) =>
+    `<tr class="${m.ok ? "" : "check"}"><td>${i + 1}</td><td>${m.name}</td><td class="n">${card && card.moved ? (len(sub(m.a, m.b)) * k).toFixed(1) : "–"}</td><td>${m.note}</td></tr>`).join("");
+  for (const id of ["save", "copy"]) $(id).disabled = !M.length;
+  draw(); saveSoon();
+}
+function resultsText() {
+  const k = mmPerPx();
+  return "touchy hand measurements (mm), card " + $("ref").value + " mm = " + len(sub(card.a, card.b)).toFixed(0) + " px\n" +
+    M.map((m, i) => `${i + 1}. ${m.name}: ${(len(sub(m.a, m.b)) * k).toFixed(1)} [${m.note}]`).join("\n");
+}
+
+// ---------- keep the latest capture on disk (only when served by hand_measure_server.py) ----------
+function saveSoon() {
+  if (!canSave || mode !== "still") return;
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    view.toBlob(b => post("marked.png", b), "image/png");
+    post("results.json", JSON.stringify({ status: $("status").textContent, size: [frame.width, frame.height], card, cardMm: +$("ref").value, measures: M.map(m => ({ ...m, mm: card && card.moved ? len(sub(m.a, m.b)) * mmPerPx() : null })) }, null, 1));
+  }, 400);
+}
+
+// ---------- capture ----------
+function useFrame(source, w, h) {
+  frame.width = view.width = w; frame.height = view.height = h;
+  fctx.drawImage(source, 0, 0, w, h);
+  pixels = fctx.getImageData(0, 0, w, h).data; mode = "still"; M = []; card = null;
+  frame.toBlob(b => post("raw.png", b), "image/png");
+  $("live").disabled = !video.srcObject;
+  let L = null;
+  if (finder) {
+    const res = finder.detect(frame), hands = res.landmarks.map(pts => pts.map(p => [p.x * w, p.y * h]));
+    // with two hands in shot, measure the open one, not the one holding the card
+    const open = h => [4, 8, 12, 16, 20].reduce((s, i) => s + len(sub(h[i], h[0])), 0) / len(sub(h[9], h[0]));
+    L = hands.sort((a, b) => open(b) - open(a))[0];
+  }
+  if (L) {
+    window._test.L = L;
+    const skin = analyze(L), shot = pixels;
+    say("Found the hand. Looking for the card…");
+    findCard(L, skin).then(found => {
+      if (pixels !== shot || card.moved) return;          // retaken, or already placed by hand
+      if (found) { Object.assign(card, { a: found.a, b: found.b, rect: found.rect, moved: true }); table(); say("Found the hand and the card. Check the yellow outline sits on the card's edges, then fix any dot that is off." + sanity()); }
+      else say("Found the hand but not the card. Drag the two yellow dots onto the ends of the card's long edge.");
+    }).catch(e => say("Card finder failed (" + e.message + "). Drag the two yellow dots onto the ends of the card's long edge."));
+  }
+  else { say(finder ? "No hand found. Retake with the whole hand in shot, palm to the camera, fingers spread." : "Hand finder not loaded."); draw(); }
+}
+$("cam").onclick = async () => {
+  try {
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1920 }, height: { ideal: 1080 } } });
+    await video.play(); mode = "live"; $("shot").disabled = false; draw(); say("Line up your hand and the card, then press Take photo in 3 s.");
+  } catch (e) { say("Camera not available: " + e.message + ". Take a photo with Photo Booth and open it here."); }
+  $("cam").blur();
+};
+$("shot").onclick = () => {
+  $("shot").blur(); if (mode !== "live") { mode = "live"; draw(); }
+  countdown = 3;
+  const tick = setInterval(() => { if (--countdown <= 0) { clearInterval(tick); useFrame(video, video.videoWidth, video.videoHeight); } }, 1000);
+};
+$("live").onclick = () => { mode = "live"; pixels = null; M = []; card = null; table(); say("Line up your hand and the card, then press Take photo in 3 s."); };
+$("file").onchange = e => { const img = new Image(); img.onload = () => useFrame(img, img.naturalWidth, img.naturalHeight); img.src = URL.createObjectURL(e.target.files[0]); };
+$("ref").oninput = table;
+$("save").onclick = () => { const a = document.createElement("a"); a.download = "hand-measured.png"; a.href = view.toDataURL("image/png"); a.click(); };
+$("copy").onclick = async () => { const t = resultsText(); try { await navigator.clipboard.writeText(t); say("Results copied. Paste them into the chat."); } catch { prompt("Copy this:", t); } };
+
+// ---------- dragging dots ----------
+const at = e => { const b = view.getBoundingClientRect(); return [(e.clientX - b.left) * view.width / b.width, (e.clientY - b.top) * view.height / b.height]; };
+view.onpointerdown = e => {
+  if (mode !== "still") return;
+  const p = at(e); let best = null, bd = Math.max(25, view.width / 40);
+  for (const m of card ? [card, ...M] : M) for (const k of ["a", "b"]) { const d = len(sub(m[k], p)); if (d < bd) { bd = d; best = [m, k]; } }
+  if (best) { drag = best; view.setPointerCapture(e.pointerId); }
+};
+view.onpointermove = e => {
+  if (!drag) return;
+  const [m, k] = drag; m[k] = at(e);
+  if (m === card) { card.moved = true; card.rect = null; } else { m.ok = true; m.note = "adjusted by you"; }
+  table();
+};
+view.onpointerup = view.onpointercancel = () => { drag = null; };
+window._test = { useFrame, analyze, findCard, get M() { return M; }, get card() { return card; }, frame, setPixels: () => { pixels = fctx.getImageData(0, 0, frame.width, frame.height).data; mode = "still"; } };
+</script>
+</body>
+</html>

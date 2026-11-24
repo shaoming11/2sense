@@ -1,6 +1,6 @@
 # Hardware design: whole-hand FlexiTac readout
 
-**Status:** draft v0.13, 2026-11-23. Nothing built or measured yet. The rev 1 reading board exists as generated files in `hardware/rev1-reader/` (not ordered, not checked against real parts). **Decision 6 is agreed: one glove board on the back of the hand, and the bench board in `hardware/rev1-reader/` will not be ordered.** The glove board is not drawn yet, so nothing custom is ready to order. **New chat? Read [HANDOFF.md](HANDOFF.md) first.** Parts bought so far are in [orders.md](orders.md). **Everything in here is a working draft and open to redesign**, including the MCU, the topology and the pad layout.
+**Status:** draft v0.18, 2026-11-23. Nothing built or measured yet. The rev 1 reading board exists as generated files in `hardware/rev1-reader/` (not ordered, not checked against real parts). **Decision 6 is agreed: one glove board on the back of the hand, and the bench board in `hardware/rev1-reader/` will not be ordered.** The glove board is not drawn yet, so nothing custom is ready to order. **New chat? Read [HANDOFF.md](HANDOFF.md) first.** Parts bought so far are in [orders.md](orders.md). **Everything in here is a working draft and open to redesign**, including the MCU, the topology and the pad layout.
 **Companion docs:** [reference-notes.md](reference-notes.md) (what the original does, with sources), [parts-list.md](parts-list.md) (what to buy), [kicad-pcb-guide.md](kicad-pcb-guide.md) (notes on drawing the board by hand, now superseded by the generated board) and [`hardware/rev1-reader/README.md`](../hardware/rev1-reader/README.md) (the generated reader board and how to order it).
 
 How to read the confidence tags:
@@ -23,7 +23,7 @@ FlexiTac demos a 12 x 32 pad on a gripper. I am demoing on a **human hand**, so 
 | Requirement | Target | Why | Status |
 |---|---|---|---|
 | Coverage | 5 full-length fingers + palm | Grasp and release events happen along the whole finger, not just the tip | proposed |
-| Taxel count | 1,624 as drawn (target was ~1,500) | 2 x 2.5 mm on all five digits, 4.5 x 4 mm on the palm. The generator takes one pitch per pad, so the finer-at-the-tip idea is dropped for rev 1 (4.6) | proposed |
+| Taxel count | 1,648 as drawn (target was ~1,500) | 2 x 2.5 mm on all five digits, 4.5 x 4 mm on the palm. The generator takes one pitch per pad, so the finer-at-the-tip idea is dropped for rev 1 (4.6) | proposed |
 | Frame rate | >= 100 Hz whole hand | Matches the original, so sim calibration and policies see the same rate | **agreed 2026-11-19** |
 | Resolution | Raw 12-bit logged | Original throws away 2 of its 10 bits | proposed |
 | Frame integrity | Detect every dropped or corrupt frame | Needed to time-align with video | proposed |
@@ -148,7 +148,7 @@ Each layer: what the original does, what is wrong with that for a hand, the fix,
 
 - **Previous:** one 12 x 32 pad at 2 mm, 24 x 64 mm, about 15 cm². **[src]**
 - **Gap:** a hand needs full finger length on five digits plus the palm, on a glove, with tails that do not lie on another pad.
-- **Fix (generated, not ordered; sizes still Proposed):** four FPC designs, six pads, **1,624 taxels on 32 drive x 56 sense lines**. Files in `hardware/fpc/`. Rebuild with `python3 hardware/fpc/generate.py`.
+- **Fix (generated, not ordered; sizes still Proposed):** three FPC designs, six pads, **1,648 taxels on 32 drive x 56 sense lines**. Files in `hardware/fpc/`. Rebuild with `python3 hardware/fpc/generate.py`.
 - **This is the second sizing.** The first (v0.6) was sized to the midpoint of the male and female means and printed on paper. The user tried it on 2026-11-23: palm pad too small to reach the knuckles, thumb pad too short, finger pads about right but not covering the fingertip ends.
 
 #### The hand it is sized for
@@ -181,26 +181,26 @@ The glove gives no dimensions to design to. The listing says one size, 21.8 cm l
 Width does not separate the two. The tails do:
 
 - **Four fingers: side tail.** Base tails from four fingers would lie on the palm pad and press on its taxels.
-- **Thumb: base tail.** A side tail sits in the middle of the pad, and on a full-length thumb pad the middle is the thumb's one joint. The thumb's base is not on the palm pad, so its tails can run down the outer edge of the hand to the wrist.
+- **Thumb: it wears a long finger pad (user's decision, 2026-11-23).** The user wants the thumb's tail to wrap round the thumb between its two joints, the way a finger's tail sits on the finger's middle segment. The long finger pad does that: its tail lies 26 to 42.5 mm from the tip, and the thumb's joints are at about 26 and 57 mm **[calc from est: `hardware/glove-model/`]**. So the separate thumb design is dropped. History: a base tail (v0.8 to v0.15), then for an hour a 29-line pad with a side tail, whose tail (22 to 39 mm) lay across the nearer joint.
 
-#### The four designs
+#### The three designs
 
 All numbers are generator output **[src]** unless tagged.
 
-| | Long finger | Short finger | Thumb | Palm |
-|---|---|---|---|---|
-| Used on | index, middle, ring | little | thumb | palm |
-| Grid | 32 across-finger lines x 8 lengthwise lines | 28 x 8 | 29 x 8 | 25 across-palm lines x 16 wrist-to-finger lines |
-| Pitch | 2.5 mm along the finger, 2 mm across | same | same | 4 mm along the hand, 4.5 mm across |
-| Taxels | 256 | 224 | 232 | 400 |
-| Taxel field | 78.5 x 15 mm | 68.5 x 15 mm | 71 x 15 mm | 69.5 x 98 mm |
-| Board body without tail | 81.6 x 22.7 mm | 71.6 x 21.9 mm | 76.4 long, 16.4 mm wide at the tip and 24.0 mm at the base | 105.3 long, 71.0 mm wide at the finger end and 77.4 mm at the wrist end |
-| Drive FPC | 32 lines, 32 pin tail, 150 mm | 28 lines, 32 pin tail, 150 mm | 29 lines, 32 pin tail, 100 mm | 25 lines, 32 pin tail, 120 mm |
-| Sense FPC | 8 lines, **8 pin** tail (4.5 mm wide), 160 mm | 8 lines, **8 pin** tail, 160 mm | 8 lines, **8 pin** tail, 110 mm | 16 lines, 16 pin tail (8.5 mm wide), 130 mm |
-| Tail exit | middle of one long side | middle of one long side | base of the thumb | wrist end |
-| Design file | `designs/finger_long.json` | `designs/finger_short.json` | `designs/thumb.json` | `designs/palm.json` |
+|  | Long finger | Short finger | Palm |
+|---|---|---|---|
+| Used on | index, middle, ring, **thumb** | little | palm |
+| Grid | 32 across-finger lines x 8 lengthwise lines | 28 x 8 | 25 lines x 16 lines. As taped by the user, the 25 run from wrist to fingers and the 16 across the palm |
+| Pitch | 2.5 mm along the finger, 2 mm across | same | 4 mm along the hand, 4.5 mm across |
+| Taxels | 256 | 224 | 400 |
+| Taxel field | 78.5 x 15 mm | 68.5 x 15 mm | 69.5 x 98 mm |
+| Board body without tail | 81.6 x 22.7 mm | 71.6 x 21.9 mm | 105.3 long, 71.0 mm wide at the far end and 77.4 mm at the tail end |
+| Drive FPC | 32 lines, 32 pin tail, 150 mm | 28 lines, 32 pin tail, 150 mm | 25 lines, 32 pin tail, 120 mm |
+| Sense FPC | 8 lines, **8 pin** tail (4.5 mm wide), 160 mm | 8 lines, **8 pin** tail, 160 mm | 16 lines, 16 pin tail (8.5 mm wide), 130 mm |
+| Tail exit | middle of one long side | middle of one long side | one short end. **On the glove the pad is turned a quarter turn** (long side parallel to the knuckles) so this end faces the thumb |
+| Design file | `designs/finger_long.json` | `designs/finger_short.json` | `designs/palm.json` |
 
-Totals **[calc]**: 3 x 256 + 224 + 232 + 400 = **1,624 taxels**. Sense lines 5 x 8 + 16 = **56**. Drive lines: all 32 used by the long finger pads.
+Totals **[calc]**: 4 x 256 + 224 + 400 = **1,648 taxels**. Sense lines 5 x 8 + 16 = **56**. Drive lines: all 32 used by the long finger pads.
 
 Choices inside that table, each open to change:
 
@@ -225,8 +225,8 @@ Finger and thumb fields are 5 mm longer than the cover shown, for the fingertip 
 | Middle | 73.5 / 83.8 | 88% (10 mm bare at the base) |
 | Ring | 73.5 / 79.2 | 93% |
 | Little | 63.5 / 64.7 | 98% |
-| Thumb | 66 / 69.7 | 95% |
-| Palm | 77.4 mm widest in a 90.4 mm breadth, 105.3 mm body in a 110.5 mm palm length | 6.5 mm each side left for the rounded edges of the palm, 5 mm spare in length |
+| Thumb (long finger pad) | 73.5 mm from the tip. The user's thumb is about 57 mm from tip to its base joint and about 90 mm to the wrist end of its bone **[est: camera]** | Covers the thumb and runs about 17 mm past the base joint onto the ball of the thumb |
+| Palm | Turned a quarter turn: 105.3 mm across the palm, 77.4 mm from wrist to fingers | **Worked on the user's hand when taped on (2026-11-23).** The camera estimate of the palm (about 82 mm wide, 104 mm long, **[est]**) says the pad should overhang the sides by about 10 mm each and leave about 25 mm of palm length bare; the try-on is the better evidence |
 
 #### Where the joints and the tails land
 
@@ -238,16 +238,16 @@ Two sources place the joints differently, by two to three drive lines. Distances
 | Middle | 22 / 28 | 50 / 55 | 26 to 42.5 | Middle segment, 2 mm over the last joint on the skin numbers |
 | Ring | 22 / 30 | 49 / 54 | 26 to 42.5 | Middle segment, 4 mm over the last joint on the skin numbers |
 | Little | 22 / 27 | 43 / 45 | 21 to 37.5 | Middle segment on the X-ray numbers. **6 mm over the last joint on the skin numbers** |
-| Thumb | 34 / 34.5 (one joint) | none | base of the thumb | Not on the thumb at all |
+| Thumb | 34 / 34.5 (the joint in the thumb); on the user's hand about 26, and the base joint about 57 **[est: camera]** | none | 26 to 42.5 | Between the thumb's two joints, as the user asked. It starts within a millimetre of the nearer joint by these estimates, so check it on the hand |
 
 The sense tail is narrower (4.5 mm on the digits) and sits inside the drive tail's span. The four side tails are in the same place on the finger as on the first print, which the user judged about right, but that was by eye on paper. If a tail sits on a joint, change the line count of that pad to move it.
 
 #### Known problems (untested)
 
 - **The palm pad now crosses the crease where the fingers fold down.** It reaches to about 5 mm from the finger bases. The first version stopped short and the user wanted the knuckles covered. Expect it to buckle or lift there in a fist.
-- **The palm pad is widest at the wrist end** (77.4 mm, against 71.0 mm at the finger end), because its trace lanes grow toward the tail **[src: generator outline]**. A hand narrows the other way, to about 66 mm at the wrist crease (male mean). The pad stops about 5 mm short of the crease. It also lies across the thumb muscle, which moves.
-- **The thumb pad is 24 mm wide at its base**, the same as a mean male thumb at the joint and wider than the photo estimate of this one (about 21 mm). The extra is trace lanes on both sides, no taxels.
-- **The thumb tails** run from the thumb's base over the web to the back of the hand (4.12). How they take the thumb swinging across the palm is not checked.
+- **The palm pad is widest at its tail end** (77.4 mm, against 71.0 mm at the far end), because its trace lanes grow toward the tail **[src: generator outline]**. Turned a quarter turn, the tail end is the thumb side, so the wider end lies over the thumb muscle, which moves.
+- **The thumb's tail starts right at the joint in the thumb** (26.0 mm against a joint at about 26.3 mm, both estimates). Sliding the pad 2 or 3 mm less far over the thumb tip moves the tail clear. The pad also runs about 17 mm past the thumb's base joint, onto the ball of the thumb, where the hand creases.
+- **The thumb tails** go round the side of the thumb, fold once, and run down the back of the thumb to the hand (4.12). How they take the thumb swinging across the palm is not checked.
 - **The fan-in strip on the side of each finger** bends edge-on when the finger bends, which a flat FPC resists. If the mock-up shows it wrinkling, the fallback is a 6-line field (11 mm) so the whole board stays on the palm side.
 - **It is sized to one hand.** A mean female index finger is 69.6 mm, so the long pad overhangs onto the palm by about 4 mm, and her hand is 79.5 mm wide against a 77.4 mm palm pad **[calc]**.
 
@@ -279,7 +279,7 @@ The sense tail is narrower (4.5 mm on the digits) and sits inside the drive tail
 ### 4.8 Link to host
 
 - **Previous:** UART into the Nano's USB bridge at 2 Mbaud, about 200 kB/s, which caps a 514 byte frame at 389 Hz. **[calc]**
-- **Gap:** a whole-hand frame is 2,436 bytes (1,624 taxels packed at 12 bits) to 3,584 bytes (the full 32 x 56 grid at 2 bytes a cell). At 200 kB/s that is 56 to 82 Hz. **[calc]**
+- **Gap:** a whole-hand frame is 2,472 bytes (1,648 taxels packed at 12 bits) to 3,584 bytes (the full 32 x 56 grid at 2 bytes a cell). At 200 kB/s that is 56 to 82 Hz. **[calc]**
 - **Fix:** native full-speed USB, roughly 1 MB/s in practice **[est]**. At 100 Hz the unpacked frame needs about 360 kB/s, so it fits with margin. **[calc]**
 - **Board detail, checked:** the ordered WeAct board's USB-C is wired to the MCU's own USB pins **[src: `hardware/rev1-reader/README.md`, which records the check against WeAct's schematic]**. The board has no debugger on it. Still to confirm on the real board when it arrives. **The reader board has no USB connector of its own**: the host cable plugs into the WeAct board.
 - **Evaluate:** sustained bytes/s on the host, zero gaps in the frame counter over 10 minutes.
@@ -301,7 +301,7 @@ The sense tail is narrower (4.5 mm on the digits) and sits inside the drive tail
 ### 4.11 Cost and scale
 
 - **Previous:** ~512 taxels per ~$30 unit, $25 of it the Nano. **[src]**
-- **Fix:** readout cost scales with drive lines + sense lines (32 + 56 = 88 for the hand; the generated board carries 32 + 64 = 96), not with taxels (1,624). One MCU.
+- **Fix:** readout cost scales with drive lines + sense lines (32 + 56 = 88 for the hand; the generated board carries 32 + 64 = 96), not with taxels (1,648). One MCU.
 - **Evaluate:** the real assembly quote. Watch setup fees and the count of unique parts.
 
 ### 4.12 Pad-to-board wiring
@@ -324,14 +324,14 @@ This is why v0.7 was not ordered.
 
 #### The route for each tail
 
-`flexitac-gen` allows tails up to 200 mm on its surface template **[src: generator profile `jlc-fpc-surface-v1`]**, and all four designs pass its DRC at these lengths **[src: generator output]**. Lengths needed are **[est]** from the male mean hand; the paper print is the check.
+`flexitac-gen` allows tails up to 200 mm on its surface template **[src: generator profile `jlc-fpc-surface-v1`]**, and all three designs pass its DRC at these lengths **[src: generator output]**. Lengths needed are **[est]** from the male mean hand; the paper print is the check.
 
 | Pad | Tails (drive / sense) | Route | Length needed [est] | Folds |
 |---|---|---|---|---|
 | Index, middle, ring | 150 / 160 mm | Off the side of the middle segment, round to the back of the finger (17 mm), one 45° fold to turn toward the wrist (about 17 mm of tail), along the back of the finger to the knuckle (41 to 50 mm), onto the back of the hand to the board (about 40 mm), plus slack for bending (about 25 mm) | 140 to 150 | 1 |
 | Little | 150 / 160 mm | Same, 36 mm to the knuckle and a longer run across the back of the hand | about 140 | 1 |
-| Thumb | 100 / 110 mm | From the thumb's base, over the web between thumb and index, onto the back of the hand | 80 to 100 | 0 or 1 |
-| Palm | 120 / 130 mm | From the wrist end, one 45° fold, round the little-finger side of the wrist to the back of the hand | 110 to 120 | 1 |
+| Thumb | 150 / 160 mm (a long finger pad) | As a finger: off the side of the thumb between its two joints, round to its back, one 45° fold, down the back of the thumb past the base joint, onto the back of the hand | about 99 flat, about 124 with the thumb bent **[calc from est: `hardware/glove-model/`]** | 1 |
+| Palm | 120 / 130 mm | **The user's route (2026-11-23):** the pad is turned a quarter turn so the tail points at the thumb, and the tail passes through the gap between thumb and index finger onto the back of the hand. It does not cross the wrist | about 55, plus 15 for the thumb moving **[calc from est: `hardware/glove-model/`]**, so about 50 mm of tail is spare | 0 |
 
 - **The sense tail is 10 mm longer than the drive tail on every pad,** so the two connectors can sit one behind the other.
 - **A 45° fold is how a straight strip turns a corner.** It also turns the strip over, which matters for the contact face (below). Fold round something about 2 mm thick, not to a hard crease **[est: general flex-circuit practice of bend radius at least ten times the thickness, not checked against JLCPCB's guidance]**.
@@ -340,7 +340,8 @@ This is why v0.7 was not ordered.
 #### At the board
 
 - **Twelve connectors are needed (agreed layout, decision 6):** six 32 pin (drive), one 16 pin (palm sense) and five 8 pin (digit sense). The 32 and 16 pin parts are the stock reader's, both bottom-contact **[src: generator profile, from the FlexiTac reader BOM and connector drawings]**. **The 8 pin part is not chosen.** It must be 0.5 mm pitch and take a 4.5 mm wide, 0.3 mm thick tail; the generator sized the 8 pin tail by the same rule as the other two (width 0.5 x (N + 1) mm) but has no drawing of an 8 pin connector behind it **[src: `ORDER_NOTES.txt`]**. Pick the part and check its drawing before the FPCs are ordered. Top- or bottom-contact is a free choice here and should be made together with the contact-face trace below.
-- **Contact faces.** The two FPCs of a pad face each other copper to copper, so their tails arrive with contacts facing opposite ways **[src: flexitac-gen INTEGRATION.md]**. One of each pair has to be turned over. **Proposal:** put the 32 pin connectors on one face of the board and the 16 pin connectors on the other, so neither tail is twisted. The alternative is a half twist in one tail.
+- **Contact faces.** The two FPCs of a pad face each other copper to copper, so their tails arrive with contacts facing opposite ways **[src: flexitac-gen INTEGRATION.md]**. One of each pair has to be turned over. **Proposal:** put the 32 pin connectors on one face of the board and the sense connectors (16 pin and 8 pin) on the other, so neither tail is twisted. The alternative is a half twist in one tail.
+- **All six pads are now built the same way round (2026-11-23).** The proposal above only works if the drive tail is the same sheet of the stack on every pad. It was not: on the fingers the drive FPC was the bottom sheet, on the thumb and palm the top sheet **[src: `pinout.csv`, `physical_side` column]**. `thumb.json` and `palm.json` now set `role_mapping` to top = columns, bottom = rows, with the two tail lengths swapped so the sense tail is still the longer one. After the rebuild the drive FPC is the bottom sheet and the sense FPC the top sheet on all four designs; outlines, tail lengths per role, pin order and the generator's checks are unchanged **[src: `summary.json` and `pinout.csv` compared before and after]**. **Put back the same day for the palm only:** the user routes its tail through the gap between thumb and index finger with no fold (route table above), where the other five tails have one. One fold fewer means the opposite stack order is wanted, which is what the palm had before the swap. So `palm.json` is back to its original (drive FPC on top, no `role_mapping`). The thumb then got a long finger pad (below), which has the drive FPC on the bottom by default, so no design carries a `role_mapping` any more: the five digit pads have drive on the bottom and one fold, the palm has drive on top and no fold. With the drive sheet of the five digit pads against the glove, all six drive tails then arrive contacts-down and all six sense tails contacts-up **[calc: one flip per fold, `hardware/glove-model/`]**. This makes the six pads agree at the board. It does not say which face meets the board: that still depends on which way up the pads sit on the glove and on each tail's folds.
 - **Each fold flips both tails together,** so the pair stays opposite. Which face ends up toward the board after the route's folds has to be traced per pad before the board is drawn. **Not done.**
 - **Board position.** Finger tails come in from the knuckle side, the palm tails from the little-finger side, the thumb tails from the thumb side. Connector positions on the board follow that.
 - **The stock pad** still uses its extender and cables into the palm port.
@@ -350,7 +351,7 @@ This is why v0.7 was not ordered.
 - Whether twelve connectors, the dev board socket and the rest fit on the back of a hand. The generated board (4.13) is 99 x 69 mm with six connectors, already wider than the hand, so a glove board needs a different layout. If it does not fit, it moves to the wrist and the finger tails need more than 200 mm, which the generator cannot make.
 - Whether a folded tail survives being bent thousands of times next to the fold.
 - Which contact face each tail presents after its folds, and pin 1 at the board.
-- Fabrication cost of FPCs 172 to 235 mm long **[src: `summary.json` outlines]**. Not quoted. Eight files (two per design), each its own fab order line.
+- Fabrication cost of FPCs 172 to 235 mm long **[src: `summary.json` outlines]**. Not quoted. Six files (two per design), each its own fab order line.
 - Whether the fab accepts the long coverlay openings (4.6).
 
 #### Evaluate
@@ -470,7 +471,7 @@ Checking the chats against the schematic and firmware changed these points:
 | 4 | Mux select wiring | shared / two groups | **Proposed: shared**, as drawn on the generated board (PA0, PA1, PA4, PA5) | Pin budget |
 | 5 | ~~Dev board~~ | | **Closed 2026-11-23: WeAct STM32G431CBU6 core board**, two ordered 2026-11-20 ([orders.md](orders.md)). The Nucleo-G431KB is dropped. The generated reader board is built around it (4.13) | closed |
 | 6 | Pad-to-board connection | (a) six pads, twelve tails into a glove board with twelve connectors / (b) the same pads into a passive hub, then cables to the generated reader board / (c) one hand-shaped sheet with a few tails at the wrist | **Agreed 2026-11-23: (a), one glove board.** A 16 pin palm socket, five 8 pin digit sockets and six 32 pin drive sockets in parallel, on a board on the back of the hand. The generated six-connector board is not ordered. The five digit sense tails are now 8 pin in the design files. Still open inside it: connector positions (fold test), the 8 pin connector part, contact face per tail, and whether it all fits on the back of the hand | Glove board layout (not drawn) |
-| 7 | Thumb pad | reuse finger design / own design | **Proposed: own design, 29 lines with the tail at the thumb's base.** A side tail lands on the thumb's joint, and the 18-line pad that avoided it was too short on the user's hand (4.6) | FPC design count (4 designs) |
+| 7 | ~~Thumb pad~~ | | **Closed 2026-11-23 by the user: the thumb wears a long finger pad**, so its tail sits between the thumb's two joints. `thumb.json` is deleted | FPC design count: 3 |
 | 8 | How pads mount on a human hand | glove / adhesive / straps | **Glove: user's choice 2026-11-22** (one-size cotton, amazon.ca B07ZMXNCQ5). **Proposed** attachment: pad fixed at the fingertip only, held by loose fabric loops further down, so it can slide when the finger bends (4.6). Not tested | Tail routing, step A5 |
 | 9 | Pin map | which MCU pins reach ADC1 and ADC2 | **Proposed:** the map in `hardware/rev1-reader/pinmap.json`, drawn for the ordered WeAct board (mux commons on PA2, PA3, PA6, PA7; selects on PA0, PA1, PA4, PA5; 595 on PB3, PB5, PB7, PB9). 12 I/O. Its README records a check against ST datasheet DS12589 and WeAct's schematic. Not checked on a real board | Firmware, rev 1 board |
 
@@ -520,7 +521,7 @@ This is the contract a glove board would need. The generated bench board (4.13) 
 
 | Item | Value | Status |
 |---|---|---|
-| Drive lines on the bus | 32. Long finger pads use 32, thumb 29, short 28, palm 25 | proposed |
+| Drive lines on the bus | 32. Long finger pads use 32 (the thumb wears one), short 28, palm 25 | proposed |
 | Sense inputs on the board | 64 (4x 4067), all 64 wired, each with its own pulldown. The hand uses 56 | generated board |
 | Pad connectors on the board | **Generated board:** 2 drive connectors (J1 front, J6 back and mirrored, both carry all 32 lines) and 4 sense connectors (J2 to J5, 16 pins each). **The pads were drawn for 6 ports of one 32 pin + one 16 pin connector each.** These do not match | **open, decision 6** |
 | Pads at once, no adapter | 2 **[calc: two drive connectors, each pad needs one]**. Two sense connectors stay free | generated board |
@@ -530,11 +531,10 @@ This is the contract a glove board would need. The generated bench board (4.13) 
 | Sense mapping wanted for the hand | Palm (and stock pad) `SNS0` to `SNS15` on mux A. Thumb, index, middle, ring, little take `SNS16` to `SNS55` in that order, 8 each | proposed |
 | Pad ports on the glove board | 6. Each has a 32 pin drive connector. Sense connector: 16 pin for the palm, 8 pin for each of the five digits. 0.5 mm pitch. Proposed: drive connectors on one face of the board, sense connectors on the other (4.12) | **agreed 2026-11-23, decision 6**; faces proposed |
 | MCU pins | Mux commons PA2, PA3 (ADC1), PA6, PA7 (ADC2). Selects PA0, PA1, PA4, PA5. 595 clock PB3, data PB5, latch PB7, output enable PB9 | proposed, decision 9 |
-| Four finger pads, drive tail (32 pin) | Pin k carries across-finger line k, counted from one end of the pad. On the short pad pins 29 to 32 are isolated | **[src: `pinout.csv` in each review bundle]** |
-| Four finger pads, sense tail (8 pin) | Pins 1 to 8 carry lengthwise lines 8 down to 1 (line 1 is the one farthest from the tail) | **[src: `pinout.csv`, rebuilt 2026-11-23]** |
-| Thumb, drive tail (32 pin) | **Not in line order.** Pins 1 to 15 carry lines 1, 3, 5 … 29 and pins 16 to 29 carry lines 28, 26 … 2 (line 1 is at the thumb tip). Pins 30 to 32 isolated | **[src: `pinout.csv`]** |
-| Thumb, sense tail (8 pin) | Pin k carries lengthwise line k | **[src: `pinout.csv`, rebuilt 2026-11-23]** |
-| Palm, drive tail (32 pin) | **Not in line order.** Pins 1 to 13 carry lines 1, 3, 5 … 25 and pins 14 to 25 carry lines 24, 22 … 2 (line 1 is at the finger end). Pins 26 to 32 isolated. Firmware needs a lookup table | **[src: `pinout.csv`]** |
+| Finger pads (the thumb wears one), drive tail (32 pin) | Pin k carries across-finger line k, counted from one end of the pad. On the short pad pins 29 to 32 are isolated | **[src: `pinout.csv` in each review bundle]** |
+| Finger pads, sense tail (8 pin) | Pins 1 to 8 carry lengthwise lines 8 down to 1 (line 1 is the one farthest from the tail) | **[src: `pinout.csv`, rebuilt 2026-11-23]** |
+| Thumb | A long finger pad: same pinout as the finger rows above | **[src: `pinout.csv`]** |
+| Palm, drive tail (32 pin) | **Not in line order.** Pins 1 to 13 carry lines 1, 3, 5 … 25 and pins 14 to 25 carry lines 24, 22 … 2 (line 1 is at the end away from the tail). Pins 26 to 32 isolated. Firmware needs a lookup table | **[src: `pinout.csv`]** |
 | Palm, sense tail (16 pin) | Pin k carries line k | **[src: `pinout.csv`]** |
 | Which end is pin 1 once the pad is turned over and cabled | Not traced | open, step A5 |
 | Same pinout as the stock pad? | **Not the same tail on the sense side.** The stock pad's sense tail is 12 pin, 6.5 mm wide; the palm's is 16 pin, 8.5 mm, and the digits' are 8 pin, 4.5 mm **[src: stock top-FPC Gerber outline, measured 2026-11-23]**. In a 16 pin connector the stock tail can sit against either side wall, so which 12 inputs it reaches is not fixed by the parts. Drive tails are both 32 pin, 16.5 mm. Pin order against the stock Gerbers still not traced | open |
@@ -552,6 +552,10 @@ Newest first. Each entry: what was decided, what it was traded against, what wou
 
 | Date | Decision | Chosen over | Reason | Revisit if |
 |---|---|---|---|---|
+| 2026-11-23 | **User's decision:** build the bench reader board (`hardware/rev1-reader/`) after all, to read two stock FlexiTac pads on an SO-101 gripper with the STM32, using `firmware/flexitac_compat/`. This reverses the "not ordered" half of decision 6 for this one use; the glove still gets its own board | Two stock FlexiTac reading boards with two Arduino Nanos (proven, firmware exists); or two stock boards jumper-wired to the STM32 | The user wants their own board and the STM32 they already bought. The bench board was designed to read two stock pads at once, and it gives the circuit a real test before the glove board is drawn, which decision 6 had given up | Its footprints fail the fit checks when the STM32 board arrives, or the PCBWay quote is far above the stock boards |
+| 2026-11-23 | **User's decision:** the thumb wears a long finger pad, so its tail wraps round the thumb between its two joints. The separate thumb design is deleted: three designs, 1,648 taxels | A base tail (as drawn since v0.8); and a 29-line pad with a side tail, tried first the same evening, whose tail lay across the thumb's joint | The user wants the thumb to work like the fingers, with the tail on the segment between the joints. The long pad's tail lands there (26 to 42.5 mm from the tip, joints at about 26 and 57 mm) **[calc from est]**. One design fewer to order | The pad's extra length on the ball of the thumb gets in the way, or the tail still catches the joint |
+| 2026-11-23 | **From the user's own try-on:** the palm pad goes on turned a quarter turn (long side parallel to the knuckles), so its tail points at the thumb and passes through the gap between thumb and index finger with no fold. The pad design is unchanged. Its stack order is put back to the original, undoing the row below for the palm only | Tail at the wrist with one fold (as assumed until now); and a redrawn 20 x 16 pad with a side tail, which was built and then withdrawn the same evening when the user pointed out the existing pad already worked | The wrist route puts a 16.5 mm strip across the wrist crease. The user had already taped the existing pad the other way and it fitted. A try-on beats a redesign | The turned pad curls over the sides of the palm in use, or lifts when the hand closes |
+| 2026-11-23 | **Agreed by the user:** thumb and palm pads rebuilt with the drive FPC as the bottom sheet of the stack (`role_mapping` top = columns, bottom = rows; tail lengths swapped), matching the finger pads | Leaving the files alone and mounting those two pads the other way up on the glove | A design review found finger and thumb/palm drive tails reaching the board with contacts facing opposite ways, so one face of the board could not take all six drive sockets. The swap costs nothing: same outlines, same pin order, same checks [src: rebuild] | The fold trace shows the thumb or palm tail needs the opposite face anyway (their routes have a different number of folds) |
 | 2026-11-23 | **Agreed by the user** (after asking what a bench board is and whether its cables would limit the hand): go with the glove board, row below. Digit sense tails set to 8 pin in `finger_long.json`, `finger_short.json` and `thumb.json` and rebuilt: all pass the generator's checks, tails 4.5 mm wide, pin order unchanged | Bench board first | The bench board keeps the hand within about 15 cm of the desk and reads two pads, so it cannot show how the glove behaves in a grasp, which is what the user wants to learn. One board order, not two | The circuit turns out to need a respin that a bench board would have caught cheaply |
 | 2026-11-23 | **Proposed, agreed the same day (row above), and it replaces the row below:** draw one board for the glove and skip the six-connector board. One 16 pin palm socket and five 8 pin digit sockets routed to the four muxes, six 32 pin drive sockets in parallel, and 8 pin sense tails on the digits | Ordering the generated board first as a bench board | Nothing is built yet, so the board can be drawn to fit the pads. Every finger keeps its own pad and no mux channel the hand needs is wasted | The fold test shows the tails cannot reach one board, or a one-piece sheet is chosen |
 | 2026-11-23 | **Proposed:** order the generated reader board as a bench board, and decide the glove connection (glove board, hub, or one-piece sheet) after the six pads have been tried | Redoing the board now for twelve connectors | The board's circuit is right and it is needed to read a stock pad and the first hand pad. Connector positions for a glove board depend on the fold test, and a one-piece sheet would not need them | The fold test settles the tail routes early, or a one-piece sheet is chosen first |
@@ -591,7 +595,7 @@ Each one points at where it showed up in this design.
 2. **Derive the requirement, then spend the margin.** Working backwards from 100 Hz shows 7.6 µs per conversion is enough, so the design does not depend on a 1 µs claim. (3)
 3. **Check the primary source.** The schematic contradicted the chat on scan order and disagreed with its own BOM on the resistor. (6)
 4. **Every fix has a cost. Name it.** Per-line termination buys parallel settling and pays in drive-line droop. (5)
-5. **Know what cost scales with.** Readout cost follows lines (88), not taxels (1,624), and unit cost follows MCU count. (4.11)
+5. **Know what cost scales with.** Readout cost follows lines (88), not taxels (1,648), and unit cost follows MCU count. (4.11)
 6. **Stage the risk, but only where it buys something.** Rev 1 keeps a known-good MCU and a known-good pad. The stock board build was dropped because it tested nothing the new board would not. (8)
 11. **Fix the interface first.** Pads and board only meet at the connectors, so agreeing that table lets them be designed in parallel. (8.2)
 7. **Pair every fix with a test that could fail.** Each layer has an "evaluate" line. (4)
@@ -613,12 +617,17 @@ Each one points at where it showed up in this design.
 
 ## 11. Changelog
 
+- **v0.18, 2026-11-23:** the bench reader board will be built after all, for two stock pads on an SO-101 gripper (user's decision; decision log). Firmware for it in `firmware/flexitac_compat/`, untested on hardware.
+- **v0.17, 2026-11-23:** the thumb wears a long finger pad, so its tail sits between the thumb's two joints (user's decision). `thumb.json` deleted: three designs, four long pads per hand, 1,624 → 1,648 taxels. Decision 7 closed.
+- **v0.16, 2026-11-23:** thumb pad briefly redrawn as a 29-line pad with a side tail (superseded by v0.17 the same evening: its tail lay across the thumb's joint). No design uses `role_mapping` any more.
+- **v0.15, 2026-11-23:** palm route changed to the user's: the existing palm pad turned a quarter turn, tail through the gap between thumb and index finger, no fold. Pad design unchanged; its stack order put back to the original (the v0.14 swap now applies to the thumb only). 4.6, 4.12 and the decision log updated. Hand measured by camera and the tails and board worked through a model (`hardware/glove-model/`); results are in [HANDOFF.md](HANDOFF.md) as estimates.
+- **v0.14, 2026-11-23:** design review of the board and pads. Thumb and palm pads rebuilt with drive on the bottom sheet, so all six pads have the same stack order (4.12, decision log); pin order and outlines unchanged. Other review findings are in [HANDOFF.md](HANDOFF.md) as proposals: socket row width, thin fan-out traces on the finger side strip, FPC thickness, tail length margin.
 - **v0.13, 2026-11-23:** **decision 6 agreed: one glove board, bench board not ordered.** Digit sense tails changed from 16 pin to 8 pin in the three design files and rebuilt. 4.6, 4.12, 4.13, 7, 8.1 and 8.3 updated. New open item: the 8 pin connector part is not chosen. 4.3 and decision 2 reworded: the Velostat measurement does not gate the board order, with two exceptions.
 - **v0.12, 2026-11-23:** review pass, no design change. Board and pads regenerated from their scripts and found identical to the committed files; doc numbers checked against `summary.json`, `pinout.csv`, `netlist.json` and `bom.csv`. Fixed: decision 6 and 8.1 still recommended ordering the bench board after the later proposal replaced that; 8.3 pad-port row; FPC length range (172 to 235 mm). Added: the board's 1-based `DRV` net names (4.5), the stock pad's 12 pin sense tail (4.6, 8.3), the fab's coverlay-opening flags (4.6). Closed the VDDA / VREF+ open point in 4.7 from WeAct's schematic.
 - **v0.11, 2026-11-23:** handoff version. Merged the reader-board session's own doc write-up (pin assignments in 4.4 and 4.5, VDDA note in 4.7, board rows in 8.3) with this doc's 4.12 and 4.13. Added [HANDOFF.md](HANDOFF.md). Logged the latest proposal: one glove board with a 16 pin palm socket, five 8 pin digit sockets and six drive sockets, and 8 pin sense tails on the digits. Section 4.7 also lists what the generated board carries for decoupling and marks VDDA filtering and the ADC reference rail as open.
 - **v0.10, 2026-11-23:** the generated reader board (`hardware/rev1-reader/`) is merged in and reviewed (new section 4.13). Merged with v0.7's order-tracking changes; decision 9's pin map comes from this board. It has six connectors where the hand needs twelve, so decision 6 is open again with three options, including a one-piece hand sheet. USB-C, socket assembly and fab updated to match the board.
 - **v0.9, 2026-11-23:** wiring worked out (new section 4.12). The short tails with extenders did not work on a finger. All tails are now 100 to 160 mm and plug straight into a board on the back of the hand. Palm narrowed back to 4.5 mm pitch across after it curled over the palm edges on paper.
-- **v0.8, 2026-11-23:** pads resized after the user's paper try-on and photos. Sizing basis moves from the male/female midpoint to male means. Palm 22 x 16 → 25 x 16, reaching the knuckles (5 mm across was tried and was too wide, so it stays at 4.5 mm). Finger pads 10 mm longer to curl over the fingertip (32 and 28 lines). Thumb 18 → 29 lines with the tail at its base. 1,360 → 1,624 taxels, all 32 drive lines now used. Print sheets are A4 PDFs.
+- **v0.8, 2026-11-23:** pads resized after the user's paper try-on and photos. Sizing basis moves from the male/female midpoint to male means. Palm 22 x 16 → 25 x 16, reaching the knuckles (5 mm across was tried and was too wide, so it stays at 4.5 mm). Finger pads 10 mm longer to curl over the fingertip (32 and 28 lines). Thumb 18 → 29 lines with the tail at its base. 1,360 → 1,648 taxels, all 32 drive lines now used. Print sheets are A4 PDFs.
 - **v0.8 (reader-board session, merged in at v0.11), 2026-11-23:** the generated rev 1 board (`hardware/rev1-reader/`) written in. 64 wired sense inputs and 64 pulldowns on the board (the hand still uses 56). Pin assignments, drive-line names and bit order added to 4.4 and 4.5. No USB-C on the reader board. Bare board from PCBWay, hand assembly, which supersedes the fab-placed sockets. No KiCad schematic, the board is script-generated. **Decision 6 reopened:** the board's 2 drive + 4 sense connectors do not match the six ports the pads were drawn for. VDDA filtering marked open. Steps B1 to B3 marked done or generated. Principle 17 added.
 - **v0.7, 2026-11-23:** brought into line with what has been ordered ([orders.md](orders.md)). Decision 5 closed: WeAct STM32G431CBU6 core board. Decision 9 now points at the pin map drawn for that board (proposed). USB wiring of the dev board recorded as checked on paper (4.8). Interface contract lists the cables and extenders on order. Socket pin count 40 → 48 in the assembly-cost row. Principle 20 added (numbered 16 when written).
 - **v0.6, 2026-11-22:** hand FPCs designed for a standard hand on the user's glove: four pad designs (long finger, short finger, thumb, palm), 1,360 taxels, 32 drive x 56 sense. Section 4.6 rewritten, sense-line count 62 → 56 throughout, decisions 6 to 8 and the interface contract filled in as proposals, steps A1 to A3 done. Design files and build script in `hardware/fpc/`.

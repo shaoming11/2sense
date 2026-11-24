@@ -1,0 +1,27 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "hand-measure",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "scripts/hand_measure_server.py"
+      ],
+      "port": 8765
+    },
+    {
+      "name": "glove-model",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8766",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "hardware/glove-model/out"
+      ],
+      "port": 8766
+    }
+  ]
+}

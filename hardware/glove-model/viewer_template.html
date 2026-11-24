@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>touchy glove model</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#f4f4f2;font:14px -apple-system,sans-serif;color:#222}
+#info{position:absolute;left:12px;top:10px;max-width:420px;background:#ffffffd9;padding:8px 12px;border-radius:8px;line-height:1.4}
+#info b{font-size:15px} button{font:inherit;margin:4px 4px 0 0;padding:3px 9px}</style></head>
+<body><div id="info"><b>touchy glove, right hand</b><br>Drag to turn, scroll to zoom, right-drag to move.<br>
+Green slab: the board. White blocks: drive sockets (top). Grey blocks: sense sockets (underside). Dark block: MCU module.<br>
+<button data-v="back">Back of hand</button><button data-v="palm">Palm</button><button data-v="side">Side</button><button id="board">Hide board</button></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+const SCENE = /*SCENE*/[];
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0xf4f4f2);
+const cam = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 1, 3000); cam.up.set(0, 1, 0);
+const ren = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); ren.setPixelRatio(devicePixelRatio); ren.setSize(innerWidth, innerHeight); document.body.appendChild(ren.domElement);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x999999, 1.6)); const sun = new THREE.DirectionalLight(0xffffff, 1.2); sun.position.set(-80, 60, 200); scene.add(sun);
+const boardParts = [];
+for (const o of SCENE) {
+  const mat = new THREE.MeshLambertMaterial({ color: o.color, transparent: o.opacity < 1, opacity: o.opacity, side: THREE.DoubleSide });
+  let mesh;
+  if (o.kind === "prism") {
+    const sh = new THREE.Shape(o.poly.map(p => new THREE.Vector2(p[0], p[1])));
+    const g = new THREE.ExtrudeGeometry(sh, { depth: o.z1 - o.z0, bevelEnabled: false }); g.translate(0, 0, o.z0); mesh = new THREE.Mesh(g, mat);
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g, 30), new THREE.LineBasicMaterial({ color: 0x333333, transparent: true, opacity: 0.35 })); mesh.add(edges);
+    if (/board|socket|MCU/.test(o.name)) boardParts.push(mesh);
+  } else {
+    const g = new THREE.BufferGeometry(); const p = o.pts;
+    g.setAttribute("position", new THREE.Float32BufferAttribute([...p[0], ...p[1], ...p[2], ...p[0], ...p[2], ...p[3]], 3)); g.computeVertexNormals(); mesh = new THREE.Mesh(g, mat);
+  }
+  scene.add(mesh);
+}
+const ctl = new OrbitControls(cam, ren.domElement); ctl.target.set(-5, 75, 0);
+const views = { back: [-40, -60, 260], palm: [40, -40, -270], side: [260, 30, 60] };
+function view(n) { cam.position.set(...views[n]); cam.up.set(0, n === "side" ? 0 : 1, n === "side" ? 1 : 0); ctl.update(); }
+document.querySelectorAll("button[data-v]").forEach(b => b.onclick = () => view(b.dataset.v));
+document.getElementById("board").onclick = e => { const on = boardParts[0].visible; boardParts.forEach(m => m.visible = !on); e.target.textContent = on ? "Show board" : "Hide board"; };
+view(new URLSearchParams(location.search).get("v") || "back");
+addEventListener("resize", () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); ren.setSize(innerWidth, innerHeight); });
+(function loop() { requestAnimationFrame(loop); ren.render(scene, cam); })();
+</script></body></html>

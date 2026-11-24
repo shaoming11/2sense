@@ -16,7 +16,7 @@ from exporters import build_exports  # noqa: E402
 
 BUILD = HERE / "build"
 # how many of each pad one hand needs, and which digits
-USE = {"finger_long": (3, "index, middle, ring"), "finger_short": (1, "little"), "thumb": (1, "thumb"), "palm": (1, "palm")}
+USE = {"finger_long": (4, "index, middle, ring, thumb"), "finger_short": (1, "little"), "palm": (1, "palm")}
 
 
 def ring_path(pts, ox, oy, h):
@@ -68,12 +68,12 @@ def main():
         out.write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}mm" height="{H}mm" viewBox="0 0 {W} {H}" font-family="sans-serif">' + "".join(parts) + "</svg>")
         return out
 
-    drive = {key: b for key, role, b in sheets if (role == "row") == (key in ("palm", "thumb"))}  # the board with the wider tail
+    drive = {key: b for key, role, b in sheets if (role == "row") == (key == "palm")}  # the board with the wider tail
     w = lambda k: drive[k]["metrics"]["outline_width_mm"]
     pages = [
-        sheet("page1", [("palm", drive["palm"], 6, 6), ("thumb", drive["thumb"], 6 + w("palm") + 4, 6), ("finger_long", drive["finger_long"], 6 + w("palm") + 4 + w("thumb") + 4, 6)]),
+        sheet("page1", [("palm", drive["palm"], 6, 6), ("finger_long", drive["finger_long"], 6 + w("palm") + 4, 6)]),
         sheet("page2", [("finger_long", drive["finger_long"], 6, 6), ("finger_long", drive["finger_long"], 6 + w("finger_long") + 4, 6)]),
-        sheet("page3", [("finger_short", drive["finger_short"], 6, 6)]),
+        sheet("page3", [("finger_short", drive["finger_short"], 6, 6), ("finger_long", drive["finger_long"], 6 + w("finger_short") + 4, 6)]),
     ]
     if shutil.which("rsvg-convert"):  # one three-page PDF
         subprocess.run(["rsvg-convert", "-f", "pdf", "-o", str(BUILD / "print_1to1_hand.pdf"), *map(str, pages)], check=True)

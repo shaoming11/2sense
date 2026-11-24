@@ -5,3 +5,6 @@ references/guide-doc/files/
 .DS_Store
 # Generator output (CC BY-NC tool output). Rebuild with python3 hardware/fpc/generate.py
 hardware/fpc/build/
+# Photos of the hand taken by scripts/hand_measure.html
+scripts/captures/
+__pycache__/
