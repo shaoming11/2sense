@@ -207,7 +207,7 @@ The user wants two stock FlexiTac pads on an SO-101 gripper, read by the STM32 t
 
 ## Repo housekeeping at handoff
 
-- All of the 2026-11-23 session is committed on branch `claude/glove-model-so101-firmware` and pushed. It is not merged into `main`.
+- All of the 2026-11-23 session is committed on `main` and pushed. The branch `claude/glove-model-so101-firmware` holds the same work and can be deleted.
 - `hardware/fpc/build/` (gitignored) matches the committed designs. Rebuilding needs `references/FlexiTac`, which the main checkout does not have; this session used the copy in the `flexitac-hardware-design-940511` worktree through a temporary symlink at `references/FlexiTac`, removed afterwards. `scripts/fetch_refs.sh` restores it properly.
 - `.claude/launch.json` defines two local preview servers: the camera tool (port 8765) and the glove model viewer (port 8766).
 - The STM32 Arduino core used to compile the firmware was installed in a temporary folder and is gone after a restart. The firmware README has the install command.
