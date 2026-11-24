@@ -1,0 +1,153 @@
+Two-handed layout against the glove model. Left hand = the right hand mirrored about x = -4.3
+limits: side 2.0 mm, angle 3.0 deg, fist slack 5.0 mm (worst of the sweep), knuckle to board edge 5.3 mm
+
+sockets (tail tip x, y; direction):
+  S1  (-25.89, 40.65)  (-0.169, +0.986)
+  S2  (-12.40, 63.90)  (-0.051, +0.999)
+  S3  (  3.06, 49.30)  (+0.051, +0.999)
+  S4  ( 17.29, 40.65)  (+0.169, +0.986)
+  TL  (-30.17, 15.23)  (-0.668, +0.744)
+  TR  ( 21.57, 15.23)  (+0.668, +0.744)
+  PL  (-38.60, 57.20)  (-1.000, +0.000)
+  PR  ( 30.00, 57.20)  (+1.000, +0.000)
+
+== right hand ==
+finger tails: side offset, angle, tail tip behind the knuckle, spare tail in a fist (nominal; sweep) and hand flat
+  index   in S1: side +0.10  angle -0.92  behind knuckle  41.0  fist  11.9 (  5.5 ..  17.6)  sense fist worst  11.6  flat  46.5
+  ok    right index: side offset 0.10 <= 2.0
+  ok    right index: angle 0.92 <= 3.0
+  ok    right index: worst fist slack 5.5 >= 5.0
+  middle  in S2: side -0.94  angle -0.59  behind knuckle  19.7  fist  26.3 ( 19.9 ..  32.3)  sense fist worst  29.9  flat  60.9
+  ok    right middle: side offset 0.94 <= 2.0
+  ok    right middle: angle 0.59 <= 3.0
+  ok    right middle: worst fist slack 19.9 >= 5.0
+  ring    in S3: side -0.79  angle -0.59  behind knuckle  30.1  fist  25.3 ( 18.9 ..  30.8)  sense fist worst  26.0  flat  59.9
+  ok    right ring: side offset 0.79 <= 2.0
+  ok    right ring: angle 0.59 <= 3.0
+  ok    right ring: worst fist slack 18.9 >= 5.0
+  little  in S4: side +0.09  angle -0.92  behind knuckle  29.2  fist  36.8 ( 30.4 ..  41.6)  sense fist worst  36.5  flat  69.8
+  ok    right little: side offset 0.09 <= 2.0
+  ok    right little: angle 0.92 <= 3.0
+  ok    right little: worst fist slack 30.4 >= 5.0
+  thumb in TL: at the model's spot. Fist slack sweep 19.8 .. 32.5 [model]
+  palm in PL: 3.5 mm outboard of the model's spot, so 3.5 mm more spare tail: 51.6 .. 56.3
+  ok    right palm: tail 0.3 mm to the side of its socket's centre line <= 2.0 (the model's tail height is itself [est])
+  ok    right thumb: worst fist slack 19.8 >= 5.0
+knuckles: distance from each knuckle centre to the nearest board edge (the board must not reach a knuckle)
+  index   knuckle ( -32.3,  81.2):  12.9 mm
+  ok    right index knuckle: 12.9 mm from the board >= 5.3
+  middle  knuckle ( -12.3,  83.6):  14.6 mm
+  ok    right middle knuckle: 14.6 mm from the board >= 5.3
+  ring    knuckle (   5.7,  79.3):  10.3 mm
+  ok    right ring knuckle: 10.3 mm from the board >= 5.3
+  little  knuckle (  22.6,  69.4):   5.4 mm
+  ok    right little knuckle: 5.4 mm from the board >= 5.3
+tails on the top face: what each drive tail lies over on its way to its socket
+  index   tail to S1: S2 by 1.1 mm, PL by 1.4 mm
+  ok    right index tail clear of the STM32 module (overlap 0.0)
+  ok    right index tail clear of the USB plug (overlap 0.0)
+  ok    right index tail lies over socket S2 by 1.1 mm <= 4.0
+  ok    right index tail lies over socket PL by 1.4 mm <= 4.0
+  middle  tail to S2: nothing
+  ok    right middle tail clear of the STM32 module (overlap 0.0)
+  ok    right middle tail clear of the USB plug (overlap 0.0)
+  ring    tail to S3: S2 by 2.2 mm
+  ok    right ring tail clear of the STM32 module (overlap 0.0)
+  ok    right ring tail clear of the USB plug (overlap 0.0)
+  ok    right ring tail lies over socket S2 by 2.2 mm <= 4.0
+  little  tail to S4: S3 by 2.9 mm, PR by 1.4 mm (unused socket)
+  ok    right little tail clear of the STM32 module (overlap 0.0)
+  ok    right little tail clear of the USB plug (overlap 0.0)
+  ok    right little tail lies over socket S3 by 2.9 mm <= 4.0
+  ok    right little tail lies over socket PR by 1.4 mm <= 4.0
+  thumb   tail to TL: nothing
+  ok    right thumb tail clear of the STM32 module (overlap 0.0)
+  ok    right thumb tail clear of the USB plug (overlap 0.0)
+  palm    tail to PL: nothing
+  ok    right palm tail clear of the STM32 module (overlap 0.0)
+  ok    right palm tail clear of the USB plug (overlap 0.0)
+
+== left hand ==
+finger tails: side offset, angle, tail tip behind the knuckle, spare tail in a fist (nominal; sweep) and hand flat
+  little  in S1: side -0.09  angle +0.92  behind knuckle  29.2  fist  36.8 ( 30.4 ..  41.6)  sense fist worst  36.5  flat  69.8
+  ok    left little: side offset 0.09 <= 2.0
+  ok    left little: angle 0.92 <= 3.0
+  ok    left little: worst fist slack 30.4 >= 5.0
+  ring    in S2: side +0.94  angle +0.59  behind knuckle  15.5  fist  39.9 ( 33.5 ..  45.4)  sense fist worst  43.5  flat  74.5
+  ok    left ring: side offset 0.94 <= 2.0
+  ok    left ring: angle 0.59 <= 3.0
+  ok    left ring: worst fist slack 33.5 >= 5.0
+  middle  in S3: side +0.79  angle +0.59  behind knuckle  34.3  fist  11.7 (  5.3 ..  17.7)  sense fist worst  12.4  flat  46.3
+  ok    left middle: side offset 0.79 <= 2.0
+  ok    left middle: angle 0.59 <= 3.0
+  ok    left middle: worst fist slack 5.3 >= 5.0
+  index   in S4: side -0.10  angle +0.92  behind knuckle  41.0  fist  11.9 (  5.5 ..  17.6)  sense fist worst  11.6  flat  46.5
+  ok    left index: side offset 0.10 <= 2.0
+  ok    left index: angle 0.92 <= 3.0
+  ok    left index: worst fist slack 5.5 >= 5.0
+  thumb in TR: at the model's spot. Fist slack sweep 19.8 .. 32.5 [model]
+  palm in PR: 3.5 mm outboard of the model's spot, so 3.5 mm more spare tail: 51.6 .. 56.3
+  ok    left palm: tail 0.3 mm to the side of its socket's centre line <= 2.0 (the model's tail height is itself [est])
+  ok    left thumb: worst fist slack 19.8 >= 5.0
+knuckles: distance from each knuckle centre to the nearest board edge (the board must not reach a knuckle)
+  index   knuckle (  23.7,  81.2):  12.9 mm
+  ok    left index knuckle: 12.9 mm from the board >= 5.3
+  middle  knuckle (   3.7,  83.6):  14.6 mm
+  ok    left middle knuckle: 14.6 mm from the board >= 5.3
+  ring    knuckle ( -14.3,  79.3):  10.3 mm
+  ok    left ring knuckle: 10.3 mm from the board >= 5.3
+  little  knuckle ( -31.2,  69.4):   5.4 mm
+  ok    left little knuckle: 5.4 mm from the board >= 5.3
+tails on the top face: what each drive tail lies over on its way to its socket
+  little  tail to S1: S2 by 1.1 mm, PL by 1.4 mm (unused socket)
+  ok    left little tail clear of the STM32 module (overlap 0.0)
+  ok    left little tail clear of the USB plug (overlap 0.0)
+  ok    left little tail lies over socket S2 by 1.1 mm <= 4.0
+  ok    left little tail lies over socket PL by 1.4 mm <= 4.0
+  ring    tail to S2: nothing
+  ok    left ring tail clear of the STM32 module (overlap 0.0)
+  ok    left ring tail clear of the USB plug (overlap 0.0)
+  middle  tail to S3: S2 by 2.2 mm
+  ok    left middle tail clear of the STM32 module (overlap 0.0)
+  ok    left middle tail clear of the USB plug (overlap 0.0)
+  ok    left middle tail lies over socket S2 by 2.2 mm <= 4.0
+  index   tail to S4: S3 by 2.9 mm, PR by 1.4 mm
+  ok    left index tail clear of the STM32 module (overlap 0.0)
+  ok    left index tail clear of the USB plug (overlap 0.0)
+  ok    left index tail lies over socket S3 by 2.9 mm <= 4.0
+  ok    left index tail lies over socket PR by 1.4 mm <= 4.0
+  thumb   tail to TR: nothing
+  ok    left thumb tail clear of the STM32 module (overlap 0.0)
+  ok    left thumb tail clear of the USB plug (overlap 0.0)
+  palm    tail to PR: nothing
+  ok    left palm tail clear of the STM32 module (overlap 0.0)
+  ok    left palm tail clear of the USB plug (overlap 0.0)
+
+sockets against each other and the module (top face): smallest gap, mm
+  S3 - S4: 1.50
+  S1 - module: 3.12
+  S4 - module: 3.12
+  TL - module: 3.56
+  TR - module: 3.56
+  S4 - PR: 4.27
+  ok    no two top-face bodies closer than 0.3 mm (smallest 1.50, S3 - S4)
+  ok    S1 body inside the outline (nearest edge 8.21 mm)
+  ok    S2 body inside the outline (nearest edge 0.49 mm)
+  ok    S3 body inside the outline (nearest edge 13.50 mm)
+  ok    S4 body inside the outline (nearest edge 8.21 mm)
+  ok    TL body inside the outline (nearest edge 4.31 mm)
+  ok    TR body inside the outline (nearest edge 4.31 mm)
+  ok    PL body inside the outline (nearest edge 1.15 mm)
+  ok    PR body inside the outline (nearest edge 1.15 mm)
+  ok    module body inside the outline (nearest edge 0.33 mm)
+
+not pass/fail, but weaker than the right-hand board:
+  - knuckle pocket: 10.8 mm wide and 5.1 mm deep, round a little finger the model makes 13.9 mm wide. The board is on three sides
+    of that knuckle at 5.4 mm; the right-hand board's corner cut passed it on one side at 5.3 mm. Whether that presses in a fist is not modelled.
+  - the corner beyond each pocket (with the other hand's palm socket) overhangs the edge of the hand beside the little finger.
+  - top-face parts under a finger tail (chips 1.2 mm tall, sockets 1.5): right index tail over mux A, right little tail over mux E, left little tail over mux A, left index tail over mux E; and each palm corner's 16 pulldowns.
+  - the left hand is the right hand mirrored. There is no photo or measurement of the left hand.
+
+board 80.8 x 68.0 mm; outline [(-44.7, 1.0), (36.1, 1.0), (36.1, 69.0), (28.0, 69.0), (27.7, 67.3), (26.5, 65.5), (24.7, 64.3), (22.6, 63.9), (20.5, 64.3), (18.7, 65.5), (17.5, 67.3), (17.2, 69.0), (-25.8, 69.0), (-26.1, 67.3), (-27.3, 65.5), (-29.1, 64.3), (-31.2, 63.9), (-33.3, 64.3), (-35.1, 65.5), (-36.3, 67.3), (-36.6, 69.0), (-44.7, 69.0)]
+
+ALL CHECKS PASS

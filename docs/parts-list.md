@@ -1,6 +1,6 @@
 # Parts list
 
-**Status:** draft v2.12, 2026-11-23. Follows [hardware-design.md](hardware-design.md) v0.17. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
+**Status:** draft v2.16, 2026-11-24. Follows [hardware-design.md](hardware-design.md) v0.23. What has actually been bought, what it cost and where it is: [orders.md](orders.md).
 
 Read this first:
 
@@ -21,8 +21,7 @@ Read this first:
 | **amazon.ca** | Bench tools only (third hand, flux), ordered 2026-11-22. Older listings and prices kept in the changelog history | 2 days for that order **[src]**; 2 to 9 days seen on other listings |
 | **Distributor** (DigiKey / Mouser) | Anything needed fast | not checked for Canada |
 
-**Critical path: custom FPC and custom PCB, about 2 weeks each.** The stock pads can go out today. **Decision [6] is agreed (2026-11-23): one glove board, and the six-connector bench board is not ordered.** The glove board is not drawn yet, and the hand pads wait on the fold test, the 8 pin connector choice and a fab quote. The Velostat measurement does not hold either order: it sets a resistor value that is fitted by hand afterwards. The exceptions are a value extreme enough to change the board (design doc 4.3).
-
+**Critical path: custom FPC and custom PCB, about 2 weeks each [est].** The stock pads can go out today. **The board is now the forearm board (2026-11-24, `hardware/forearm-board/`, section 2), Proposed and not ready to order**: it has not been tried on an arm, laid against real parts or quoted. The two-handed hand board (`hardware/glove-board/`) is superseded and kept. **The bench board is dropped** (user, 2026-11-24). The hand pads wait on a real check on an arm and a fab quote for tails this long (section 3). The Velostat measurement ([velostat-test.md](velostat-test.md)) matters for the board order too if the fab fits the pulldowns (section 2).
 ---
 
 ## 1. Order today (no design needed)
@@ -34,7 +33,7 @@ The stock board and the Arduino Nano are **not** on this list. Rev 1 reads the s
 | # | Part | Qty | Source (AliExpress item, variant) | Price | Cart | Notes |
 |---|---|---|---|---|---|---|
 | 1 | Stock V2 pad, top + bottom FPC (12 x 32) | 5 pairs | Custom FPC fab | ~US$2.5 / pair at ~100 units (guide), more at 5 | **not ordered** | ~2 weeks (est.). Test article for rev 1. Gerbers in `references/guide-doc/files/`. Order as flex, 0.2 mm, gold fingers yes, finger thickness 0.3 mm |
-| 2 | Velostat / Linqstat sheet (Adafruit #1361) | 2 (user choice; 1 covers the design) | Abra Electronics (Montreal), code 1361-ADA | US$8.69 each, shown in stock 2026-11-19 **[src]** | in Abra cart x1 with bench tools (guest cart, not bought). Cart 2026-11-20 [src]: US$67.55 subtotal + US$18.65 shipping (Purolator Ground or Canada Post, same price, 2 to 5 days) + US$11.20 tax = **US$97.40** | **One sheet is enough [calc]:** a 280 x 280 mm sheet is 784 cm², the hand needs 150 to 200 cm² and five stock pads about 77 cm² (5 x 24 x 64 mm), and the guide uses 0.05 sheet per pad. The earlier quantity of 2 was a spare. Adafruit itself is out of stock (user, 2026-11-19). DigiKey.ca: 0 in stock, C$7.35, restock date already past. Mouser.ca (485-1361): 0 in stock, C$7.13, next delivery expected 2027-02-19 [src 2026-11-20]. **Abra has a US$45.50 minimum order subtotal**, so one sheet cannot be bought alone there. eBay.ca seller bk_supply_us (Taiwan, 171 ratings): a 14 x 7 cm piece at US$6.99 + US$8.98 shipping (about C$22.90, only 98 cm², too small for the hand), and a 30 x 20 cm sheet listed from C$21.50 + C$12.88 shipping (US$14.99 + US$8.98, about C$34.38; listing says 3M/SCS, 4 mil; **delivery estimate Jan 4 to Jan 26, 2027**; last one). eBay.ca seller pandytech (France, 81 ratings, joined 2018), item 398184167778: **30 x 30 cm at EUR 15.90 + EUR 12.00 shipping, about C$43.88 [calc], delivery estimate Nov 26 to Dec 14**, last one; thickness not stated; 10 x 10 cm is EUR 7.90 + EUR 12.00. Also checked 2026-11-20 and out of stock or not taking orders: Lee's Electronic (C$9.75 listed), Newark Canada (C$6.75, 6 week lead), Pimoroni, SpikenzieLabs, Chicago Electronic Distributors, Elmwood. Caplinq (Linqstat maker) storefront timed out. RobotShop.ca: "coming soon". amazon.ca: $106.60. The AliExpress "Velostat" listing (1005013360889148) is a 0.3 mm carbon-nanotube silicone sheet at C$39.18 + C$30 shipping, **a different material, do not substitute**. Abra's page describes the sheet as 12 x 12 in, 8 mil, where Adafruit's says 11 x 11 in, 4 mil: measure the thickness on arrival, it affects the taxel resistance [2] |
+| 2 | Velostat / Linqstat sheet (Adafruit #1361) | 2 (user choice; 1 covers the design) | Abra Electronics (Montreal), code 1361-ADA | US$8.69 each, shown in stock 2026-11-19 **[src]** | **ordered from Abra** (user, 2026-11-23; waiting to ship; order details not recorded, see [orders.md](orders.md)). Earlier: in Abra cart x1 with bench tools. Cart 2026-11-20 [src]: US$67.55 subtotal + US$18.65 shipping (Purolator Ground or Canada Post, same price, 2 to 5 days) + US$11.20 tax = **US$97.40** | **One sheet is enough [calc]:** a 280 x 280 mm sheet is 784 cm², the hand needs 150 to 200 cm² and five stock pads about 77 cm² (5 x 24 x 64 mm), and the guide uses 0.05 sheet per pad. The earlier quantity of 2 was a spare. Adafruit itself is out of stock (user, 2026-11-19). DigiKey.ca: 0 in stock, C$7.35, restock date already past. Mouser.ca (485-1361): 0 in stock, C$7.13, next delivery expected 2027-02-19 [src 2026-11-20]. **Abra has a US$45.50 minimum order subtotal**, so one sheet cannot be bought alone there. eBay.ca seller bk_supply_us (Taiwan, 171 ratings): a 14 x 7 cm piece at US$6.99 + US$8.98 shipping (about C$22.90, only 98 cm², too small for the hand), and a 30 x 20 cm sheet listed from C$21.50 + C$12.88 shipping (US$14.99 + US$8.98, about C$34.38; listing says 3M/SCS, 4 mil; **delivery estimate Jan 4 to Jan 26, 2027**; last one). eBay.ca seller pandytech (France, 81 ratings, joined 2018), item 398184167778: **30 x 30 cm at EUR 15.90 + EUR 12.00 shipping, about C$43.88 [calc], delivery estimate Nov 26 to Dec 14**, last one; thickness not stated; 10 x 10 cm is EUR 7.90 + EUR 12.00. Also checked 2026-11-20 and out of stock or not taking orders: Lee's Electronic (C$9.75 listed), Newark Canada (C$6.75, 6 week lead), Pimoroni, SpikenzieLabs, Chicago Electronic Distributors, Elmwood. Caplinq (Linqstat maker) storefront timed out. RobotShop.ca: "coming soon". amazon.ca: $106.60. The AliExpress "Velostat" listing (1005013360889148) is a 0.3 mm carbon-nanotube silicone sheet at C$39.18 + C$30 shipping, **a different material, do not substitute**. Abra's page describes the sheet as 12 x 12 in, 8 mil, where Adafruit's says 11 x 11 in, 4 mil: measure the thickness on arrival, it affects the taxel resistance [2] |
 | 3 | Self-adhesive laminating sheets, **A6** (4.1 x 5.8 in), 50 pack | 1 pack | 1005012144527279, A6 GLOSSY | C$7.98 | ordered | **Smaller than the guide's 9 x 12 in sheets.** A6 is 105 x 148 mm: covers the 24 x 64 mm stock pad and a finger pad, and the palm pad as designed (77.4 x 105.3 mm without its tail, design doc 4.6), leaving 14 mm of border each side and 21 mm each end [calc]. If a later palm design does not fit, tile two sheets with a butt joint placed on a masked crease line, and offset the top and bottom seams. An overlap adds a thickness step that preloads a line of taxels [est]. 10-sheet A4 packs are C$7.75 to C$8.99, mostly holographic |
 | 4 | Polyimide tape, **20 mm** x 33 m | 1 roll | 1005007444574552, 20mm | C$6.72 | ordered | Seals the border of the pad sandwich (guide: "seal the border with polyimide tape"). Folded over an edge that is about 10 mm per face, enough for a 24 x 64 mm pad **[est]**. Guide used 100 mm. Other widths: 10 mm C$5.19, 25 mm C$7.59, 50 mm C$11.58 |
 | 5 | Copper foil tape, **20 mm** x 10 m, double-sided conductive | 1 roll | 1005004198190390, 10 meters / 20mm | C$7.35 in cart (C$5.08 on the item page as a one-time offer) | ordered | Not part of the sensor. Makes two electrodes for the Velostat resistance measurement (decision [2]). Other widths: 5 mm C$2.05, 10 mm C$2.91, 50 mm C$11.72. Check conductivity through two overlapped strips |
@@ -94,42 +93,44 @@ Dev board (decision [5] closed 2026-11-23):
 
 ---
 
-## 2. Rev 1 reading board (glove board not drawn; the table below is the bench board, which will not be ordered)
+## 2. Forearm board (drawn, Proposed, not ready to order)
 
-**Read this first.** The user agreed on 2026-11-23 to build one glove board and skip the generated bench board. The glove board uses the same circuit, so the chips, resistors, capacitors and dev-board sockets below carry over unchanged. **What changes is the connectors:**
-
-| Connector | Bench board (below) | Glove board |
-|---|---|---|
-| 32 pin, THD0515-32CL-SN | 2 | 6 |
-| 16 pin, FFC05001-16SBB124W5M | 4 | 1 (palm) |
-| 8 pin, 0.5 mm, for a 4.5 mm wide tail | 0 | 5 (digits). **Part not chosen.** Nothing checked: maker, stock, price, contact side |
-
-Board size, layer count and the fab upload are unknown until the glove board is drawn. Do not buy from the table below until then, except parts that are the same on both boards.
-
-Rebuilt from `hardware/rev1-reader/fab/bom.csv` **[src]**. The board is a **bare PCB from PCBWay with every part soldered by hand** (design doc v0.8, decision log), so **nothing here is placed by the fab and every line has to be bought.** Quantities are per board.
-
-**Not checked for any row:** price, stock, lead time, and whether LCSC ships these to Canada at a sensible cost. The LCSC numbers are the ones in the BOM. Nothing in this section is ordered.
+Rebuilt from `hardware/forearm-board/fab/bom.csv` **[src]**. One board design, worn on either forearm just below the wrist; one board per arm. It reads one hand's six glove pads, or one stock FlexiTac pad (SO-101 job). **Nothing here is priced, checked for stock or ordered.** Do not order until the open items in `hardware/forearm-board/README.md` ("What is not known, and why not to order") are dealt with.
 
 | Ref | Part | Qty per board | Source | Notes |
 |---|---|---|---|---|
-| | Rev 1 reading board, bare PCB, 99 x 69 mm, 4 layers, 1.6 mm | board count not set | PCBWay, upload `fab/touchy-rev1-reader-gerbers.zip` | Order form settings and the five pre-order checks are in `hardware/rev1-reader/README.md`. No quote taken. 4 layers is still Proposed and costs more than 2 |
-| U1 to U4 | SN74HC595NSR shift register | 4 | LCSC C191873 | TI NS package, 5.3 mm body. The footprint is for this package only. More chips only if droop option B is chosen **TBD [3]**, which also needs a new board |
-| U5 to U8 | CD74HC4067M96 16:1 analog mux | 4 | LCSC C496123 | SOIC-24 wide. Same part as the original |
-| J1, J6 | FFC connector 32 pin, 0.5 mm, THD0515-32CL-SN | 2 (J6 on the back is optional) | LCSC C283153 | The land pattern is copied from the original board and fits only this part |
-| J2 to J5 | FFC connector 16 pin, 0.5 mm, FFC05001-16SBB124W5M | 4 | LCSC C2856801 | Same: only this part fits. Connector count is **open [6]** |
-| R1 to R64 | Pulldown resistor, 0603, 1% | 64 | not chosen | Value **TBD [2]**, 10k placeholder. Can be bought and fitted after the Velostat measurement. 1.27 mm row pitch, tight by hand |
-| R69 | 10k, 0603 | 1 | not chosen | Pull-up on the 595 output enable |
-| R65 to R68 | 0 Ω, 0603 | 4 | not chosen | Links between each mux and its ADC pin. A solder blob also works |
-| C1 to C8 | 100 nF, 0603 | 8 | not chosen | One per IC |
-| C13 | 10 µF, 0805 | 1 | not chosen | Bulk capacitor on 3.3 V |
-| C9 to C12 | ADC filter capacitor, 0603 | 0 | | Footprints left empty at first |
-| (for A1) | 2x12 female pin socket, 2.54 mm | 2 | not chosen | The WeAct board plugs into these. The user's 1 x 40 female headers (orders.md section 3) might be cut to 1 x 12 and fitted in pairs **[est: not checked that two single rows sit side by side on a 2.54 mm grid]** |
-| A1 | WeAct STM32G431CBU6 core board | 1 | section 1 row 10 | **ordered x2**. Needs its 2x12 pin headers soldered on, pins down. Whether headers come in the box is not known |
-| TP6, TP7 | Wire loops | 2 | offcuts | GND and 3.3 V, 1 mm holes. The mux and `SC32` test points (TP1 to TP5) are bare 1.5 mm pads for a probe tip, nothing to fit **[src: `gen_board.py`]** |
-| | Debug probe (ST-LINK) | 0 for now | Amazon / distributor | The ordered WeAct board has no debugger on it. Not bought: firmware should load over its USB-C with BOOT0 held **[est, see the Abra note in section 1]**. Buy one if that fails or breakpoints are needed |
-| | USB-C cable | 1 | not chosen | Plugs into the WeAct board. The reading board has no USB connector |
+| | Forearm board, bare PCB, 58 x 112.5 mm plain rectangle, 4 layers, 1.6 mm, four 2.7 mm mounting holes | board count not set | PCBWay (not quoted) | 0.15 mm clearance rule **[src: `fab/drc-report.txt`]**. Gerbers are not exported yet, on purpose |
+| J1 to J7 | FFC socket 32 pin, 0.5 mm, bottom contact, `THD0515-32CL-SN` | 7 | LCSC C283153 **[src]** | Top face. A hand uses six; one of the two thumb sockets stays unfitted |
+| J12 | FFC socket 16 pin, `THD0515-16CL-SN` | 1 | LCSC number not looked up | Underside, palm sense |
+| J8 to J11, J13, J14 | FFC socket 8 pin, `THD0515-08CL-SN` | 6 | LCSC C283141 **[src]**, stock not confirmed | Underside, finger and thumb sense |
+| U1 to U4 | 74HC595 shift register, TSSOP-16 | 4 | e.g. TI `SN74HC595PWR` (active) **[src]** | |
+| U5 to U8 | 74HC4067 16:1 mux, TSSOP-24 | 4 | e.g. TI `CD74HC4067PWR` (active) or Nexperia `74HC4067PW` (LCSC C179326, status not confirmed) **[src]** | |
+| R1 to R64 | Pulldown, 0402 | 64 | not chosen | Value **TBD [2]**, 10k placeholder **[src: `bom.csv`]**. Decide the value from the Velostat test ([velostat-test.md](velostat-test.md)) before a fab-assembled order, or leave them off and fit them later |
+| R65 | 10k, 0402 | 1 | not chosen | Pull-up on the driver output enable |
+| C1 to C8 | 100n, 0402 | 8 | not chosen | One per chip |
+| C9 | 10u, 0603 | 1 | not chosen | Bulk |
+| (for A1) | 2x12 female pin socket, 2.54 mm | 2 | not chosen | The WeAct board plugs into these, top face |
+| A1 | WeAct STM32G431CBU6 core board | 1 | section 1 row 10 | **ordered x2** (one per arm). Must be the short board with two double-row headers; WeAct also sells a long single-row G431CBU6 board that does not fit |
+| | USB-C data cable | 1 | not chosen | Plugs into the WeAct board; leaves toward the elbow |
+| | Isopropyl alcohol, 91 to 99% | 1 small bottle | not sourced | For flux in the socket slots, if any hand soldering is done |
 
-Gone from this section since v2.2: the USB-C receptacle and CC resistors (USB goes through the WeAct board), the ferrite and VDDA filter parts (not on the generated board, see design doc 4.7), fab assembly and the socket assembly estimate.
+**Bracelet hardware** (`hardware/bracelet/`, Proposed, never printed). All **[est]**, no prices, none sourced:
+
+| Part | Qty per arm | Notes |
+|---|---|---|
+| 3D-printed tray and tail guide bar | 1 + 1 | `tray.stl`, `tail-guide-bar.stl`. Printed by the user. Filament not chosen |
+| M2.5 self-tapping screws, 10 mm | 2 | Wrist end, through the guide bar and board. The posts have 2.1 mm pilot holes; the size is not checked against a screw |
+| M2.5 self-tapping screws, 6 mm | 2 | Elbow end |
+| Straps, 20 mm wide | 2 | Through the four 3 x 22 mm lug slots |
+| Foam or fabric strip | 1 | Under the tray: the underside is flat and a forearm is not |
+
+**For two arms:** two boards, two modules (two are ordered), two cables, two sets of bracelet parts. The pads are the same designs for both hands, so the pad order doubles.
+
+**Assembly (open, Proposed: let the fab assemble it, both faces).** Fourteen 0.5 mm sockets and eight 0.65 mm chips on two faces, with 65 0402 parts, is not a first hand-soldered board. No assembly quote has been taken, and two-sided assembly usually costs more than one-sided **[est]**.
+
+**A part-number finding (2026-11-24):** LCSC C2856801, which this list and the bench board's BOM gave for the TXGA `FFC05001-16SBB124W5M`, is in fact XUNPU `FPC-05F-16PH20` **[src: LCSC product page]**. The two have different land patterns. The forearm board does not use either. No LCSC number was found for the TXGA part.
+
+**Superseded:** the two-handed hand board (`hardware/glove-board/`: 8 + 8 sockets, five muxes, R1 to R80, 80.8 x 68 mm; its parts table is replaced by the one above) and the earlier right-hand board. **Dropped:** the bench reader board (`hardware/rev1-reader/`); the folder's own `fab/bom.csv` still lists its parts. The hand board is the only design that reads two stock pads at once, so it is worth keeping if that matters.
 
 ---
 
@@ -137,16 +138,17 @@ Gone from this section since v2.2: the USB-C receptacle and CC resistors (USB go
 
 | Part | Qty per hand | Source | Lead (est.) | Notes |
 |---|---|---|---|---|
-| Long finger pad, top + bottom FPC (32 x 8, 2.5 x 2 mm pitch, 81.6 x 22.7 mm body) | 4 (index, middle, ring, thumb) | Custom FPC | ~2 weeks (est.) | `hardware/fpc/build/finger_long__*_gerber.zip`. 32 pin drive tail, **8 pin sense tail**. Not ordered |
-| Short finger pad, top + bottom FPC (28 x 8, 2.5 x 2 mm pitch, 71.6 x 21.9 mm body) | 1 (little) | Custom FPC | ~2 weeks (est.) | `finger_short__*_gerber.zip`. 32 pin drive tail, 8 pin sense tail |
-| Palm pad, top + bottom FPC (25 x 16, 4 x 4.5 mm pitch, 77.4 x 105.3 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `palm__*_gerber.zip`. 32 pin drive tail, 16 pin sense tail. Largest panel, expect a higher unit price. Not quoted |
-| FFC cables, 0.5 mm | 0 for the hand **(agreed [6])** | | | The hand pads' tails plug straight into the glove board (design doc 4.12). The cables in section 1 rows 6 and 7 are for the stock pad |
+| Long finger pad, top + bottom FPC (32 x 8, 2.5 x 2 mm pitch, 81.6 x 22.7 mm body) | 3 (index, middle, ring) | Custom FPC | ~2 weeks (est.) | `hardware/fpc/build/finger_long__*_gerber.zip`. 32 pin drive tail **290 mm**, 8 pin sense tail **300 mm**. Not ordered |
+| Thumb pad, top + bottom FPC (same 32 x 8 matrix and body) | 1 (thumb) | Custom FPC | ~2 weeks (est.) | `thumb__*_gerber.zip`. Tails **200 / 210 mm**. Own design again since 2026-11-24 |
+| Short finger pad, top + bottom FPC (28 x 8, 2.5 x 2 mm pitch, 71.6 x 21.9 mm body) | 1 (little) | Custom FPC | ~2 weeks (est.) | `finger_short__*_gerber.zip`. 32 pin drive tail 290 mm, 8 pin sense tail 300 mm |
+| Palm pad, top + bottom FPC (25 x 16, 4 x 4.5 mm pitch, 77.4 x 105.3 mm body) | 1 | Custom FPC | ~2 weeks (est.) | `palm__*_gerber.zip`. 32 pin drive tail **280 mm**, 16 pin sense tail **290 mm**. Largest panel, expect a higher unit price. Not quoted |
+| FFC cables, 0.5 mm | 0 for the hand **(agreed [6])** | | | The hand pads' tails plug straight into the forearm board (design doc 4.12, 4.16). The cables in section 1 rows 6 and 7 carry the stock pad to the board's palm sockets |
 | FFC extenders | 0 for the hand **(agreed [6])** | | | Same reason. The two of each already ordered (rows 8a, 8b) cover the stock pad |
 | Glove: Coyaho white cotton, one size, 21.8 cm long | 1 of the 3 pairs | amazon.ca B07ZMXNCQ5 | **owned** (bought 2026-10-29, user) | **$14.99 paid** before tax, order 702-3307237-1509807, delivered 2026-11-01 (order page read 2026-11-23 **[src]**). The listing showed C$9.00 for 3 pairs on 2026-11-22 **[src]**. Cotton and polyester, no size chart. Pad attachment proposed in design doc 4.6 |
 
-**Not ready to order.** The five digit sense tails are now 8 pin (decision [6], agreed 2026-11-23, rebuilt and passing the generator's checks). Still waiting on: the paper fold test for tail lengths, the choice of 8 pin connector (its drawing has to confirm the 4.5 mm tail), and the contact face of each tail.
+**Not ready to order.** The pads pass `hardware/forearm-board/check_pads.py` against the drawn board (95 checks: contacts, faces, sockets, every taxel reachable, 1,648 taxels on each hand **[src]**), and the 8 pin socket is chosen (`THD0515-08CL-SN`, takes a 4.5 mm tail **[src]**). Still waiting on: a real check on an arm (the user's decision of 2026-11-24 is simulation only, which has limits), the palm tail's new fold, and a fab quote. **No fab has been asked about tails 200 to 300 mm long.**
 
-Three designs, six FPC files (top and bottom of each). Tails are 100 to 160 mm long, so the boards are 172 to 235 mm long overall. **Print the 1:1 sheets in `hardware/fpc/build/` and try them on the glove before ordering.**
+Four designs, eight FPC files (top and bottom of each). With the longer tails the outlines run from 222.7 mm (thumb drive sheet) to 395.3 mm (palm sense sheet) **[src: `hardware/fpc/build/summary.json`]**; the generator reports the fab's outline limit as 234 x 490 mm **[src: comment in `hardware/fpc/generate.py`]**. The generator's own 200 mm tail cap was lifted for this (`TAIL_CAP_MM`).
 
 Order options, from the generator's `ORDER_NOTES.txt` (inside each `*__project_review_bundle.zip`) **[src]**. It is written for JLCPCB's flex service; another fab needs the same things asked for in its own form:
 
@@ -158,9 +160,9 @@ Order options, from the generator's `ORDER_NOTES.txt` (inside each `*__project_r
 | Gold fingers | Yes, gold finger thickness 0.3 mm |
 | Stiffener | Polyimide 0.1 mm on the bottom side under the contacts (it is a layer in the Gerbers; check the fab detects it) |
 | Outline tolerance | ±0.05 mm, a special request. The default ±0.1 mm is wider than the 32 pin connector's ±0.07 mm allowance on tail width |
-| Each file | Uploaded as its own order, eight in all |
+| Each file | Uploaded as its own order, eight in all (four designs, top and bottom) |
 
-Beyond the guide's four settings, the stiffener and the outline tolerance are the two that are easy to miss. **Fab review risk:** the coverlay openings are up to 98.6 mm long against JLCPCB's general 20 mm guidance (design doc 4.6). Not quoted, and not confirmed that any fab will build them as drawn.
+Beyond the guide's four settings, the stiffener and the outline tolerance are the two that are easy to miss. **Fab review risk:** the coverlay openings are up to 98.6 mm long against JLCPCB's general 20 mm guidance (design doc 4.6; read before the tails were lengthened, not re-read). Not quoted, and not confirmed that any fab will build them as drawn.
 
 Fabs usually have a minimum of about 5 pieces (est.), so one order should cover spares and a second hand. Velostat, laminating sheets and tape come from section 1.
 
@@ -170,15 +172,19 @@ Optional: a desktop cutter (Silhouette Cameo 5). The paper uses one to cut Velos
 
 ## 4. Order sequence
 
-1. **Done 2026-11-20:** AliExpress order placed (in transit, due Dec 3 to 5). **Done 2026-11-22:** amazon.ca bench tools ordered. Run the arrival checks in [orders.md](orders.md) as each parcel lands. **Still to do:** upload the stock FPC Gerbers to the flex fab (slowest item), and order Velostat from Abra Electronics. The dev board is settled (decision [5] closed).
-2. **First:** do the paper fold test and the three ruler measurements (design doc 4.12, 4.6). They set the tail lengths and where the glove board's sockets go, so they hold both custom orders. Decision [6] is settled: glove board.
-3. **Then the board:** choose the 8 pin connector, trace the contact face of each tail, and draw the glove board (a revision of `hardware/rev1-reader/gen_board.py`). Check the dev-board socket against the real WeAct board (due Dec 5). Then order it with the loose parts (prices and lead times not checked).
-4. **Then the hand FPCs:** once the sense-tail pin count and tail lengths are final, the contact face of each tail is traced, and a fab has accepted or quoted the long coverlay openings (~2 weeks to build). Ideally the same week as the board.
-5. **Any time:** measure Velostat resistance when it arrives. It sets the pulldown value and holds up neither order, unless the value is extreme enough to change the board (design doc 4.3).
-6. **Board arrives:** test it on a stock pad. Hand pads follow.
+1. **Done:** AliExpress order (2026-11-20, due Dec 3 to 5), amazon.ca bench tools (2026-11-22), Velostat from Abra (user, 2026-11-23, waiting to ship). Run the arrival checks in [orders.md](orders.md).
+2. **Can go now:** the stock pad FPCs, from the guide's Gerbers (`scripts/fetch_refs.sh` restores them). Not quoted.
+3. **Before anything else is ordered:** print the bracelet and try it on an arm; lay the WeAct board and one socket of each size on the 1:1 prints in `hardware/forearm-board/fab/`; run the Velostat test ([velostat-test.md](velostat-test.md)); decide hand or fab assembly; load the firmware test pattern when the STM32 arrives (due Dec 5).
+4. **Then the forearm board and its parts,** after a quote for two-sided assembly that names the 0.15 mm clearance and the 0.2 mm drills.
+5. **Then the hand pad FPCs,** once the board's socket positions have survived a real check on an arm and a fab has accepted the long tails and coverlay openings.
+6. **Any time:** measure the Velostat when it arrives. It sets the pulldown value, which has to be known before a fab-assembled board is ordered. Procedure: [velostat-test.md](velostat-test.md).
 
 ## 5. Changelog
 
+- **v2.16, 2026-11-24:** follows design doc v0.23. Section 2 is now the forearm board (from `hardware/forearm-board/fab/bom.csv`): 7 x 32 pin, 1 x 16 pin and 6 x 8 pin sockets, 4 drivers, 4 muxes, 64 pulldowns and a pull-up, 8 x 100n, 1 x 10u, two header sockets. Bracelet hardware added as [est] items with no prices (M2.5 screws 2 x 10 mm and 2 x 6 mm, two 20 mm straps, a foam strip). Section 3: four pad designs, new tail lengths, thumb back as its own design. No prices or lead times added. Nothing ordered changed.
+- **v2.15, 2026-11-24:** section 2 redone for the two-handed glove board: 8 + 8 sockets, five muxes, 80 pulldowns, parts on both faces, USB toward the wrist. The right-hand board's table is superseded.
+- **v2.14, 2026-11-24:** follows design doc v0.20. Section 2 is now the drawn glove board (THD0515 sockets in three sizes, TSSOP chips, 0402 passives); the bench board and its parts are dropped (user: ignore all other designs). LCSC C2856801 found to be a XUNPU part, not the TXGA part named here. Order sequence rewritten. Velostat marked ordered.
+- **v2.13, 2026-11-23:** final review. Section 2 gains the short list for the SO-101 build of the bench board (two stock pads), which the heading still called "will not be ordered". New, Proposed: M3 standoffs (J6 is on the back), isopropyl alcohol, and 16 pulldowns per used mux in place of 12.
 - **v2.12, 2026-11-23:** follows design doc v0.17. The thumb wears a long finger pad: four long pads per hand, no thumb design, three designs and six FPC files in all.
 - **v2.11, 2026-11-23 (superseded by v2.12):** follows design doc v0.16. Thumb pad redrawn in the finger layout; tails 150 / 160 mm. On every pad but the palm the `*__bottom_fpc_gerber.zip` is now the drive board. **Proposed:** reuse the short finger pad for the thumb and order three designs, not four.
 - **v2.10, 2026-11-23:** follows design doc v0.15. No part changes. The palm pad's stack order is back to the original: its `*__top_fpc_gerber.zip` is the drive board again. Only the thumb keeps the swap noted in v2.9.

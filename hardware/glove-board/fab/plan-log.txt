@@ -1,0 +1,21 @@
+inner joins S1 - PL: row order same
+inner joins S1 - TL: row order reversed
+inner joins S1 - S3: row order same
+inner joins S3 - S4: row order same
+inner joins S4 - PR: row order reversed
+inner joins S4 - TR: row order reversed
+inner joins TL - chips: row order same
+inner joins: smallest copper gap 0.150 mm ('DRV22', 'DRV24', 0, [-23.83, 47.85, -42.8, 44.6]) (need 0.15)
+drive ribbons: closest two neighbouring traces are 0.308 mm centre to centre (need 0.30)
+placed: 100 library parts, 782 pads, 372 vias so far  (7 s)
+power vias placed, failures 0  (7 s)
+control vias placed, failures so far 0  (7 s)
+sense PL_lo and its mirror PR_hi routed, failures so far 0  (9 s)
+sense PL_hi and its mirror PR_lo routed, failures so far 0  (10 s)
+sense S1 and its mirror S4 routed, failures so far 0  (12 s)
+sense TL and its mirror TR routed, failures so far 0  (13 s)
+sense S2 routed, failures so far 0  (19 s)
+sense S3 routed, failures so far 0  (20 s)
+control nets routed, failures so far 0  (34 s)
+exact audit: 0 places under 0.15 mm between different nets: []
+tracks 3952, vias 538, failed 0: []; vias on occupied ground: 0 []

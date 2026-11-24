@@ -1,0 +1,18 @@
+inner joins index - palm: row order same
+inner joins index - ring: row order same
+inner joins ring - little: row order same
+inner joins little - chips: row order same
+inner joins: smallest copper gap 0.159 mm ('DRV1', 'DRV0', 1) (need 0.15)
+drive ribbons: closest two neighbouring traces are 0.312 mm centre to centre (need 0.30)
+placed: 74 library parts, 612 pads, 220 vias so far  (2 s)
+power vias placed, failures 0  (3 s)
+control vias placed, failures so far 0  (3 s)
+sense ring routed, failures so far 0  (3 s)
+sense index routed, failures so far 0  (4 s)
+sense little routed, failures so far 0  (15 s)
+sense thumb routed, failures so far 0  (15 s)
+sense palm_lo routed, failures so far 0  (27 s)
+sense middle routed, failures so far 0  (28 s)
+sense palm_hi routed, failures so far 0  (36 s)
+control nets routed, failures so far 0  (40 s)
+tracks 3364, vias 392, failed 0: []; vias on occupied ground: 0 []

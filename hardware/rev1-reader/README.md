@@ -2,7 +2,7 @@
 
 **Status:** generated 2026-11-22. Passes KiCad DRC and a connection audit (both re-run 2026-11-23 from a fresh `gen_board.py` run: same tracks, footprints, netlist and pin map as the committed board). **Not yet checked against real parts.** Nothing here has been built or measured.
 
-**Update, late 2026-11-23: this board will be built after all, for one job:** reading two stock FlexiTac pads on an SO-101 gripper (user's decision, design doc decision log). Firmware: `firmware/flexitac_compat/`. The pre-order checks below now apply again. It is still not the glove's board: it is a bench board with six connectors, and the hand has twelve tails (decision 6, agreed 2026-11-23). The plan is one glove board with the same circuit and twelve sockets: six 32 pin, one 16 pin, five 8 pin. This folder is kept as the starting point for that board's script. The order instructions below describe this board as generated and are not a to-do list. See `docs/HANDOFF.md`.
+**Dropped 2026-11-24 (user: ignore all other designs).** This board is not to be built, for the SO-101 job or anything else. The glove board in `hardware/glove-board/` replaces it and also reads a stock pad on its palm sockets. This folder is kept as history; `gen_board.py` here is still the source of the MCU socket table that the glove board's audit compares against. The order instructions below describe the board as generated and are not a to-do list. One correction to them: LCSC C2856801 is XUNPU `FPC-05F-16PH20`, not the TXGA part this board's 16 pin land pattern was copied for **[src: LCSC page, 2026-11-24]**.
 
 A 99 x 69 mm, 4-layer board that reads a 32 x 64 resistive tactile grid with a plug-in WeAct STM32G431CBU6 core board. It implements the rev 1 architecture in `docs/hardware-design.md` (shared drive bus, one pulldown per sense line, four muxes into two ADCs).
 
@@ -39,6 +39,16 @@ These need you and real parts. None is checked by software.
 4. **Decide if these connector positions are acceptable.** They were placed for routing, not from the hand-wiring step (A5 in the design doc). All six connectors sit on the bottom edge.
 5. **Open `touchy-rev1-reader.kicad_pcb` in KiCad** and look at it in the 3D viewer once.
 
+Added by the final review, 2026-11-23 (**Proposed**):
+
+6. **Check 2 must compare pin names, not only hole positions.** Holes that line up do not show a socket drawn in mirror image. With the WeAct board on the print, USB-C pointing at the right board edge, compare the names printed on the WeAct board with what the socket expects. The spelling on the board may differ (WeAct may print `A2` for PA2, `G` for GND) **[est: nobody has seen this board's printing yet]**; what matters is the same pins in the same places. Anchors to find **[src: `gen_board.py`]**: the 3.3 V and GND pins are at the USB end of the header nearest the muxes (bottom), and 5 V and GND at the USB end of the top header; PA2 and PA6 are in the bottom header's outer row, 9th and 7th pin from the USB end; PB3 is in the top header's inner row, 9th from the USB end. If the A pins are on the top header or the order runs the other way, stop and ask before ordering: a wrong socket cannot be fixed in firmware.
+
+**Socket checked against WeAct's own picture, 2026-11-23 (later):** the top-view render in WeAct's repo (`WeActStudio.STM32G431CoreBoard`, `Images/0.png`) shows the 2x12 board with USB-C at one end and these labels **[src: image, read by eye]**: ADC header outer row `3V3 GND B11 V+ B1 C4 A6 A4 A2 A0 C15 C13`, inner row `3V3 GND B10 B2 B0 A7 A5 A3 A1 NRST C14 VB`; other header inner row `VCC GND B13 B15 A8 A10 A12 C10 B3 B5 B7 B9`, outer row `VCC GND B12 B14 C6 A9 A11 A15 C11 B4 B6 B8`. That is the socket in `gen_board.py` pin for pin, turned half a turn, not mirrored **[est: assumes the label line nearer the board edge is the outer row]**. Left for arrival: hole spacing on the 1:1 print, and that the board delivered is this 2x12 one. WeAct also sells a long, narrow STM32G431CBU6 board with single-row headers (`Images/1.png`), which does not fit this socket.
+7. **Fit all 16 pulldowns on each mux in use** (R1 to R16 for J2, R33 to R48 for J4), not only the 12 the firmware reads by default. A stock sense tail has 12 contacts in a 16 way path; if the cable or tail ends up the other way round it lands on channels 0 to 11, and channels 0 to 3 would have no pulldown. With all 16 fitted either seating works and only the firmware's `rowOffset` changes.
+8. **Stand the board on M3 standoffs.** J6 is on the back and the socket pins come through, so it cannot lie flat.
+9. **Both FFC connector parts are bottom-contact** **[src: flexitac-gen connector notes in each pad bundle's `ORDER_NOTES.txt`]**: a cable goes into J1, J2 and J4 with its contacts facing the board, and into J6 (on the back) with its contacts facing the board from that side. Both ends of every cable are free on the bench, so a cable that arrives the wrong way up is given a half twist; that reverses its pin order, which the firmware settings absorb **[est: reasoning, not traced; it needs room for the twist, and the extenders' contact side is unknown until they arrive]**.
+10. **Push the stock pad's 12 pin tail against one side wall of the 16 way extender slot.** The tail is 6.5 mm wide in an 8.5 mm slot **[src: stock Gerbers]**. Against a wall its contacts line up with 12 of the 16 **[calc: both have a 0.5 mm margin]**; in the middle it lands two pins over, and half a pitch off it can bridge neighbouring contacts.
+
 ## Connectors
 
 | Ref | Part | What it carries |
@@ -48,7 +58,7 @@ These need you and real parts. None is checked by software.
 | J2 | 16-pin FFC | Sense 0-15 into mux A. Stock pad port: pin n = SRn. The stock pad's own sense tail is 12 pin and 6.5 mm wide (measured on its Gerbers), narrower than this 8.5 mm slot, so which 12 contacts it lands on depends on which side it is pushed to. Not traced |
 | J3, J4, J5 | 16-pin FFC | Sense 16-31, 32-47, 48-63 into mux B, C, D |
 
-This layout was one answer to decision [6] (pad-to-board connection): 64 sense inputs on four generic 16-pin connectors and the drive bus on two 32-pin connectors. **Decision 6 was settled the other way on 2026-11-23** (one glove board, twelve sockets), which is why this board is not ordered.
+This layout was one answer to decision [6] (pad-to-board connection): 64 sense inputs on four generic 16-pin connectors and the drive bus on two 32-pin connectors. **Decision 6 was settled the other way on 2026-11-23** (one glove board, twelve sockets), which is why this board is not the glove's board. It is built for the SO-101 job only (top of this file).
 
 ## MCU pins
 

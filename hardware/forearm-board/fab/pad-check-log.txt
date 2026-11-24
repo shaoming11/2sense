@@ -1,0 +1,133 @@
+A. GLOVE PADS AGAINST THE FOREARM BOARD
+A1. Each tail against its socket (THD0515 series, 32 / 16 / 8 pin)
+  ok   finger_long drive: 32 pin tail 16.5 mm wide, socket takes 16.5 +/-0.07
+  ok   finger_long drive: 0.5 mm pitch, 0.3 mm contacts
+  ok   finger_long drive: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   finger_long sense: 8 pin tail 4.5 mm wide, socket takes 4.5 +/-0.07
+  ok   finger_long sense: 0.5 mm pitch, 0.3 mm contacts
+  ok   finger_long sense: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   finger_short drive: 32 pin tail 16.5 mm wide, socket takes 16.5 +/-0.07
+  ok   finger_short drive: 0.5 mm pitch, 0.3 mm contacts
+  ok   finger_short drive: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   finger_short sense: 8 pin tail 4.5 mm wide, socket takes 4.5 +/-0.07
+  ok   finger_short sense: 0.5 mm pitch, 0.3 mm contacts
+  ok   finger_short sense: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   palm sense: 16 pin tail 8.5 mm wide, socket takes 8.5 +/-0.07
+  ok   palm sense: 0.5 mm pitch, 0.3 mm contacts
+  ok   palm sense: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   palm drive: 32 pin tail 16.5 mm wide, socket takes 16.5 +/-0.07
+  ok   palm drive: 0.5 mm pitch, 0.3 mm contacts
+  ok   palm drive: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   thumb drive: 32 pin tail 16.5 mm wide, socket takes 16.5 +/-0.07
+  ok   thumb drive: 0.5 mm pitch, 0.3 mm contacts
+  ok   thumb drive: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   thumb sense: 8 pin tail 4.5 mm wide, socket takes 4.5 +/-0.07
+  ok   thumb sense: 0.5 mm pitch, 0.3 mm contacts
+  ok   thumb sense: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   finger_long: the sense tail lies on the centre line of the drive tail (offsets from the pad centre [0.0, 0.0] mm), as the sockets assume
+  ok   finger_short: the sense tail lies on the centre line of the drive tail (offsets from the pad centre [0.0, 0.0] mm), as the sockets assume
+  ok   palm: the sense tail lies on the centre line of the drive tail (offsets from the pad centre [0.0, 0.0] mm), as the sockets assume
+  ok   thumb: the sense tail lies on the centre line of the drive tail (offsets from the pad centre [0.0, 0.0] mm), as the sockets assume
+  ok   finger_long: both tails leave the middle of the pad (off centre by 0.000 mm), so the same pad turned half a turn is the left-hand pad, same faces
+  ok   finger_short: both tails leave the middle of the pad (off centre by 0.000 mm), so the same pad turned half a turn is the left-hand pad, same faces
+  ok   palm: both tails leave the middle of the pad (off centre by 0.000 mm), so the same pad turned half a turn is the left-hand pad, same faces
+  ok   thumb: both tails leave the middle of the pad (off centre by 0.000 mm), so the same pad turned half a turn is the left-hand pad, same faces
+  --   fab tolerance: the tail outline has to be ordered at +/-0.05 mm to stay inside the socket's +/-0.07 mm; contact zone 0.3 mm thick with the stiffener
+  --   the 16 pin and 8 pin sockets are now THD0515-16CL-SN and THD0515-08CL-SN (same series as the 32 pin); only the 8 pin has an LCSC number on record (C283141), stock and price unchecked
+A2. Every pad contact reaches the circuit, whichever way round its tail is seated, on either hand
+  ok   right palm: 16 pin sense tail, 16 pin socket J12 (PA)
+  ok   right palm (palm) in PA: 25 drive x 16 sense = 400 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   right thumb: 8 pin sense tail, 8 pin socket J13 (TL)
+  ok   right thumb (thumb) in TL: 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   right index: 8 pin sense tail, 8 pin socket J8 (R1)
+  ok   right index (finger_long) in R1: 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   right middle: 8 pin sense tail, 8 pin socket J9 (R2)
+  ok   right middle (finger_long) in R2: 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   right ring: 8 pin sense tail, 8 pin socket J10 (R3)
+  ok   right ring (finger_long) in R3: 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   right little: 8 pin sense tail, 8 pin socket J11 (R4)
+  ok   right little (finger_short) in R4: 28 drive x 8 sense = 224 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   right hand: no mux input is shared between two pads (56 inputs used; the other 8 belong to the other hand's thumb socket)
+  ok   right hand: 1648 taxels
+  ok   left palm: 16 pin sense tail, 16 pin socket J12 (PA)
+  ok   left palm (palm) in PA: 25 drive x 16 sense = 400 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   left thumb: 8 pin sense tail, 8 pin socket J14 (TR)
+  ok   left thumb (thumb) in TR: 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   left index: 8 pin sense tail, 8 pin socket J11 (R4)
+  ok   left index (finger_long) in R4: 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   left middle: 8 pin sense tail, 8 pin socket J10 (R3)
+  ok   left middle (finger_long) in R3: 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   left ring: 8 pin sense tail, 8 pin socket J9 (R2)
+  ok   left ring (finger_long) in R2: 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   left little: 8 pin sense tail, 8 pin socket J8 (R1)
+  ok   left little (finger_short) in R1: 28 drive x 8 sense = 224 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   left hand: no mux input is shared between two pads (56 inputs used; the other 8 belong to the other hand's thumb socket)
+  ok   left hand: 1648 taxels
+  --   which end of each socket a tail's pin 1 lands on is not known until a pad is mounted: firmware needs one 'reversed' flag per tail and one table per hand
+  --   the other hand's thumb socket still has its pulldowns, so its mux inputs read zero, not noise
+A3. Faces, sockets and tails
+  ok   R1: drive socket on the top face, sense socket on the underside
+  ok   R2: drive socket on the top face, sense socket on the underside
+  ok   R3: drive socket on the top face, sense socket on the underside
+  ok   R4: drive socket on the top face, sense socket on the underside
+  ok   PA: drive socket on the top face, sense socket on the underside
+  ok   TL: drive socket on the top face, sense socket on the underside
+  ok   TR: drive socket on the top face, sense socket on the underside
+  --   faces rest on the mounting rule in HANDOFF.md (drive tails arrive contacts-down, sense tails contacts-up): worked out, never tried on a hand
+  ok   fit_forearm.py (tail side offset, angle, spare tail with fist and bent wrist, both hands) passes; see fab/fit-forearm.txt
+  ok   R1: sense tail has 6.1 mm more slack than the drive tail
+  ok   R2: sense tail has 6.1 mm more slack than the drive tail
+  ok   R3: sense tail has 6.1 mm more slack than the drive tail
+  ok   R4: sense tail has 6.6 mm more slack than the drive tail
+  ok   PA: sense tail has 7.5 mm more slack than the drive tail
+  ok   TL: sense tail has 7.1 mm more slack than the drive tail
+  ok   TR: sense tail has 7.1 mm more slack than the drive tail
+  ok   R1 drive socket body is on the board (nearest edge 11.18 mm)
+  ok   R1 sense socket body is on the board (nearest edge 17.75 mm)
+  ok   R2 drive socket body is on the board (nearest edge 16.55 mm)
+  ok   R2 sense socket body is on the board (nearest edge 22.74 mm)
+  ok   R3 drive socket body is on the board (nearest edge 17.08 mm)
+  ok   R3 sense socket body is on the board (nearest edge 23.28 mm)
+  ok   R4 drive socket body is on the board (nearest edge 16.07 mm)
+  ok   R4 sense socket body is on the board (nearest edge 22.56 mm)
+  ok   PA drive socket body is on the board (nearest edge 18.95 mm)
+  ok   PA sense socket body is on the board (nearest edge 22.95 mm)
+  ok   TL drive socket body is on the board (nearest edge 3.73 mm)
+  ok   TL sense socket body is on the board (nearest edge 7.04 mm)
+  ok   TR drive socket body is on the board (nearest edge 3.73 mm)
+  ok   TR sense socket body is on the board (nearest edge 7.04 mm)
+  ok   nothing but other sense sockets sits under a sense tail on its way to its socket 
+  --   sense tails run under the board past the sense sockets in front of their own (by design: the sockets stand in rows): [('PA', 'J10'), ('PA', 'J11'), ('PA', 'J8'), ('PA', 'J9'), ('R2', 'J8'), ('R3', 'J9'), ('R4', 'J10')]. The bracelet has to leave room under the board for a socket (1.5 mm) plus the tails lying on it
+  ok   no part's pad lies inside a socket or chip body on the same face 
+       heights: sockets 1.5 mm [src: THD drawing], TSSOP chips 1.2 mm max [src: TI and Nexperia outlines], 0402 parts about 0.35 mm [est]
+  ok   every chip is lower than the sockets it sits beside
+  --   how a rigid board about 58 x 113 mm sits on a forearm in its bracelet, how the tails lie stacked over the sockets in front of their own, and whether twelve tails can be plugged in by hand, are not modelled
+  --   the left hand is the right hand mirrored: no photo or measurement of the left hand exists
+
+B. A STOCK FLEXITAC PAD (SO-101) AGAINST THE FOREARM BOARD
+    One stock pad plugs into the palm pair PA (J5 top, J12 underside),
+    through the extenders and ribbon cables already bought. Stock pad: 32 drive x 12 sense, tails 16.5 and 6.5 mm wide [src: reference-notes].
+  ok   PA has a 32 pin and a 16 pin socket at 0.5 mm pitch, the stock reader's pair of sizes
+  ok   PA: 12 x 32 = 384 taxels, each with its own (driver output, mux, channel), for both side positions of the 12 pin tail and both seatings of each cable
+       its 16 sense contacts are split over two muxes: {'1': 'U5 ch 7', '2': 'U5 ch 6', '3': 'U5 ch 5', '4': 'U5 ch 4', '5': 'U5 ch 3', '6': 'U5 ch 2', '7': 'U5 ch 1', '8': 'U5 ch 0', '9': 'U7 ch 7', '10': 'U7 ch 6', '11': 'U7 ch 5', '12': 'U7 ch 4', '13': 'U7 ch 3', '14': 'U7 ch 2', '15': 'U7 ch 1', '16': 'U7 ch 0'}
+  ok   PA: every sense line has its pulldown, so the 12 pin tail may land on any 12 of the 16
+  --   this board has ONE 16 pin sense socket, so it reads one stock pad at a time. Both SO-101 fingers at once need the hand board (hardware/glove-board) or a second forearm board
+  --   firmware/flexitac_compat/ reads this board through board_map.h, which gen_map.py writes from pinmap.json: re-run gen_map.py after every board build. The firmware is checked in simulation (test/run_sim.sh) and compiles for the STM32; it has not run on hardware
+  --   the sockets take a 0.3 mm thick ribbon end with contacts facing the board; whether the bought cables seat the right way up is an arrival check
+  --   the stock pad's 12 pin tail must be pushed against one side wall of the 16 way extender slot
+
+open items (not failures):
+  - fab tolerance: the tail outline has to be ordered at +/-0.05 mm to stay inside the socket's +/-0.07 mm; contact zone 0.3 mm thick with the stiffener
+  - the 16 pin and 8 pin sockets are now THD0515-16CL-SN and THD0515-08CL-SN (same series as the 32 pin); only the 8 pin has an LCSC number on record (C283141), stock and price unchecked
+  - which end of each socket a tail's pin 1 lands on is not known until a pad is mounted: firmware needs one 'reversed' flag per tail and one table per hand
+  - the other hand's thumb socket still has its pulldowns, so its mux inputs read zero, not noise
+  - faces rest on the mounting rule in HANDOFF.md (drive tails arrive contacts-down, sense tails contacts-up): worked out, never tried on a hand
+  - sense tails run under the board past the sense sockets in front of their own (by design: the sockets stand in rows): [('PA', 'J10'), ('PA', 'J11'), ('PA', 'J8'), ('PA', 'J9'), ('R2', 'J8'), ('R3', 'J9'), ('R4', 'J10')]. The bracelet has to leave room under the board for a socket (1.5 mm) plus the tails lying on it
+  - how a rigid board about 58 x 113 mm sits on a forearm in its bracelet, how the tails lie stacked over the sockets in front of their own, and whether twelve tails can be plugged in by hand, are not modelled
+  - the left hand is the right hand mirrored: no photo or measurement of the left hand exists
+  - this board has ONE 16 pin sense socket, so it reads one stock pad at a time. Both SO-101 fingers at once need the hand board (hardware/glove-board) or a second forearm board
+  - firmware/flexitac_compat/ reads this board through board_map.h, which gen_map.py writes from pinmap.json: re-run gen_map.py after every board build. The firmware is checked in simulation (test/run_sim.sh) and compiles for the STM32; it has not run on hardware
+  - the sockets take a 0.3 mm thick ribbon end with contacts facing the board; whether the bought cables seat the right way up is an arrival check
+  - the stock pad's 12 pin tail must be pushed against one side wall of the 16 way extender slot
+
+all checks passed

@@ -82,9 +82,9 @@ Order 702-0395231-0341054 (2026-10-29): DOWELL 22 to 30 AWG wire stripper, $21.6
 | Part | Parts-list row | State |
 |---|---|---|
 | Stock V2 pad FPCs, 5 pairs | 1 | **not ordered**. Slowest item, about 2 weeks [est] |
-| Velostat x2 + solder, wick, tip cleaner, test leads at Abra Electronics | 2 and the Abra bench table | **unknown**. Last seen as a guest cart on 2026-11-22. Abra is not one of the two pages read |
-| Rev 1 reading board (PCBWay bare board) and its loose parts | section 2 | not ordered. Decision [6] agreed 2026-11-23: the generated bench board will not be ordered, and a glove board with the same circuit is to be drawn |
-| Hand pad FPCs | section 3 | not ordered, waiting on the paper fold test, the 8 pin connector choice and a fab quote |
+| Velostat x2 + solder, wick, tip cleaner, test leads at Abra Electronics | 2 and the Abra bench table | **ordered from Abra, waiting to ship** (user, 2026-11-23). Order number, date, charged total and the exact contents are not recorded: the last cart seen (2026-11-22) was 2 Velostat sheets, solder, wick, tip cleaner and test leads. Abra is not one of the two pages read. On arrival: measure the sheet's thickness (Abra's page says 8 mil, Adafruit's 4 mil) |
+| Rev 1 reading board (PCBWay bare board) and its loose parts | section 2 | not ordered. The bench board is dropped (user, 2026-11-24). The glove board is drawn (`hardware/glove-board/`, Proposed) and is not ready to order: parts in parts-list section 2 |
+| Hand pad FPCs | section 3 | not ordered, waiting on a paper try-on of the glove board and tails, and a fab quote |
 
 ## 5. Left out as not this project
 
@@ -96,4 +96,6 @@ Seen on the same pages and assumed to belong to something else (drone or robot p
 
 ## Changelog
 
+- **2026-11-24:** bench board dropped, glove board drawn; section 4 rows updated. Nothing new ordered.
+- **2026-11-23 (later):** Velostat marked ordered from Abra on the user's word; details not recorded.
 - **2026-11-23:** first version, read from the AliExpress and amazon.ca order pages.

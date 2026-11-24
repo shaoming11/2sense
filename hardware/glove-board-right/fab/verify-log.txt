@@ -1,0 +1,82 @@
+1. Driver chain (four 74HC595)
+  ok   four 74HC595 found: ['U1', 'U2', 'U3', 'U4']
+  ok   exactly one chip has SER on PB5 (SPI data)
+  ok   the four chips form one chain QH' -> SER: ['U1', 'U2', 'U3', 'U4']
+  ok   U4: shift clock PB3, latch PB7, output enable PB9
+  ok   U4: SRCLR and VCC on 3.3 V, GND on GND
+  ok   U3: shift clock PB3, latch PB7, output enable PB9
+  ok   U3: SRCLR and VCC on 3.3 V, GND on GND
+  ok   U1: shift clock PB3, latch PB7, output enable PB9
+  ok   U1: SRCLR and VCC on 3.3 V, GND on GND
+  ok   U2: shift clock PB3, latch PB7, output enable PB9
+  ok   U2: SRCLR and VCC on 3.3 V, GND on GND
+  ok   the four driver control nets are different nets
+  ok   32 different drive nets, one per 74HC595 output
+  ok   output enable has one pull-up to 3.3 V: ['R57']
+2. Drive sockets (32 pin)
+  ok   palm: its 32 contacts reach all 32 driver outputs, one each
+  ok   palm: drive socket is on the top face
+  ok   thumb: its 32 contacts reach all 32 driver outputs, one each
+  ok   thumb: drive socket is on the top face
+  ok   index: its 32 contacts reach all 32 driver outputs, one each
+  ok   index: drive socket is on the top face
+  ok   middle: its 32 contacts reach all 32 driver outputs, one each
+  ok   middle: drive socket is on the top face
+  ok   ring: its 32 contacts reach all 32 driver outputs, one each
+  ok   ring: drive socket is on the top face
+  ok   little: its 32 contacts reach all 32 driver outputs, one each
+  ok   little: drive socket is on the top face
+3. Sense sockets, pulldowns and muxes (four 74HC4067)
+  ok   four 74HC4067 found: ['U5', 'U6', 'U7', 'U8']
+  ok   U5: common pin goes to one ADC pin: ['PA2']
+  ok   U5: select pins S0..S3 on PA0, PA1, PA4, PA5
+  ok   U5: enable and GND on GND, VCC on 3.3 V
+  ok   U6: common pin goes to one ADC pin: ['PA3']
+  ok   U6: select pins S0..S3 on PA0, PA1, PA4, PA5
+  ok   U6: enable and GND on GND, VCC on 3.3 V
+  ok   U7: common pin goes to one ADC pin: ['PA6']
+  ok   U7: select pins S0..S3 on PA0, PA1, PA4, PA5
+  ok   U7: enable and GND on GND, VCC on 3.3 V
+  ok   U8: common pin goes to one ADC pin: ['PA7']
+  ok   U8: select pins S0..S3 on PA0, PA1, PA4, PA5
+  ok   U8: enable and GND on GND, VCC on 3.3 V
+  ok   each mux has its own ADC pin: {'U5': 'PA2', 'U6': 'PA3', 'U7': 'PA6', 'U8': 'PA7'}
+  ok   palm: 16 sense contacts, each on its own net
+  ok   palm: every sense contact reaches a mux input
+  ok   palm: every sense line has exactly one pulldown to GND
+  ok   palm: sense socket is on the underside
+  ok   thumb: 8 sense contacts, each on its own net
+  ok   thumb: every sense contact reaches a mux input
+  ok   thumb: every sense line has exactly one pulldown to GND
+  ok   thumb: sense socket is on the underside
+  ok   index: 8 sense contacts, each on its own net
+  ok   index: every sense contact reaches a mux input
+  ok   index: every sense line has exactly one pulldown to GND
+  ok   index: sense socket is on the underside
+  ok   middle: 8 sense contacts, each on its own net
+  ok   middle: every sense contact reaches a mux input
+  ok   middle: every sense line has exactly one pulldown to GND
+  ok   middle: sense socket is on the underside
+  ok   ring: 8 sense contacts, each on its own net
+  ok   ring: every sense contact reaches a mux input
+  ok   ring: every sense line has exactly one pulldown to GND
+  ok   ring: sense socket is on the underside
+  ok   little: 8 sense contacts, each on its own net
+  ok   little: every sense contact reaches a mux input
+  ok   little: every sense line has exactly one pulldown to GND
+  ok   little: sense socket is on the underside
+  ok   56 sense lines on 56 different mux inputs
+4. MCU module socket against the rev 1 reader board's (checked against WeAct's picture)
+  ok   all 48 header holes sit where rev 1 has them, moved without turning or mirroring
+  ok   3V3 and GND pins on their planes; 5V and VREF+ left alone
+5. Chip footprints against KiCad's library footprints, flipped to the underside
+  ok   U1: all 16 pads where the library TSSOP-16 has them on the underside (worst 0.000 mm)
+  ok   U2: all 16 pads where the library TSSOP-16 has them on the underside (worst 0.000 mm)
+  ok   U3: all 16 pads where the library TSSOP-16 has them on the underside (worst 0.000 mm)
+  ok   U4: all 16 pads where the library TSSOP-16 has them on the underside (worst 0.000 mm)
+  ok   U5: all 24 pads where the library TSSOP-24 has them on the underside (worst 0.000 mm)
+  ok   U6: all 24 pads where the library TSSOP-24 has them on the underside (worst 0.000 mm)
+  ok   U7: all 24 pads where the library TSSOP-24 has them on the underside (worst 0.000 mm)
+  ok   U8: all 24 pads where the library TSSOP-24 has them on the underside (worst 0.000 mm)
+
+all connection checks passed

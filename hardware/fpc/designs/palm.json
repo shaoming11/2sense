@@ -14,8 +14,8 @@
     "row_sides": "both"
   },
   "tail": {
-    "top_length_mm": 120,
-    "bottom_length_mm": 130,
+    "top_length_mm": 280,
+    "bottom_length_mm": 290,
     "row_side": "bottom",
     "column_side": "bottom"
   },

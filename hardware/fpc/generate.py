@@ -13,10 +13,15 @@ GEN = HERE.parents[1] / "references/FlexiTac/flexitac-gen"
 sys.path.insert(0, str(GEN))
 from engine import generate_design  # noqa: E402
 from exporters import build_exports  # noqa: E402
+from engine.profile import load_profile  # noqa: E402
+
+# The generator caps tails at 200 mm (its own setting; its fab outline limit is 234 x 490 mm). The forearm board needs up to
+# 300 mm, so the cap is lifted here, in a copy of the profile, without touching references/. [src: profile jlc_fpc_surface_v1]
+TAIL_CAP_MM = 320.0
 
 BUILD = HERE / "build"
 # how many of each pad one hand needs, and which digits
-USE = {"finger_long": (4, "index, middle, ring, thumb"), "finger_short": (1, "little"), "palm": (1, "palm")}
+USE = {"finger_long": (3, "index, middle, ring"), "thumb": (1, "thumb"), "finger_short": (1, "little"), "palm": (1, "palm")}
 
 
 def ring_path(pts, ox, oy, h):
@@ -28,7 +33,8 @@ def main():
     summary, sheets = {}, []
     for f in sorted((HERE / "designs").glob("*.json")):
         key = f.stem
-        r = generate_design(json.loads(f.read_text()))
+        design = json.loads(f.read_text()); prof = load_profile(design["template_id"]); prof["limits"]["maximum_tail_length_mm"] = TAIL_CAP_MM
+        r = generate_design(design, profile=prof)
         if not r["ok"]:
             sys.exit(f"{key}: " + "; ".join(e["code"] + " " + e["message"] for e in r["validation"]["errors"]))
         m = r["design"]["matrix"]

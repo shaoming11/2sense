@@ -1,0 +1,14 @@
+ALL CHECKS PASS
+tracks 3420, vias 293, failed 0: []; vias on occupied ground: 0 []
+saved /Users/shaoming/Documents/GitHub/touchy/hardware/forearm-board/touchy-forearm-board.kicad_pcb footprints 97 tracks 3093 vias 291 nets 113 unrouted in the plan: 0
+all connection checks passed
+Found 0 unconnected items
+Saved DRC Report to fab/drc-report.txt
+planes at 0.5 mm minimum width: Found 0 unconnected items
+all checks passed
+fab/bom.csv written: {'THD0515-32CL-SN': 7, 'THD0515-08CL-SN': 6, 'THD0515-16CL-SN': 1, '10k (value open)': 64, '74HC595 TSSOP-16': 4, '74HC4067 TSSOP-24': 4, '100n': 8, '10k': 1, '10u': 1}
+all cases passed
+ok   test pattern, glove 56 x 32: 1794 bytes
+ok   test pattern, stock pad 12 x 32: 386 bytes
+fab/ rebuilt
+exit 0

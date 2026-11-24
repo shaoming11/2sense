@@ -1,0 +1,92 @@
+Forearm board against the glove model. Left hand = the right hand mirrored about x = -5.78
+limits: side 2.0 mm, angle 3.0 deg, spare tail 5.0 mm in the worst case. Tails as drawn: {'finger': (290.0, 300.0), 'thumb': (200.0, 210.0), 'palm': (280.0, 290.0)}
+
+  R1  tip (-13.00, -43.00)   43.0 mm below the wrist point,  -7.2 from the centre line, turned  -9.7 deg
+  R2  tip ( -7.98, -52.00)   52.0 mm below the wrist point,  -2.2 from the centre line, turned  -2.9 deg
+  R3  tip ( -4.11, -62.50)   62.5 mm below the wrist point,  +1.7 from the centre line, turned  +2.9 deg
+  R4  tip ( -3.45, -71.50)   71.5 mm below the wrist point,  +2.3 from the centre line, turned  +9.7 deg
+  PA  tip ( -5.78, -83.50)   83.5 mm below the wrist point,  +0.0 from the centre line, turned  +0.0 deg
+  TL  tip ( 10.46, -30.00)   30.0 mm below the wrist point, +16.2 from the centre line, turned -41.9 deg
+  TR  tip (-22.01, -30.00)   30.0 mm below the wrist point, -16.2 from the centre line, turned +41.9 deg
+
+== right hand ==
+  index   in R1: side +0.00  angle -0.92  drive tail needs  244.8 (worst  254.7) of 290;  spare  35.3, sense spare  41.4
+  ok    right index: side offset 0.00 <= 2.0
+  ok    right index: angle 0.92 <= 3.0
+  ok    right index: worst-case spare 35.3 >= 5.0
+  middle  in R2: side -1.22  angle -0.59  drive tail needs  261.7 (worst  271.9) of 290;  spare  18.1, sense spare  24.2
+  ok    right middle: side offset 1.22 <= 2.0
+  ok    right middle: angle 0.59 <= 3.0
+  ok    right middle: worst-case spare 18.1 >= 5.0
+  ring    in R3: side -1.11  angle -0.59  drive tail needs  258.8 (worst  268.3) of 290;  spare  21.7, sense spare  27.8
+  ok    right ring: side offset 1.11 <= 2.0
+  ok    right ring: angle 0.59 <= 3.0
+  ok    right ring: worst-case spare 21.7 >= 5.0
+  little  in R4: side +0.46  angle -0.92  drive tail needs  249.3 (worst  257.7) of 290;  spare  32.3, sense spare  38.4
+  ok    right little: side offset 0.46 <= 2.0
+  ok    right little: angle 0.92 <= 3.0
+  ok    right little: worst-case spare 32.3 >= 5.0
+  thumb   in TL: on its own line by construction; drive tail needs  186.6 (worst of the wrist sweep) of 200; spare  13.4
+  ok    right thumb: worst-case spare 13.4 >= 5.0
+  palm    in PA: folded on the centre line; drive tail needs  269.0 (worst of the wrist sweep) of 280; spare  11.0
+  ok    right palm: worst-case spare 11.0 >= 5.0
+
+== left hand ==
+  little  in R1: side +0.00  angle +0.92  drive tail needs  220.4 (worst  228.8) of 290;  spare  61.2, sense spare  67.3
+  ok    left little: side offset 0.00 <= 2.0
+  ok    left little: angle 0.92 <= 3.0
+  ok    left little: worst-case spare 61.2 >= 5.0
+  ring    in R2: side +1.21  angle +0.59  drive tail needs  248.3 (worst  257.8) of 290;  spare  32.2, sense spare  38.3
+  ok    left ring: side offset 1.21 <= 2.0
+  ok    left ring: angle 0.59 <= 3.0
+  ok    left ring: worst-case spare 32.2 >= 5.0
+  middle  in R3: side +1.11  angle +0.59  drive tail needs  272.2 (worst  282.4) of 290;  spare   7.6, sense spare  13.7
+  ok    left middle: side offset 1.11 <= 2.0
+  ok    left middle: angle 0.59 <= 3.0
+  ok    left middle: worst-case spare 7.6 >= 5.0
+  index   in R4: side -0.46  angle +0.92  drive tail needs  273.7 (worst  283.6) of 290;  spare   6.4, sense spare  12.5
+  ok    left index: side offset 0.46 <= 2.0
+  ok    left index: angle 0.92 <= 3.0
+  ok    left index: worst-case spare 6.4 >= 5.0
+  thumb   in TR: on its own line by construction; drive tail needs  186.6 (worst of the wrist sweep) of 200; spare  13.4
+  ok    left thumb: worst-case spare 13.4 >= 5.0
+  palm    in PA: folded on the centre line; drive tail needs  269.0 (worst of the wrist sweep) of 280; spare  11.0
+  ok    left palm: worst-case spare 11.0 >= 5.0
+
+sockets, module and holes (top face)
+  R1 - TR: 1.17 mm
+  R3 - R4: 2.47 mm
+  R1 - R2: 3.23 mm
+  R1 - TL: 4.29 mm
+  R2 - R3: 4.37 mm
+  ok    no two top-face bodies closer than 0.3 mm (smallest 1.17, R1 - TR)
+  ok    R1 is on the board (nearest edge 10.59 mm)
+  ok    R1 is clear of the 2.5 mm clamp strip at the wrist-side edge
+  ok    R2 is on the board (nearest edge 15.95 mm)
+  ok    R2 is clear of the 2.5 mm clamp strip at the wrist-side edge
+  ok    R3 is on the board (nearest edge 16.49 mm)
+  ok    R3 is clear of the 2.5 mm clamp strip at the wrist-side edge
+  ok    R4 is on the board (nearest edge 15.48 mm)
+  ok    R4 is clear of the 2.5 mm clamp strip at the wrist-side edge
+  ok    PA is on the board (nearest edge 18.35 mm)
+  ok    PA is clear of the 2.5 mm clamp strip at the wrist-side edge
+  ok    TL is on the board (nearest edge 3.33 mm)
+  ok    TL is clear of the 2.5 mm clamp strip at the wrist-side edge
+  ok    TR is on the board (nearest edge 3.33 mm)
+  ok    TR is clear of the 2.5 mm clamp strip at the wrist-side edge
+  ok    module is on the board (nearest edge 1.53 mm)
+  ok    module is clear of the 2.5 mm clamp strip at the wrist-side edge
+  ok    every mounting hole is at least 1.5 mm from every socket and the module
+
+not pass/fail:
+  - slack the other way: hand flat and wrist bent back, a finger tail has about 85 mm more than its path. It has to bow up or slide in the bracelet's clamp.
+  - the finger tails all arrive within a few mm of the centre line, so they lie on top of one another, and each lies over the sockets in front of its own:
+    R1 is nearest the wrist and its tail is lowest in the stack; the tail for R4 passes over R1, R2 and R3 (each 1.5 mm tall). Plug in R1 first.
+  - the thumb tail crosses the wrist about 42 degrees off the arm's axis and lies across that stack.
+  - the palm tail needs one new 45 degree fold on the back of the hand. That changes the one arrangement tried on the user's hand, and the palm pad's mounting (wide-tail sheet against the glove, like the fingers).
+  - sense tails run under the board from the wrist-side edge to their sockets (up to about 55 mm): the bracelet must leave that gap open.
+  - the left hand is the right hand mirrored. Wrist radius and bend are guesses.
+
+board 58.0 x 112.5 mm, from 16 to 129 mm below the wrist point
+
+ALL CHECKS PASS

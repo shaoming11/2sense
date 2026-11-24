@@ -1,0 +1,287 @@
+** Drc report for neck-test.kicad_pcb **
+** Created on 2026-11-24T13:19:08 **
+** Report includes: Errors, Warnings, Exclusions **
+
+** Found 87 DRC violations **
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(85.1000 mm, 36.7000 mm): Via [MUX_S3] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(90.7000 mm, 77.5000 mm): Via [MUX_S3] on F.Cu - B.Cu
+[track_dangling]: Track has unconnected end
+    Local override; warning
+    @(74.1000 mm, 69.3000 mm): Track [MUX_S1] on F.Cu, length 0.1414 mm
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(77.6000 mm, 73.8000 mm): Via [DRV_OE] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(77.6000 mm, 79.4000 mm): Via [DRV_OE] on F.Cu - B.Cu
+[track_dangling]: Track has unconnected end
+    Local override; warning
+    @(48.5000 mm, 70.4000 mm): Track [SNS_S1_1] on F.Cu, length 0.5000 mm
+[track_dangling]: Track has unconnected end
+    Local override; warning
+    @(92.3000 mm, 70.4000 mm): Track [SNS_S4_6] on F.Cu, length 0.5000 mm
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(103.1352 mm, 86.9746 mm): Via [DRV1] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(102.3913 mm, 86.3064 mm): Via [DRV3] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(101.6473 mm, 85.6381 mm): Via [DRV5] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(100.9034 mm, 84.9698 mm): Via [DRV7] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(100.1595 mm, 84.3015 mm): Via [DRV9] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(99.4156 mm, 83.6333 mm): Via [DRV11] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(98.6717 mm, 82.9650 mm): Via [DRV13] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(97.9278 mm, 82.2967 mm): Via [DRV15] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(97.1839 mm, 81.6284 mm): Via [DRV17] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(96.4400 mm, 80.9601 mm): Via [DRV19] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(95.6961 mm, 80.2919 mm): Via [DRV21] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(94.9521 mm, 79.6236 mm): Via [DRV23] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(94.2082 mm, 78.9553 mm): Via [DRV25] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(93.4643 mm, 78.2870 mm): Via [DRV27] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(92.7204 mm, 77.6188 mm): Via [DRV29] on F.Cu - B.Cu
+[via_dangling]: Via is not connected or connected on only one layer
+    Local override; warning
+    @(91.9765 mm, 76.9505 mm): Via [DRV31] on F.Cu - B.Cu
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [GND] on In1.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+[isolated_copper]: Isolated copper fill
+    Local override; warning
+    @(30.0000 mm, 98.0000 mm): Zone [+3V3] on In2.Cu, priority 0
+
+** Found 0 unconnected pads **
+
+** Found 0 Footprint errors **
+
+** Ignored checks **
+    - Courtyards overlap
+    - Footprint has no courtyard defined
+    - Track endpoint not centered on via
+    - Tuning profile track geometries
+    - Footprint doesn't match symbol's footprint filters
+    - Silkscreen clearance
+    - Silkscreen clipped by solder mask
+    - Silkscreen clipped by board edge
+    - Text height out of range
+    - Text thickness out of range
+    - Footprint component type doesn't match footprint pads
+    - Footprint not found in libraries
+    - Footprint doesn't match copy in library
+
+** End of Report **

@@ -1,0 +1,93 @@
+A. GLOVE PADS AGAINST THE GLOVE BOARD
+A1. Each tail against its socket (THD0515 series, 32 / 16 / 8 pin)
+  ok   finger_long drive: 32 pin tail 16.5 mm wide, socket takes 16.5 +/-0.07
+  ok   finger_long drive: 0.5 mm pitch, 0.3 mm contacts
+  ok   finger_long drive: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   finger_long sense: 8 pin tail 4.5 mm wide, socket takes 4.5 +/-0.07
+  ok   finger_long sense: 0.5 mm pitch, 0.3 mm contacts
+  ok   finger_long sense: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   finger_short drive: 32 pin tail 16.5 mm wide, socket takes 16.5 +/-0.07
+  ok   finger_short drive: 0.5 mm pitch, 0.3 mm contacts
+  ok   finger_short drive: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   finger_short sense: 8 pin tail 4.5 mm wide, socket takes 4.5 +/-0.07
+  ok   finger_short sense: 0.5 mm pitch, 0.3 mm contacts
+  ok   finger_short sense: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   palm sense: 16 pin tail 8.5 mm wide, socket takes 8.5 +/-0.07
+  ok   palm sense: 0.5 mm pitch, 0.3 mm contacts
+  ok   palm sense: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   palm drive: 32 pin tail 16.5 mm wide, socket takes 16.5 +/-0.07
+  ok   palm drive: 0.5 mm pitch, 0.3 mm contacts
+  ok   palm drive: contacts 4.0 mm long, socket drawing shows 4.0 (no margin)
+  ok   finger_long: the sense tail lies on the centre line of the drive tail (offsets from the pad centre [0.0, 0.0] mm), as the sockets assume
+  ok   finger_short: the sense tail lies on the centre line of the drive tail (offsets from the pad centre [0.0, 0.0] mm), as the sockets assume
+  ok   palm: the sense tail lies on the centre line of the drive tail (offsets from the pad centre [0.0, 0.0] mm), as the sockets assume
+  --   fab tolerance: the tail outline has to be ordered at +/-0.05 mm to stay inside the socket's +/-0.07 mm; contact zone 0.3 mm thick with the stiffener
+  --   the 16 pin and 8 pin sockets are now THD0515-16CL-SN and THD0515-08CL-SN (same series as the 32 pin); only the 8 pin has an LCSC number on record (C283141), stock and price unchecked
+A2. Every pad contact reaches the circuit, whichever way round its tail is seated
+  ok   palm: 16 pin sense tail, 16 pin socket J7
+  ok   palm (palm): 25 drive x 16 sense = 400 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   thumb: 8 pin sense tail, 8 pin socket J8
+  ok   thumb (finger_long): 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   index: 8 pin sense tail, 8 pin socket J9
+  ok   index (finger_long): 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   middle: 8 pin sense tail, 8 pin socket J10
+  ok   middle (finger_long): 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   ring: 8 pin sense tail, 8 pin socket J11
+  ok   ring (finger_long): 32 drive x 8 sense = 256 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   little: 8 pin sense tail, 8 pin socket J12
+  ok   little (finger_short): 28 drive x 8 sense = 224 taxels, each with its own (driver output, mux, channel) in all four seatings
+  ok   no mux input is shared between two pads (56 inputs used of 64)
+  ok   whole hand: 1648 taxels
+  --   which end of each socket a tail's pin 1 lands on is not known until a pad is mounted: firmware needs one 'reversed' flag per tail, found with a one-corner press test
+A3. Faces, sockets and tails
+  ok   palm: drive socket on the top face, sense socket on the underside
+  ok   thumb: drive socket on the top face, sense socket on the underside
+  ok   index: drive socket on the top face, sense socket on the underside
+  ok   middle: drive socket on the top face, sense socket on the underside
+  ok   ring: drive socket on the top face, sense socket on the underside
+  ok   little: drive socket on the top face, sense socket on the underside
+  --   faces rest on the mounting rule in HANDOFF.md (drive tails arrive contacts-down, sense tails contacts-up): worked out, never tried on a hand
+       palm    drive socket +1.5 mm along its tail from the glove model's spot; sense tail has 7.5 mm more slack than the drive tail
+  ok   palm: socket within 1.6 mm of the model's position; sense tail reaches with slack to spare
+       thumb   drive socket +0.0 mm along its tail from the glove model's spot; sense tail has 6.5 mm more slack than the drive tail
+  ok   thumb: socket within 1.6 mm of the model's position; sense tail reaches with slack to spare
+       index   drive socket +0.0 mm along its tail from the glove model's spot; sense tail has 6.1 mm more slack than the drive tail
+  ok   index: socket within 1.6 mm of the model's position; sense tail reaches with slack to spare
+       middle  drive socket +0.0 mm along its tail from the glove model's spot; sense tail has 11.0 mm more slack than the drive tail
+  ok   middle: socket within 1.6 mm of the model's position; sense tail reaches with slack to spare
+       ring    drive socket +0.0 mm along its tail from the glove model's spot; sense tail has 6.1 mm more slack than the drive tail
+  ok   ring: socket within 1.6 mm of the model's position; sense tail reaches with slack to spare
+       little  drive socket +0.6 mm along its tail from the glove model's spot; sense tail has 6.9 mm more slack than the drive tail
+  ok   little: socket within 1.6 mm of the model's position; sense tail reaches with slack to spare
+  --   tail lengths and fist slack are the glove model's [calc from est]; the index finger had the least (about 12 mm)
+  ok   no part sits under a sense tail on its way to its socket 
+  ok   no part's pad lies inside a socket or chip body on the same face 
+       underside heights: sockets 1.5 mm [src: THD drawing], TSSOP chips 1.2 mm max [src: TI and Nexperia outlines], 0402 parts about 0.35 mm [est]
+  ok   every underside chip is lower than the sockets it sits beside
+  --   how a rigid board about 80 x 68 mm sits on the back of this hand, and whether twelve tails can be plugged in by hand at these spacings, is not modelled
+
+B. STOCK FLEXITAC PAD (SO-101) AGAINST THE GLOVE BOARD
+    One stock pad plugs into the palm's pair: 32 pin drive socket J1 (top) and 16 pin sense socket J7 (underside),
+    through the extenders and ribbon cables already bought. Stock pad: 32 drive x 12 sense, tails 16.5 and 6.5 mm wide [src: reference-notes].
+  ok   palm port has a 32 pin and a 16 pin socket at 0.5 mm pitch, the stock reader's pair of sizes
+  ok   12 x 32 = 384 taxels, each with its own (driver output, mux channel), for both side positions of the 12 pin tail and both seatings of each cable
+  ok   all 16 palm sense contacts are on one mux (U5, ADC pin PA2), so a stock pad needs one ADC pin
+  ok   every palm sense line has its pulldown, so the 12 pin tail may land on any 12 of the 16
+  --   the firmware in firmware/flexitac_compat/ is written for the rev 1 bench board (contact n = line n, channel = row + 4). On the glove board both are table lookups from pinmap.json, and the ADC pin differs. The sketch has not been changed or re-simulated for this board
+  --   a second stock pad needs a second board (or a second 16 pin sense socket): only the palm has a 16 pin socket
+  --   the sockets take a 0.3 mm thick ribbon end with contacts facing the board; whether the bought cables seat the right way up is an arrival check
+  --   the stock pad's 12 pin tail must be pushed against one side wall of the 16 way extender slot
+
+open items (not failures):
+  - fab tolerance: the tail outline has to be ordered at +/-0.05 mm to stay inside the socket's +/-0.07 mm; contact zone 0.3 mm thick with the stiffener
+  - the 16 pin and 8 pin sockets are now THD0515-16CL-SN and THD0515-08CL-SN (same series as the 32 pin); only the 8 pin has an LCSC number on record (C283141), stock and price unchecked
+  - which end of each socket a tail's pin 1 lands on is not known until a pad is mounted: firmware needs one 'reversed' flag per tail, found with a one-corner press test
+  - faces rest on the mounting rule in HANDOFF.md (drive tails arrive contacts-down, sense tails contacts-up): worked out, never tried on a hand
+  - tail lengths and fist slack are the glove model's [calc from est]; the index finger had the least (about 12 mm)
+  - how a rigid board about 80 x 68 mm sits on the back of this hand, and whether twelve tails can be plugged in by hand at these spacings, is not modelled
+  - the firmware in firmware/flexitac_compat/ is written for the rev 1 bench board (contact n = line n, channel = row + 4). On the glove board both are table lookups from pinmap.json, and the ADC pin differs. The sketch has not been changed or re-simulated for this board
+  - a second stock pad needs a second board (or a second 16 pin sense socket): only the palm has a 16 pin socket
+  - the sockets take a 0.3 mm thick ribbon end with contacts facing the board; whether the bought cables seat the right way up is an arrival check
+  - the stock pad's 12 pin tail must be pushed against one side wall of the 16 way extender slot
+
+all checks passed

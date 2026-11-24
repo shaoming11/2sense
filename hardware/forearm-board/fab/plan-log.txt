@@ -1,0 +1,23 @@
+ribbon R1 - R2: neighbours 0.324 mm apart, mounting pads 0.55 mm away, staggers (0.9, 0.0, 0, 1.5, 0.05, 0), reversed False
+ribbon R2 - R3: neighbours 0.370 mm apart, mounting pads 0.67 mm away, staggers (0.9, 0.0, 0, 1.5, 0.05, 0), reversed False
+ribbon R3 - R4: neighbours 0.471 mm apart, mounting pads 0.53 mm away, staggers (0.9, 0.0, 0, 1.5, 0.0, 0), reversed False
+ribbon R4 - PA: neighbours 0.478 mm apart, mounting pads 1.18 mm away, staggers (0.9, 0.0, 0, 3.3, 0.0, 0), reversed False
+inner joins PA - chips: row order same
+inner joins PA - TR: row order same
+inner joins TR - TL: row order reversed
+inner joins: smallest copper gap 0.150 mm ('DRV0', 'DRV2', 1, [-13.53, -81.9, -13.53, -82.4]) (need 0.15)
+drive ribbons: closest two neighbouring traces are 0.324 mm centre to centre (need 0.30)
+placed: 82 library parts, 672 pads, 196 vias so far  (3 s)
+power vias placed, failures 0  (3 s)
+control vias placed, failures so far 0  (3 s)
+sense TR routed, failures so far 0  (4 s)
+sense TL routed, failures so far 0  (4 s)
+sense R1 routed, failures so far 0  (5 s)
+sense R2 routed, failures so far 0  (6 s)
+sense R3 routed, failures so far 0  (6 s)
+sense R4 routed, failures so far 0  (7 s)
+sense PA_lo routed, failures so far 0  (8 s)
+sense PA_hi routed, failures so far 0  (9 s)
+control nets routed, failures so far 0  (19 s)
+exact audit: 0 places under 0.15 mm between different nets: []
+tracks 3420, vias 293, failed 0: []; vias on occupied ground: 0 []
