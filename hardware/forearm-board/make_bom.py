@@ -9,8 +9,8 @@ for p in plan["pads"]:
 for q in plan["parts"]: val[q["ref"]] = q["value"]
 groups = collections.defaultdict(list)
 for ref, v in val.items(): groups[v].append(ref)
-NOTE = {"THD0515-32CL-SN": "32 pin 0.5 mm FFC socket, bottom contact, LCSC C283153 [src]", "THD0515-16CL-SN": "16 pin, same series; LCSC number not looked up",
-        "THD0515-08CL-SN": "8 pin, same series, LCSC C283141 [src]; stock not checked", "74HC595 TSSOP-16": "e.g. SN74HC595PWR (TI, active) [src]",
+NOTE = {"THD0515-32CL-SN": "32 pin 0.5 mm FFC socket, bottom contact, LCSC C283153 [src]", "THD0515-16CL-SN": "16 pin, same series, LCSC C283147 [src]",
+        "THD0515-08CL-SN": "8 pin, same series, LCSC C283141 [src]", "74HC595 TSSOP-16": "e.g. SN74HC595PWR (TI, active) [src]",
         "74HC4067 TSSOP-24": "e.g. CD74HC4067PWR (TI, active) or 74HC4067PW [src]", "10k (value open)": "0402 sense pulldown; value set after the Velostat measurement",
         "10k": "0402, output-enable pull-up", "100n": "0402, one per chip", "10u": "0603, bulk"}
 key = lambda r: (r.rstrip("0123456789"), int("".join(c for c in r if c.isdigit()) or 0))

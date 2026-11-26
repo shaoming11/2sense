@@ -14,10 +14,10 @@ sense TR routed, failures so far 0  (4 s)
 sense TL routed, failures so far 0  (4 s)
 sense R1 routed, failures so far 0  (5 s)
 sense R2 routed, failures so far 0  (6 s)
-sense R3 routed, failures so far 0  (6 s)
-sense R4 routed, failures so far 0  (7 s)
+sense R3 routed, failures so far 0  (7 s)
+sense R4 routed, failures so far 0  (8 s)
 sense PA_lo routed, failures so far 0  (8 s)
 sense PA_hi routed, failures so far 0  (9 s)
-control nets routed, failures so far 0  (19 s)
+control nets routed, failures so far 0  (20 s)
 exact audit: 0 places under 0.15 mm between different nets: []
 tracks 3420, vias 293, failed 0: []; vias on occupied ground: 0 []

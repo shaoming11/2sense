@@ -1,0 +1,4 @@
+drawn: 1005 track pieces, 111 vias, 57 resistors, 9 capacitors  (1 s)
+control nets routed, failures 0  (4 s)
+exact audit: 0 places under 0.15 mm between different nets: []
+tracks 1292, vias 131, failed 0: []

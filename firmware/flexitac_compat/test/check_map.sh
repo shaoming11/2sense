@@ -9,7 +9,7 @@ echo "board_map.h matches today's pinmap.json and pinout.csv files"
 cc -o /tmp/touchy_check_map check_map.c
 /tmp/touchy_check_map | python3 -c '
 import json, sys, pathlib
-gb = pathlib.Path("../../../hardware/forearm-board")
+gb = pathlib.Path("../../../hardware/forearm-board-wired")
 pm = json.load(open(gb / "pinmap.json")); tm = json.load(open(gb / "taxel_map.json"))["taxels"]
 mux = sorted(pm["adc"]); row0 = dict(thumb=0, index=8, middle=16, ring=24, little=32, palm=40)
 bad = 0; nraw = 0; got = {0: {}, 1: {}}

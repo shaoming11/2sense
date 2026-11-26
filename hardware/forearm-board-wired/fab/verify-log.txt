@@ -1,0 +1,98 @@
+1. Driver chain (four 74HC595)
+  ok   four 74HC595 found: ['U1', 'U2', 'U3', 'U4']
+  ok   exactly one chip has SER on PB5 (SPI data)
+  ok   the four chips form one chain QH' -> SER: ['U1', 'U2', 'U3', 'U4']
+  ok   U2: shift clock PB3, latch PB7, output enable PB9
+  ok   U2: SRCLR and VCC on 3.3 V, GND on GND
+  ok   U4: shift clock PB3, latch PB7, output enable PB9
+  ok   U4: SRCLR and VCC on 3.3 V, GND on GND
+  ok   U1: shift clock PB3, latch PB7, output enable PB9
+  ok   U1: SRCLR and VCC on 3.3 V, GND on GND
+  ok   U3: shift clock PB3, latch PB7, output enable PB9
+  ok   U3: SRCLR and VCC on 3.3 V, GND on GND
+  ok   the four driver control nets are different nets
+  ok   32 different drive nets, one per 74HC595 output
+  ok   output enable has one pull-up to 3.3 V: ['R57']
+2. Drive pins of the headers (pins 5 to 36 = D1 to D32)
+  ok   TH: its 32 contacts reach all 32 driver outputs, one each
+  ok   IX: its 32 contacts reach all 32 driver outputs, one each
+  ok   MD: its 32 contacts reach all 32 driver outputs, one each
+  ok   RG: its 32 contacts reach all 32 driver outputs, one each
+  ok   LT: its 32 contacts reach all 32 driver outputs, one each
+  ok   PA: its 32 contacts reach all 32 driver outputs, one each
+  ok   J1: pins 5 to 36 carry the same 32 drive nets as J1, pin for pin
+  ok   J2: pins 5 to 36 carry the same 32 drive nets as J1, pin for pin
+  ok   J3: pins 5 to 36 carry the same 32 drive nets as J1, pin for pin
+  ok   J4: pins 5 to 36 carry the same 32 drive nets as J1, pin for pin
+  ok   J5: pins 5 to 36 carry the same 32 drive nets as J1, pin for pin
+  ok   J6: pins 5 to 36 carry the same 32 drive nets as J1, pin for pin
+  ok   J7: pins 5 to 36 carry the same 32 drive nets as J1, pin for pin
+  ok   J1: 40 holes
+  ok   J1: a 2 x 20 grid at 2.54 mm, odd pins in the row toward the wrist, numbered as a ribbon-cable header is
+  ok   J2: 40 holes
+  ok   J2: a 2 x 20 grid at 2.54 mm, odd pins in the row toward the wrist, numbered as a ribbon-cable header is
+  ok   J3: 40 holes
+  ok   J3: a 2 x 20 grid at 2.54 mm, odd pins in the row toward the wrist, numbered as a ribbon-cable header is
+  ok   J4: 40 holes
+  ok   J4: a 2 x 20 grid at 2.54 mm, odd pins in the row toward the wrist, numbered as a ribbon-cable header is
+  ok   J5: 40 holes
+  ok   J5: a 2 x 20 grid at 2.54 mm, odd pins in the row toward the wrist, numbered as a ribbon-cable header is
+  ok   J6: 40 holes
+  ok   J6: a 2 x 20 grid at 2.54 mm, odd pins in the row toward the wrist, numbered as a ribbon-cable header is
+  ok   J7: 40 holes
+  ok   J7: a 2 x 20 grid at 2.54 mm, odd pins in the row toward the wrist, numbered as a ribbon-cable header is
+3. Sense pins (1 to 4 and 37 to 40 of each header), pulldowns and muxes (four 74HC4067)
+  ok   four 74HC4067 found: ['U5', 'U6', 'U7', 'U8']
+  ok   U5: common pin goes to one ADC pin: ['PA2']
+  ok   U5: select pins S0..S3 on PA0, PA1, PA4, PA5
+  ok   U5: enable and GND on GND, VCC on 3.3 V
+  ok   U6: common pin goes to one ADC pin: ['PA6']
+  ok   U6: select pins S0..S3 on PA0, PA1, PA4, PA5
+  ok   U6: enable and GND on GND, VCC on 3.3 V
+  ok   U7: common pin goes to one ADC pin: ['PB14']
+  ok   U7: select pins S0..S3 on PA0, PA1, PA4, PA5
+  ok   U7: enable and GND on GND, VCC on 3.3 V
+  ok   U8: common pin goes to one ADC pin: ['PB15']
+  ok   U8: select pins S0..S3 on PA0, PA1, PA4, PA5
+  ok   U8: enable and GND on GND, VCC on 3.3 V
+  ok   each mux has its own ADC pin: {'U5': 'PA2', 'U6': 'PA6', 'U7': 'PB14', 'U8': 'PB15'}
+  ok   TH: 8 sense contacts, each on its own net
+  ok   TH: every sense contact reaches a mux input
+  ok   TH: every sense line has exactly one pulldown to GND
+  ok   IX: 8 sense contacts, each on its own net
+  ok   IX: every sense contact reaches a mux input
+  ok   IX: every sense line has exactly one pulldown to GND
+  ok   MD: 8 sense contacts, each on its own net
+  ok   MD: every sense contact reaches a mux input
+  ok   MD: every sense line has exactly one pulldown to GND
+  ok   RG: 8 sense contacts, each on its own net
+  ok   RG: every sense contact reaches a mux input
+  ok   RG: every sense line has exactly one pulldown to GND
+  ok   LT: 8 sense contacts, each on its own net
+  ok   LT: every sense contact reaches a mux input
+  ok   LT: every sense line has exactly one pulldown to GND
+  ok   PA: 16 sense contacts, each on its own net
+  ok   PA: every sense contact reaches a mux input
+  ok   PA: every sense line has exactly one pulldown to GND
+  ok   56 sense lines (7 headers x 8) on 56 different mux inputs
+  ok   the other 8 mux inputs have no copper on them: [('U5', 7), ('U5', 8), ('U6', 7), ('U6', 8), ('U7', 7), ('U7', 8), ('U8', 7), ('U8', 8)]
+  ok   every chip, resistor and capacitor is on the underside (one face to assemble)
+  ok   right hand: its six pads use four muxes ({'palm': ['U5', 'U6', 'U7', 'U8'], 'thumb': ['U5', 'U6', 'U7', 'U8'], 'index': ['U5', 'U6', 'U7', 'U8'], 'middle': ['U5', 'U6', 'U7', 'U8'], 'ring': ['U5', 'U6', 'U7', 'U8'], 'little': ['U5', 'U6', 'U7', 'U8']})
+  ok   right hand: those four muxes are on four different ADC pins
+  ok   left hand: its six pads use four muxes ({'palm': ['U5', 'U6', 'U7', 'U8'], 'thumb': ['U5', 'U6', 'U7', 'U8'], 'index': ['U5', 'U6', 'U7', 'U8'], 'middle': ['U5', 'U6', 'U7', 'U8'], 'ring': ['U5', 'U6', 'U7', 'U8'], 'little': ['U5', 'U6', 'U7', 'U8']})
+  ok   left hand: those four muxes are on four different ADC pins
+4. MCU module socket against the rev 1 reader board's (checked against WeAct's picture), turned a quarter turn, USB toward the elbow
+  ok   the header holes sit where rev 1 has them after a quarter turn, not mirrored (46 holes compared)
+  ok   the USB end of the module (3V3 / 5V pins) is the end nearest the elbow
+  ok   3V3 and GND pins on their planes; 5V and VREF+ left alone
+5. Chip footprints against KiCad's library footprints, flipped to the underside
+  ok   U1: all 16 pads where the library TSSOP-16 has them on the underside (worst 0.000 mm)
+  ok   U2: all 16 pads where the library TSSOP-16 has them on the underside (worst 0.000 mm)
+  ok   U3: all 16 pads where the library TSSOP-16 has them on the underside (worst 0.000 mm)
+  ok   U4: all 16 pads where the library TSSOP-16 has them on the underside (worst 0.000 mm)
+  ok   U5: all 24 pads where the library TSSOP-24 has them on the underside (worst 0.000 mm)
+  ok   U6: all 24 pads where the library TSSOP-24 has them on the underside (worst 0.000 mm)
+  ok   U7: all 24 pads where the library TSSOP-24 has them on the underside (worst 0.000 mm)
+  ok   U8: all 24 pads where the library TSSOP-24 has them on the underside (worst 0.000 mm)
+
+all connection checks passed

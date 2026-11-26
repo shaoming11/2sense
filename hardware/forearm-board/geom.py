@@ -13,7 +13,7 @@ from sym import MODEL, CX, X0, X1, Y0, Y1, OUTLINE, mx, mv
 # ---------------------------------------------------------------- design rules (mm)
 TRACE = 0.15
 CLEAR = 0.15
-VIA_D, VIA_DRILL = 0.5, 0.2          # 0.15 mm ring: PCBWay standard table [src: capabilities page, read 2026-11-24]
+VIA_D, VIA_DRILL = 0.5, 0.3          # 0.1 mm ring. JLCPCB prices 0.3 mm holes as standard and asks for a via 0.1 mm larger than its hole (0.15 preferred); 0.2 mm holes more than double the bare-board price [src: JLCPCB quote calculator, read 2026-11-24]
 RES = 0.1                      # router grid. The grid is mirror-symmetric about x = CX: column ix mirrors to NX - 1 - ix
 INFL_T = TRACE / 2 + CLEAR + 0.09      # copper edge -> centre line of another net's trace (0.09: grid rounding)
 INFL_V = VIA_D / 2 + CLEAR + 0.09      # copper edge -> centre of another net's via

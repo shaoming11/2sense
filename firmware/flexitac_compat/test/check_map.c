@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include "../scan_map.h"
 int main(void) {
-  static const char *SK[NSOCK] = { "R1", "R2", "R3", "R4", "PA", "TL", "TR" };
+  static const char *SK[NSOCK] = { "TH", "IX", "MD", "RG", "LT", "PA" };
   for (int s = 0; s < NSOCK; s++) {
     for (int k = 0; k < 32; k++) printf("drive %s %d %d\n", SK[s], k + 1, DRIVE_BIT[s][k]);
     for (int k = 0; k < SENSE_N[s]; k++) printf("sense %s %d %d %d\n", SK[s], k + 1, SENSE_MUX[s][k], SENSE_CH[s][k]);

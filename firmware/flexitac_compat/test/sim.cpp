@@ -3,10 +3,10 @@
 //
 // The simulated board is worked out here, from the contacts outward, and never looks at the firmware's scan table (OFFS):
 //  - four 74HC595 in a chain; after 32 clocks the LAST bit clocked is bit 0; outputs change on the latch; OE high = all off
-//  - mux channel = S3 S2 S1 S0; mux 0..3 (U5..U8) are read on PA2, PA6, PB14, PB15  [typed from hardware/forearm-board/pinmap.json "adc"]
+//  - mux channel = S3 S2 S1 S0; mux 0..3 (U5..U8) are read on PA2, PA6, PB14, PB15  [typed from hardware/forearm-board-wired/pinmap.json "adc"]
 //  - which contact of which socket a driver output or mux channel reaches: DRIVE_BIT / SENSE_MUX / SENSE_CH (board_map.h,
 //    compared with pinmap.json by check_map.sh)
-//  - which pad is in which socket on each hand: typed below from pinmap.json "hands" (right: R1..R4 = index..little; left: R4..R1), not taken from HAND_SOCKET
+//  - which pad is in which socket on each hand: typed below from pinmap.json "hands" (TH IX MD RG LT PA, the same on both hands), not taken from HAND_SOCKET
 // A taxel reads its own (pad, sense line, drive line) code when its drive line is high, and 0 otherwise.
 #include <cstdint>
 #include <cstdio>
@@ -61,7 +61,7 @@ static int analogRead(uint32_t p) {
 static int failures = 0;
 static const int KIND[6] = { PT_THUMB, PT_FINGER_LONG, PT_FINGER_LONG, PT_FINGER_LONG, PT_FINGER_SHORT, PT_PALM };   // thumb..little, palm
 static const int NS[6] = { 8, 8, 8, 8, 8, 16 }, ND[6] = { 32, 32, 32, 32, 28, 25 }, ROW0[6] = { 0, 8, 16, 24, 32, 40 };
-static const int RIGHT[6] = { SK_TL, SK_R1, SK_R2, SK_R3, SK_R4, SK_PA }, LEFT[6] = { SK_TR, SK_R4, SK_R3, SK_R2, SK_R1, SK_PA };   // thumb..little, palm (pinmap.json "hands")
+static const int RIGHT[6] = { SK_TH, SK_IX, SK_MD, SK_RG, SK_LT, SK_PA }, LEFT[6] = { SK_TH, SK_IX, SK_MD, SK_RG, SK_LT, SK_PA };   // thumb..little, palm: both hands use the same headers (pinmap.json "hands")
 
 static int run(const char *name, const std::vector<int> &expect, bool mustFail = false) {
   sent.clear(); memset(pin, 0, sizeof pin); shreg = outputs = 0; pin[PB9] = 1;   // the board's pull-up holds OE high at power-up

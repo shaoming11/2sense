@@ -2,14 +2,14 @@
   ok   four 74HC595 found: ['U1', 'U2', 'U3', 'U4']
   ok   exactly one chip has SER on PB5 (SPI data)
   ok   the four chips form one chain QH' -> SER: ['U1', 'U2', 'U3', 'U4']
-  ok   U2: shift clock PB3, latch PB7, output enable PB9
-  ok   U2: SRCLR and VCC on 3.3 V, GND on GND
   ok   U1: shift clock PB3, latch PB7, output enable PB9
   ok   U1: SRCLR and VCC on 3.3 V, GND on GND
-  ok   U4: shift clock PB3, latch PB7, output enable PB9
-  ok   U4: SRCLR and VCC on 3.3 V, GND on GND
+  ok   U2: shift clock PB3, latch PB7, output enable PB9
+  ok   U2: SRCLR and VCC on 3.3 V, GND on GND
   ok   U3: shift clock PB3, latch PB7, output enable PB9
   ok   U3: SRCLR and VCC on 3.3 V, GND on GND
+  ok   U4: shift clock PB3, latch PB7, output enable PB9
+  ok   U4: SRCLR and VCC on 3.3 V, GND on GND
   ok   the four driver control nets are different nets
   ok   32 different drive nets, one per 74HC595 output
   ok   output enable has one pull-up to 3.3 V: ['R65']

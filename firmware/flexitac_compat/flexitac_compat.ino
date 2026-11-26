@@ -1,4 +1,4 @@
-// touchy: firmware for the WeAct STM32G431CBU6 on the forearm board (hardware/forearm-board/).
+// touchy: firmware for the WeAct STM32G431CBU6 on the hand-wired forearm board (hardware/forearm-board-wired/).
 //
 // Two jobs, one scan loop:
 //   MODE_GLOVE  one hand's six pads. Frame: 0xAA 0x55, then 56 x 32 bytes, row by row.
@@ -47,7 +47,7 @@ ScanConfig cfg = {
   { 4, 0, 0 },
 };
 
-// ------------------------------------------------------------------ pins  [src: hardware/forearm-board/pinmap.json, fab/verify-log.txt]
+// ------------------------------------------------------------------ pins  [src: hardware/forearm-board-wired/pinmap.json, fab/verify-log.txt]
 static const uint32_t PIN_SEL[4]   = { PA0, PA1, PA4, PA5 };  // mux select S0..S3, shared by all four muxes
 static const uint32_t PIN_SR_CLK   = PB3;                     // 74HC595 shift clock
 static const uint32_t PIN_SR_DATA  = PB5;                     // 74HC595 serial data

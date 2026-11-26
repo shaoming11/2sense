@@ -1,0 +1,9 @@
+References,Qty,Part,Note
+C1 C2 C3 C4 C5 C6 C7 C8,8,100n,"0402, one per chip"
+C9,1,10u,"0603, bulk"
+J1 J2 J3 J4 J5 J6 J7,7,2x20 pin header 2.54 mm,"40 holes on a 2.54 mm grid, 1.0 mm drill. Fit a pin header, a shrouded header for a ribbon cable, or solder wires straight in. No part chosen"
+R1..R56,56,10k (value open),0402 sense pulldown; value set after the Velostat measurement
+R57,1,10k,"0402, output-enable pull-up"
+U1 U2 U3 U4,4,74HC595 TSSOP-16,"e.g. SN74HC595PWR (TI, active) [src]"
+U5 U6 U7 U8,4,74HC4067 TSSOP-24,"e.g. CD74HC4067PWR (TI, active) or 74HC4067PW [src]"
+(for A1),2,"2x12 female pin socket, 2.54 mm",the WeAct STM32G431CBU6 board plugs into these (top face)

@@ -1,10 +1,36 @@
 # Handoff: where the project stands
 
-**Last updated 2026-11-24 (evening)**, after the board moved to the forearm. Update this file at the end of any session that changes the state below, and change the date.
+**Last updated 2026-11-25**, after the forearm board was redrawn for hand-wired pads. Update this file at the end of any session that changes the state below, and change the date.
 
 Read this first, then [hardware-design.md](hardware-design.md) for the reasoning. `CLAUDE.md` has the working rules.
 
-## State, 2026-11-24, evening (this section wins over everything below)
+## State, 2026-11-25 (this section wins over everything below)
+
+**The user is not using flex circuits for the pads** (decided 2026-11-25 after the JLCPCB quotes; write-up in [notebook.md](notebook.md)). The pads are to be made by hand: bare wires as the stripes, Velostat between two sticky films, each wire running on to the board. That route is untested.
+
+**The board is redrawn for hand-wired pads: `hardware/forearm-board-wired/`** (read its README). Proposed, do not order. The user agreed to plain 2.54 mm holes in place of the sockets, and to redrawing now instead of after the pad test.
+- **What it is [src: its README, `fab/` logs]:** 60 x 126.4 mm (2 mm wider, 13.9 mm longer than the flat-cable board), 4 layers. Seven identical 2 x 20 rows of 1.0 mm holes, J1 at the wrist end to J7. On every row pins 1 to 4 and 37 to 40 are eight sense lines and pins 5 to 36 are the 32 drive lines (D1 to D32, the same on all seven). The holes take a soldered wire, a pin header or a 40-way ribbon header. All chips and small parts are on the underside. Same circuit, same module pins.
+- **Pads to headers (Proposed, one table in `verify.py`):** thumb J1, index J2, middle J3, ring J4, little J5, palm J6 plus J7's sense pins for its lines 9 to 16. The same for both hands. 237 wires for one hand.
+- **Checks on the files:** KiCad rule check 0 violations, 0 unconnected; `verify.py` 91 checks; `check_board.py` 39 checks, 1,648 sensing points each hand; firmware simulation passes; firmware compiles (31,896 bytes). `./build.sh` in the folder redoes them in about a minute.
+- **What is not known:** whether hand-made pads work at all; how the wires are held in line and joined (design doc decision 10, Proposed: solder straight in for the first pad); crosstalk on sense tracks up to 118.8 mm long plus the wires; the height of seven ribbon plugs if ribbons are used; no quote at this size; no header or wire chosen.
+- **No longer fits:** the bracelet (`hardware/bracelet/`, drawn for the 58 x 112.5 mm board; a holder for the new board is not drawn), and a stock FlexiTac pad (no flat-cable socket; the flat-cable board is kept for that).
+- **Firmware** (`firmware/flexitac_compat/`) now follows the hand-wired board: tables from its `pinmap.json`, logical sockets TH IX MD RG LT PA, pad line n on D n / S n. Running `build.sh` in `hardware/forearm-board/` would point `board_map.h` back at the old board's map and the checks would then fail: run the new folder's `build.sh` (or `gen_map.py`) to restore it.
+- **The flat-cable board `hardware/forearm-board/` is superseded and kept**, like the hand boards before it. The flex pad designs in `hardware/fpc/` stay as the reference for where the sensing points are.
+- **The user has 24 AWG wire** (said 2026-11-25; solid or stranded not said). The test jig was drawn round 30 AWG; 24 AWG still sits in its notches **[calc]**.
+
+**Next steps, in order (2026-11-25):**
+1. Collect the test jig from the Rapid Prototyping Centre when it replies (sent 2026-11-25; `hardware/diy-pad/README.md`). Get sticky film and baking paper. The Velostat is on order from Abra.
+2. Build the 8 x 12 test patch and measure it with a multimeter: resistance unpressed and pressed, whether neighbouring crossings respond, whether the wires kept their spacing, how long it took.
+3. From that: choose the pulldown value ([velostat-test.md](velostat-test.md)), the wire, and how wires join the board (decision 10).
+4. When the STM32 arrives (due Dec 5): load the firmware test pattern.
+5. Only then: quote the board (60 x 126.4 mm, underside assembled), draw a holder for it, export Gerbers.
+6. Still unanswered from the user: what `hardware/glove-model/cuff_sketch.py` and `out/cuff_board.png` are.
+
+Everything is uncommitted on `main`, including the new folder, `docs/notebook.md` and `hardware/diy-pad/`.
+
+*The sections below are the state before this. Where they say the forearm board has sockets and tails, that the fit is checked by `fit_forearm.py`, or give "next steps", they describe the flat-cable board and are superseded by the section above.*
+
+## State, 2026-11-24, evening (superseded by the section above where they differ)
 
 touchy is a tactile glove: FlexiTac-style pressure sensor pads (two flexible PCBs with Velostat between them) on the palm side of a cotton glove, read by one board at 100 Hz. Nothing custom has been ordered or built, and nothing has run on hardware.
 
@@ -16,7 +42,7 @@ touchy is a tactile glove: FlexiTac-style pressure sensor pads (two flexible PCB
 - **Checks on the files [src: forearm README]:** KiCad rule check 0 errors, 0 unconnected; `verify.py` 86 checks; `check_pads.py` 95 checks, 1,648 taxels each hand; `fit_forearm.py` 46 checks (smallest spare tail in a fist: left index 6.4 mm, left middle 7.6, limit 5.0); firmware simulation passes. `./build.sh` in the board folder redoes them.
 - **What it costs, in plain words:** only one 16 pin sense socket, so **one stock pad at a time** (the old hand board read two); tails twice as long; seven tails stacked over each other and over the sockets in front; wrist slack not designed (about 85 mm of each finger tail has to bow or slide when the hand is flat and the wrist bends back **[calc: `fab/fit-forearm.txt`]**); the palm tail's new fold is untried, and it changes the one arrangement the user did try on a hand. No fab has been asked about tails this long.
 - **The hand board `hardware/glove-board/` is superseded and kept.** It is complete on paper and is still the only board that reads two stock pads at once. `hardware/glove-board-right/` is the earlier right-hand board, also superseded (safe to delete once the user agrees).
-- **Bracelet:** `hardware/bracelet/` (tray, tail guide bar, Fusion script, STEP and STL). Proposed, never printed or worn. Screws: two M2.5 x 10 at the wrist end, two M2.5 x 6 at the elbow end; two 20 mm straps; foam or fabric under the tray **[est]**.
+- **Bracelet:** `hardware/bracelet/` (tray, tail guide bar, Fusion script, STEP and STL). Proposed, never printed or worn. Screws: M3 machine screws into nuts held in pockets under the tray, from the kit the user picked: two M3 x 12 through the guide bar at the wrist end, two M3 x 8 at the elbow end, a washer under each head; two 20 mm straps; foam or fabric under the tray **[est]**.
 - **Firmware:** `firmware/flexitac_compat/` is re-pointed at the forearm board: four muxes, one stock pad (in PA), tables generated by `gen_map.py` from `pinmap.json`. Simulation passes; it compiles (31,960 bytes of 131,072 flash); never run on hardware.
 - **The model behind the decision:** `hardware/glove-model/forearm_model.py`, output in `out/forearm_report.txt`. Inputs are estimates from one photo of a right hand; the left hand is assumed to be its mirror image.
 
@@ -26,19 +52,29 @@ touchy is a tactile glove: FlexiTac-style pressure sensor pads (two flexible PCB
 
 **New facts found earlier on 2026-11-24 (still true):**
 - **LCSC C2856801 is XUNPU `FPC-05F-16PH20`, not the TXGA `FFC05001-16SBB124W5M` the repo paired it with** **[src: LCSC product page]**. No LCSC number was found for the TXGA part. The forearm board avoids the question by using the THD series for all three sizes.
-- 8 pin sockets exist in all three series looked at; `THD0515-08CL-SN` is LCSC C283141 **[src]**, stock not confirmed.
+- 8 pin sockets exist in all three series looked at; `THD0515-08CL-SN` is LCSC C283141 **[src]**; 1,943 in JLCPCB's library on 2026-11-24 **[src]**.
 - TI makes the mux in TSSOP (`CD74HC4067PWR`) and the driver in TSSOP (`SN74HC595PWR`), both active **[src: TI datasheets]**.
-- PCBWay: 0.2 mm drills carry no stated surcharge, minimum via ring 0.15 mm, so a 0.2 mm drill needs a 0.5 mm via **[src: capabilities page]**.
+- PCBWay: 0.2 mm drills carry no stated surcharge, minimum via ring 0.15 mm, so a 0.2 mm drill needs a 0.5 mm via **[src: capabilities page]**. The board no longer follows this: it is drawn for JLCPCB with 0.3 mm holes and a 0.1 mm ring.
 - Both tails of a pad lie on the same centre line on all designs **[src: `derived-layout.json`]**.
 - The dev-board socket was compared with WeAct's own picture and matches pin for pin (bench README check 6). WeAct sells a second, long and narrow G431CBU6 board that would not fit.
 
+**JLCPCB checked, 2026-11-24 (browser, no files uploaded, nothing ordered)** **[src]**. Details in parts-list sections 2 and 3.
+- Pads: every sheet is inside the 234 x 490 mm flex limit (longest 395 mm). About US$55 to 59 per sheet design for 5 pieces, so roughly US$450 for all eight **[est]**. Build 4 to 5 days, shipping to Canada 3 to 5 business days by UPS: about 1.5 to 2 weeks door to door **[est]**. Acceptance of the long coverlay openings is still unknown until files are uploaded.
+- Board: bare 4-layer US$29.10 for 5 with 0.3 mm via holes, US$66.89 with 0.2 mm holes. **The user agreed to 0.3 mm holes** (same 0.5 mm via, ring 0.1 mm); the board is rebuilt with them and every check passes. Two-sided assembly is "Standard PCBA", needs rails and fiducials, and lists a 70 x 70 mm minimum; the board is 58 mm wide. All sockets and chips are in stock; the 16 pin socket (C283147) had only 89.
+- The STM32 module is not a JLCPCB part; it is the AliExpress one, on header sockets.
+
+**Being explored, 2026-11-25: hand-made pads instead of fab-made flex (not decided).** The user found the flex quote too high (about US$140 for one cut-apart sheet of 5, by my sum; eight separate orders were about US$450) and has no vinyl cutter; the university laser (Epilog Fusion M2, CO2) cannot cut copper. Proposed route: bare 30 AWG wires as the stripes, wrapped over the notched edges of a laser-cut acrylic plate and lifted on sticky film, each wire running on to the board as its own lead (237 wires for one hand at full density). `hardware/diy-pad/` holds a test jig for an 8 x 12 patch at the finger pad's real spacings. Not cut, not tried. The board for it was drawn the same day: `hardware/forearm-board-wired/` (top section). PCBWay sells single flex boards but quoted US$158 for one 200 x 100 mm piece **[src: its calculator, 2026-11-25]**. The FPC designs stay as they are. The quotes, with screenshots, are written up in [notebook.md](notebook.md) (new 2026-11-25: a dated log of what was tried, newest first).
+
+**Order of work (user, 2026-11-25):** make the hand-made test pad first and see how it reads; no PCB order before that. Later the same day the user ruled out flex pads altogether and had the board redrawn for hand-wired pads (top section).
+
 **Next steps, in order:**
+0. Hand-made pad route: the user submitted the test jig (`hardware/diy-pad/test-jig.dxf`) to the Rapid Prototyping Centre for cutting on 2026-11-25 (1/8 inch acrylic from the centre; material about C$0.40 at its listed rate **[calc]**, any cutting fee not stated). Waiting on the centre. Still needed for the patch: sticky film, baking paper, the Velostat on order (the user has 24 AWG wire). Then build the 8 x 12 patch and measure it.
 1. User: read `hardware/forearm-board/README.md` and `docs/pcb-explained.md` (rewritten for the forearm board), and say whether the forearm board is the direction. Also tell me what `hardware/glove-model/cuff_sketch.py` and `out/cuff_board.png` are (see housekeeping).
 2. Print the bracelet (`hardware/bracelet/tray.stl`, `tail-guide-bar.stl`) and try it on an arm, with the 1:1 prints in `hardware/forearm-board/fab/`. Proposed. This is the first physical check of anything on the forearm.
 3. Do the Velostat test in [velostat-test.md](velostat-test.md) once the sheet arrives, before choosing the pulldown value (or leave the resistors unfitted).
 4. When the STM32 arrives (due Dec 5): load the firmware test pattern (`TEST_PATTERN` 1). After any board rebuild run `python3 firmware/flexitac_compat/gen_map.py`.
 5. A real check on an arm before any order. The simulation cannot replace it; nobody has asked the user to do it yet. It covers plugging seven stacked tails by hand, wrist slack, and the palm fold.
-6. Get a quote for two-sided assembly and for FPCs with 200 to 300 mm tails and long coverlay openings; then, and only then, export Gerbers.
+6. Get an assembly quote for the board and a file review of the FPCs (size and by-size price are checked, see above; the long coverlay openings are not); then, and only then, export Gerbers.
 7. Stock pad FPCs can be ordered at any time from the guide's Gerbers (`references/` is restored; see housekeeping).
 
 **Housekeeping:**
@@ -105,16 +141,19 @@ The user asked: review the PCB and the FPCs, make sure everything works, and say
 
 | Thing | Where | State |
 |---|---|---|
-| Design doc, v0.23 | `docs/hardware-design.md` | Current. Section 4.16 (forearm board) is the newest; 4.6 (pads) and 4.12 (wiring) updated for it |
-| Parts list, v2.16 | `docs/parts-list.md` | Current |
+| Design doc, v0.26 | `docs/hardware-design.md` | Current. Section 4.17 (hand-wired forearm board) is the newest; 4.6 (pads) and 4.12 (wiring) still describe the flex pads and their tails |
+| Parts list, v2.20 | `docs/parts-list.md` | Current |
 | Orders | `docs/orders.md` | What has been bought and when it arrives |
 | Hand sensor pads | `hardware/fpc/` | Four designs (long finger, thumb, short finger, palm), tails 200 to 300 mm, generated, **not ordered**. Digit sense tails are 8 pin |
 | Bench reader board | `hardware/rev1-reader/` | **Dropped 2026-11-24** (user: ignore all other designs). Kept as history |
-| Forearm board | `hardware/forearm-board/` | **Drawn 2026-11-24, Proposed, do not order.** The current direction. Rule check clean, audits pass on the files. See its README |
-| Bracelet | `hardware/bracelet/` | Modelled 2026-11-24, Proposed, never printed |
+| Forearm board, hand-wired | `hardware/forearm-board-wired/` | **Drawn 2026-11-25, Proposed, do not order.** The current board. Rule check clean, audits pass on the files. See its README |
+| Forearm board, flat-cable | `hardware/forearm-board/` | Drawn 2026-11-24. **Superseded 2026-11-25**, kept: the only forearm board that takes flex or stock pads |
+| Bracelet | `hardware/bracelet/` | Modelled 2026-11-24, never printed. Fits the flat-cable board only |
+| Hand-made pad test jig | `hardware/diy-pad/` | Drawn 2026-11-25; cut requested, not yet cut |
+| Notebook | `docs/notebook.md` | Dated log of what was tried, newest first |
 | Hand board (two-handed) | `hardware/glove-board/` | Superseded by the forearm board, kept. Complete on paper; reads two stock pads |
 | Glove model and interface check | `hardware/glove-model/` | `glove_model.py` (hand, tails, board layout; all estimates), `interface_check.py` (pads against the circuit, line by line), outputs in `out/` |
-| STM32 firmware | `firmware/flexitac_compat/` | Reads the forearm board (glove or one stock pad). Compiles, passes `test/run_sim.sh`. Untested on hardware |
+| STM32 firmware | `firmware/flexitac_compat/` | Reads the hand-wired forearm board. Compiles, passes `test/run_sim.sh`. Untested on hardware |
 | Camera hand measuring tool | `scripts/hand_measure.html`, `scripts/hand_measure_server.py` | Works for the hand; its automatic card finder is unreliable. Photos land in `scripts/captures/` (gitignored) |
 | FlexiTac reference material | `references/` | Gitignored. Run `scripts/fetch_refs.sh` |
 

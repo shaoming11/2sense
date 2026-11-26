@@ -92,7 +92,7 @@ for name, p in vias:
 
 # mounting holes: unplated
 for k, (hx, hy, hd) in enumerate(plan.get("holes", [])):
-    fp = pcbnew.FOOTPRINT(board); fp.SetReference(f"H{k + 1}"); fp.SetValue("mounting hole M2.5"); fp.Reference().SetVisible(False); fp.Value().SetVisible(False)
+    fp = pcbnew.FOOTPRINT(board); fp.SetReference(f"H{k + 1}"); fp.SetValue("mounting hole M3"); fp.Reference().SetVisible(False); fp.Value().SetVisible(False)
     fp.SetPosition(K((hx, hy))); board.Add(fp)
     pad = pcbnew.PAD(fp); pad.SetNumber(""); pad.SetAttribute(pcbnew.PAD_ATTRIB_NPTH); pad.SetLayerSet(pcbnew.PAD.UnplatedHoleMask())
     pad.SetShape(pcbnew.PAD_SHAPE_CIRCLE); pad.SetSize(VECTOR2I(FromMM(hd), FromMM(hd))); pad.SetDrillSize(VECTOR2I(FromMM(hd), FromMM(hd))); pad.SetPosition(K((hx, hy))); fp.Add(pad)
@@ -112,7 +112,7 @@ zone("GND", pcbnew.In1_Cu); zone("+3V3", pcbnew.In2_Cu)
 
 ds = board.GetDesignSettings()
 ds.m_MinClearance = FromMM(R["clear"]); ds.m_TrackMinWidth = FromMM(R["trace"]); ds.m_ViasMinSize = FromMM(R["via"]); ds.m_MinThroughDrill = FromMM(R["drill"])
-ds.m_ViasMinAnnularWidth = FromMM(0.15); ds.m_HoleClearance = FromMM(0.15); ds.m_HoleToHoleMin = FromMM(0.25); ds.m_CopperEdgeClearance = FromMM(0.3)
+ds.m_ViasMinAnnularWidth = FromMM(0.10); ds.m_HoleClearance = FromMM(0.15); ds.m_HoleToHoleMin = FromMM(0.25); ds.m_CopperEdgeClearance = FromMM(0.3)
 ds.SetBoardThickness(FromMM(1.6))
 nc = ds.m_NetSettings.GetDefaultNetclass()
 nc.SetClearance(FromMM(R["clear"])); nc.SetTrackWidth(FromMM(R["trace"])); nc.SetViaDiameter(FromMM(R["via"])); nc.SetViaDrill(FromMM(R["drill"]))

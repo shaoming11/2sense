@@ -1,0 +1,46 @@
+{
+  "board": {
+    "design_settings": {
+      "rules": {
+        "min_clearance": 0.15,
+        "min_track_width": 0.15,
+        "min_via_diameter": 0.5,
+        "min_through_hole_diameter": 0.3,
+        "min_via_annular_width": 0.1,
+        "min_hole_clearance": 0.15,
+        "min_hole_to_hole": 0.25,
+        "min_copper_edge_clearance": 0.3,
+        "min_silk_clearance": 0.0,
+        "min_text_height": 0.6,
+        "min_text_thickness": 0.08
+      },
+      "rule_severities": {
+        "courtyards_overlap": "ignore",
+        "missing_courtyard": "ignore",
+        "lib_footprint_issues": "ignore",
+        "lib_footprint_mismatch": "ignore",
+        "silk_overlap": "ignore",
+        "silk_over_copper": "ignore",
+        "silk_edge_clearance": "ignore",
+        "footprint_type_mismatch": "ignore",
+        "text_height": "ignore",
+        "text_thickness": "ignore"
+      }
+    }
+  },
+  "net_settings": {
+    "classes": [
+      {
+        "name": "Default",
+        "clearance": 0.15,
+        "track_width": 0.15,
+        "via_diameter": 0.5,
+        "via_drill": 0.2
+      }
+    ]
+  },
+  "meta": {
+    "filename": "touchy-glove-board.kicad_pro",
+    "version": 3
+  }
+}

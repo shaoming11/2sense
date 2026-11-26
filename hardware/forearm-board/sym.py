@@ -58,8 +58,8 @@ SOCKETS["TR"] = dict(tip=mx(SOCKETS["TL"]["tip"]), dir=mv(_d))
 HALF_W = 29.0
 X0, X1, Y1, Y0 = CX - HALF_W, CX + HALF_W, -16.5, -129.0          # Y1: the edge toward the wrist. Y0: toward the elbow
 OUTLINE = [(X0, Y0), (X1, Y0), (X1, Y1), (X0, Y1)]
-HOLE_D = 2.7                                                       # M2.5 clearance
-HOLES = [(CX - 26.0, -19.5), (CX + 26.0, -19.5), (CX - 24.5, -117.0), (CX + 24.5, -117.0)]      # the two wrist-end corners (clear of every tail: the palm tail runs down the centre line), two beside the module
+HOLE_D = 3.2                                                       # M3 clearance
+HOLES = [(CX - 26.2, -19.3), (CX + 26.2, -19.3), (CX - 24.5, -117.0), (CX + 24.5, -117.0)]      # the two wrist-end corners (clear of every tail: the palm tail runs down the centre line), two beside the module
 CLAMP_STRIP = 2.5                                                  # nothing but tails within this of the wrist-side edge: the bracelet's tail clamp sits here
 
 # ---- STM32 module (top face), behind the sockets, USB-C toward the elbow

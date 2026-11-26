@@ -1,0 +1,61 @@
+A. THE PADS AGAINST THE HEADERS (line n of a pad soldered to D n / S n of its header)
+  ok   right palm (palm): 25 drive and 16 sense lines; PA offers 32 and 16
+  ok   right palm on J6+J7: 25 x 16 = 400 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   right thumb (thumb): 32 drive and 8 sense lines; TH offers 32 and 8
+  ok   right thumb on J1: 32 x 8 = 256 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   right index (finger_long): 32 drive and 8 sense lines; IX offers 32 and 8
+  ok   right index on J2: 32 x 8 = 256 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   right middle (finger_long): 32 drive and 8 sense lines; MD offers 32 and 8
+  ok   right middle on J3: 32 x 8 = 256 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   right ring (finger_long): 32 drive and 8 sense lines; RG offers 32 and 8
+  ok   right ring on J4: 32 x 8 = 256 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   right little (finger_short): 28 drive and 8 sense lines; LT offers 32 and 8
+  ok   right little on J5: 28 x 8 = 224 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   right hand: no mux input is shared between two pads (56 used, 8 spare)
+  ok   right hand: 1648 sensing points
+  ok   left palm (palm): 25 drive and 16 sense lines; PA offers 32 and 16
+  ok   left palm on J6+J7: 25 x 16 = 400 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   left thumb (thumb): 32 drive and 8 sense lines; TH offers 32 and 8
+  ok   left thumb on J1: 32 x 8 = 256 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   left index (finger_long): 32 drive and 8 sense lines; IX offers 32 and 8
+  ok   left index on J2: 32 x 8 = 256 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   left middle (finger_long): 32 drive and 8 sense lines; MD offers 32 and 8
+  ok   left middle on J3: 32 x 8 = 256 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   left ring (finger_long): 32 drive and 8 sense lines; RG offers 32 and 8
+  ok   left ring on J4: 32 x 8 = 256 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   left little (finger_short): 28 drive and 8 sense lines; LT offers 32 and 8
+  ok   left little on J5: 28 x 8 = 224 sensing points, each with its own (driver output, mux, channel), wired straight or mirrored across the whole header
+  ok   left hand: no mux input is shared between two pads (56 used, 8 spare)
+  ok   left hand: 1648 sensing points
+       wires to solder for one hand: 237 [calc]
+  --   both hands use the same headers: a wire goes wherever it is soldered, so there is no left or right version of the board
+  --   which way round a pad's lines run on the hand is set when the pad is made; the firmware has a 'reversed' flag per pad and per side
+B. BODIES AND SOLDERING ROOM
+  ok   every surface-mount pad is on the underside (292 pads); the top face carries only the headers and the module
+  ok   underside parts keep at least 0.9 mm from the hand-soldered holes of another net (closest: R11 to J3.2, 2.05 mm)
+       closest part to a hole of its own net: R25 to J7.1, 1.03 mm (the pulldowns sit this far from their pins)
+  ok   a box header (58.3 x 8.9 mm [est]) on every row stays on the board (0.85 mm from each side edge)
+  ok   box headers on neighbouring rows are 1.26 mm apart
+  ok   a washer on each mounting screw clears the nearest box header by 0.32 mm
+  ok   the module body starts 11.4 mm behind the last header
+  ok   the washers clear the module body by 8.9 mm
+  ok   the module body is on the board (1.5 mm from the elbow edge; the USB plug overhangs it)
+  ok   no underside part within 3.6 mm of a mounting hole centre (closest: R1, 4.2 mm)
+       closest via to a mounting hole centre: 4.0 mm
+  ok   no other part's pad lies inside a chip body 
+  ok   header holes are 1.0 mm: a 0.64 mm square pin (0.91 mm across corners) or a 24 AWG wire (0.51 mm) goes in [calc]
+       heights on the underside: TSSOP chips 1.2 mm max, 0402 parts about 0.35 mm [est]; header pins or wire ends stand proud of the underside too
+  --   board 60 x 126.4 mm. Whether a rigid board this size is comfortable on a forearm is not modelled
+  --   with ribbon cables, seven plugs stand side by side and each cable lies over the plugs in front of it: the stack height is not modelled
+  --   the bracelet in hardware/bracelet/ was drawn for the flat-cable board (58 x 112.5 mm, other hole positions): it does not fit this board
+  --   no header, plug or wire has been chosen, priced or tried
+
+open items (not failures):
+  - both hands use the same headers: a wire goes wherever it is soldered, so there is no left or right version of the board
+  - which way round a pad's lines run on the hand is set when the pad is made; the firmware has a 'reversed' flag per pad and per side
+  - board 60 x 126.4 mm. Whether a rigid board this size is comfortable on a forearm is not modelled
+  - with ribbon cables, seven plugs stand side by side and each cable lies over the plugs in front of it: the stack height is not modelled
+  - the bracelet in hardware/bracelet/ was drawn for the flat-cable board (58 x 112.5 mm, other hole positions): it does not fit this board
+  - no header, plug or wire has been chosen, priced or tried
+
+all checks passed

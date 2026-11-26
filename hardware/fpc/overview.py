@@ -21,6 +21,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 GEN = HERE.parents[1] / "references/FlexiTac/flexitac-gen"
 sys.path.insert(0, str(GEN))
 from engine import generate_design  # noqa: E402
+from engine.profile import load_profile  # noqa: E402
 
 BUILD = HERE / "build"
 W, H = 210.0, 297.0  # A4, mm
@@ -60,8 +61,9 @@ def path(pts):
 
 
 def drive_board(key):
-    design = "finger_long" if key == "thumb" else key          # the thumb wears a long finger pad
-    r = generate_design(json.loads((HERE / "designs" / f"{design}.json").read_text()))
+    d = json.loads((HERE / "designs" / f"{key}.json").read_text())          # the thumb has its own design file (same matrix as the long finger pad)
+    prof = load_profile(d["template_id"]); prof["limits"]["maximum_tail_length_mm"] = 320.0      # as in generate.py: the tails are longer than the generator's 200 mm cap
+    r = generate_design(d, profile=prof)
     assert r["ok"], key
     role = "row" if key == "palm" else "column"
     return r["boards"][role]

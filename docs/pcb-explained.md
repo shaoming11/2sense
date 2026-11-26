@@ -1,5 +1,11 @@
 # The forearm board, explained from zero
 
+> **2026-11-25: this document describes the flat-cable forearm board (`hardware/forearm-board/`), which is now superseded.** The user decided to make the pads by hand instead of buying flex circuits, and the board was redrawn for hand-soldered wires: `hardware/forearm-board-wired/` (read its README; design doc section 4.17).
+>
+> **What still holds here:** Part 1 (the ideas), sections 2.2 to 2.6 (module, drivers, muxes, pulldowns, capacitors) and Part 3 (how a scan goes). The circuit did not change.
+>
+> **What does not:** section 2.1 and most of Part 4. The new board has no tails and no sockets. It has seven identical rows of 2 x 20 holes at 2.54 mm, every small part on the underside, and is 60 x 126.4 mm. The fit simulation of 5.1 has no counterpart, because wires bend where a flat tail could not. The parts count in 2.7 and the state in Part 6 are the old board's. This document has not been rewritten for the new board.
+
 Written 2026-11-24 for someone who has never designed a circuit board. It explains the board in `hardware/forearm-board/`: one board, worn on the forearm just below the wrist, that serves either hand.
 
 Everything about the design here is **Proposed**. Nothing is built, measured, ordered or tried on an arm.
@@ -8,7 +14,8 @@ Number tags, as in the rest of the repo: **[src]** read from a file or a datashe
 
 ## 0. Read this first: which folder is which board
 
-- `hardware/forearm-board/` is **the current board**. This document describes it. Its own README (`hardware/forearm-board/README.md`) is the source for most numbers here. Drawn 2026-11-24; every connection is routed and the checks in Part 5 pass on the design files.
+- `hardware/forearm-board-wired/` is **the current board** (2026-11-25), for hand-made pads wired by hand. This document does not describe its layout; see the note at the top.
+- `hardware/forearm-board/` is **the flat-cable forearm board, superseded 2026-11-25**. This document describes it. Its own README (`hardware/forearm-board/README.md`) is the source for most numbers here. Drawn 2026-11-24; every connection is routed and the checks in Part 5 pass on the design files.
 - `hardware/bracelet/` is **the printed holder** for that board: a tray and a bar, with straps. Modelled, never printed.
 - `hardware/glove-board/` is **the earlier hand board**, worn on the back of the hand. It was drawn and routed too and is kept, because it is complete on paper and is still the only board that can read two stock pads at once (section 4.12).
 - `hardware/glove-board-right/` is **older still**: a right-hand-only hand board. Superseded.
@@ -57,7 +64,7 @@ The building blocks:
 - **Trace** (also "track"): one thin copper line. A wire, drawn flat.
 - **Pad**: a small copper patch where a part's leg is soldered on. (Unlucky clash with the glove's sensor pads. In this document "pad" alone always means a copper pad on the board.)
 - **Net**: all the copper that is meant to be joined together, treated as one named wire. Two different nets must never touch.
-- **Clearance**: the smallest gap allowed between copper of two different nets. The forearm board uses 0.15 mm, and traces are 0.15 mm wide **[src: `hardware/forearm-board/geom.py`, `TRACE`, `CLEAR`]**. A via here is a 0.5 mm copper dot with a 0.2 mm hole **[src: same file, `VIA_D`, `VIA_DRILL`]**.
+- **Clearance**: the smallest gap allowed between copper of two different nets. The forearm board uses 0.15 mm, and traces are 0.15 mm wide **[src: `hardware/forearm-board/geom.py`, `TRACE`, `CLEAR`]**. A via here is a 0.5 mm copper dot with a 0.3 mm hole **[src: same file, `VIA_D`, `VIA_DRILL`]**.
 - **Layer**: one sheet of copper pattern. A board can have copper on its top face, its bottom face, and on sheets buried inside. This board has four layers and is 1.6 mm thick **[src: README]**. More layers means wires can cross each other by going over or under.
 - **Via**: a tiny plated hole that joins a trace on one layer to a trace on another. It is how a wire changes floors.
 - **Plane**: a layer (or most of one) left as solid copper for one net. Every part needs two supply connections, so planes are the easy way to reach every part: one for **ground** (the 0 V reference everything is measured against) and one for the 3.3 V supply. On this board ground is on inner layer 1 and 3.3 V on inner layer 2 **[src: zone names in `fab/drc-report.txt`]**. The drive lines that run on the inner layers share those two layers and cut strips out of both planes (section 4.8). The README checks that each plane stays in one piece (section 5.2).
@@ -341,7 +348,7 @@ The result is written out as a **lookup table**: for each socket contact, which 
 
 ### 4.11 Mounting holes: in the corners, not the centre
 
-The board has four 2.7 mm mounting holes (for M2.5 screws), one in each corner **[src: README]**. A **mounting hole** is a hole to fix the board down with a screw.
+The board has four 3.2 mm mounting holes (for M3 screws), one in each corner **[src: README]**. A **mounting hole** is a hole to fix the board down with a screw.
 
 Why corners: the palm tail runs down the centre line on both faces. A hole or a post there would be under it. The fit check also confirms every hole is at least 1.5 mm from every socket and the module **[src: `fab/fit-forearm.txt`]**.
 
@@ -349,8 +356,8 @@ Why corners: the palm tail runs down the centre line on both faces. A hole or a 
 
 **Bracelet.** Two printed parts hold the board on the back of the forearm just below the wrist **[src: `hardware/bracelet/README.md`]**:
 
-- A **tray**, 76.8 x 114.9 x 7.6 mm. The board sits on four posts, 4 mm above the tray's floor, so there is room for the sense sockets and the sense tails underneath (whether 4 mm is enough with four sense tails stacked there is not known). The wrist end is open: every tail enters there. Four lugs take two 20 mm straps.
-- A **tail guide bar**, 58 x 5.1 x 4 mm, at the wrist end, screwed down through the board (two M2.5 x 10 screws **[est]**). Its middle is raised 1.8 mm, so the drive tails pass under it and are kept from lifting, and it clears the corners of the thumb sockets. It guides; it does not clamp **[est]**. The first version would have sat on those corners; that was found by checking against the board plan, not by a print.
+- A **tray**, 76.8 x 115.4 x 7.6 mm. The board sits on four posts, 4 mm above the tray's floor, so there is room for the sense sockets and the sense tails underneath (whether 4 mm is enough with four sense tails stacked there is not known). The wrist end is open: every tail enters there. Four lugs take two 20 mm straps.
+- A **tail guide bar**, 58 x 5.1 x 4 mm, at the wrist end, screwed down through the board (two M3 x 12 screws into nuts under the tray). Its middle is raised 1.8 mm, so the drive tails pass under it and are kept from lifting, and it clears the corners of the thumb sockets. It guides; it does not clamp **[est]**. The first version would have sat on those corners; that was found by checking against the board plan, not by a print.
 
 Assembly order, untried: plug in the sense tails first with the board out of the tray, because their sockets are underneath; then screw the board into the tray, plug in the drive tails on top, and fit the guide bar last.
 

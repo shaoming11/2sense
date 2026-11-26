@@ -1,6 +1,8 @@
 # touchy forearm board
 
-**Status: drawn 2026-11-24, Proposed. Do not order.** One board, worn on either forearm just below the wrist in a printed bracelet (`hardware/bracelet/`). Every connection is routed, KiCad's rule check reports no errors, and the checks below pass on the design files. Nothing here has been built, measured, tried on an arm, quoted or priced. Where the tails land is a simulation from one photo of a right hand; the left hand is assumed to be its mirror image.
+**Status: superseded 2026-11-25 by `hardware/forearm-board-wired/`, kept.** The user decided not to use flex circuits for the pads, so the flat-cable sockets this board is built around have nothing to plug into them. It is still the only forearm board that takes flex pads or a stock FlexiTac pad, and it stays complete on paper. The firmware and its generated tables now follow the hand-wired board; this folder's `build.sh` would point them back here. What follows is as written on 2026-11-24.
+
+**Drawn 2026-11-24, Proposed. Do not order.** One board, worn on either forearm just below the wrist in a printed bracelet (`hardware/bracelet/`). Every connection is routed, KiCad's rule check reports no errors, and the checks below pass on the design files. Nothing here has been built, measured, tried on an arm, quoted or priced. Where the tails land is a simulation from one photo of a right hand; the left hand is assumed to be its mirror image.
 
 It replaces the hand-mounted board in `hardware/glove-board/` (user, 2026-11-24: mount the board on the forearm, held by a bracelet with straps). That folder is kept: it is complete on paper and is still the only board that reads two stock pads at once.
 
@@ -12,7 +14,7 @@ Top left: top face (away from the arm). Bottom right: underside, drawn as seen t
 
 | | |
 |---|---|
-| Size | 58 x 112.5 mm plain rectangle, 4 layers, 1.6 mm, four 2.7 mm mounting holes (M2.5) **[calc: `sym.py`]** |
+| Size | 58 x 112.5 mm plain rectangle, 4 layers, 1.6 mm, four 3.2 mm mounting holes (M3) **[calc: `sym.py`]**. Vias 0.5 mm with 0.3 mm holes, JLCPCB's standard size **[src: `geom.py`]** |
 | Sockets, top face | Seven 32 pin drive sockets, mouths toward the wrist: four finger rows R1 to R4 one behind the other down the arm, the palm socket PA behind them on the centre line, and two thumb sockets TL and TR at the wrist end, turned 42 degrees |
 | Sockets, underside | Seven sense sockets just behind them: 16 pin for the palm, 8 pin for the rest |
 | A hand uses | Six of the seven pairs. Right hand: TL, PA, and R1 to R4 = index, middle, ring, little. Left hand: TR, PA, and R1 to R4 = little, ring, middle, index |
@@ -42,7 +44,7 @@ Run `./build.sh` to redo all of them (a few minutes).
 | Check | Result | Covers | Does not cover |
 |---|---|---|---|
 | `fit_forearm.py` (`fab/fit-forearm.txt`) | 46 checks pass, both hands | Each tail's side offset and angle against its socket; spare tail with the hand in a fist and the wrist bent forward, over a sweep of wrist radius, wrist angle and row position. Smallest spare: left index 6.4 mm, left middle 7.6 (limit 5.0) | A real arm. The wrist allowance (18 mm radius, 70 degrees) is an estimate. The other direction is not checked: with the hand flat and the wrist bent back, tens of millimetres of every tail have to bow up or slide |
-| KiCad rule check, 0.15 mm clearance (`fab/drc-report.txt`) | 0 errors, 0 unconnected. Warnings: 175 "isolated copper", 1 "dangling track" | Shorts, clearances, board-edge clearance, every net connected | Part bodies (courtyard checks are off), anything electrical |
+| KiCad rule check, 0.15 mm clearance, 0.1 mm via ring (`fab/drc-report.txt`) | 0 errors, 0 unconnected. Warnings: 175 "isolated copper", 1 "dangling track" | Shorts, clearances, board-edge clearance, every net connected | Part bodies (courtyard checks are off), anything electrical |
 | Planes at 0.5 mm minimum width | Ground and 3.3 V each stay in one piece | That neither plane hangs together by a hair | Current capacity, return paths |
 | `verify.py` (`fab/verify-log.txt`) | 86 checks pass | Every functional connection by datasheet pin name, read back from the saved board; chip footprints against KiCad's library | That the datasheet pin tables typed into it are right for the parts bought |
 | `check_pads.py` (`fab/pad-check-log.txt`) | 95 checks pass; 1,648 taxels on each hand | Every pad contact reaches its own (driver output, mux, channel) in all four seatings, on both hands; socket sizes; faces; a stock pad in PA | Which way round a tail really seats; anything mechanical |
