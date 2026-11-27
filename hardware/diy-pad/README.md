@@ -13,6 +13,26 @@ The idea: thin bare wires are the stripes. A laser-cut jig sets their spacing, s
 | `test-jig-preview.png` | Picture with the wires drawn in and a side view. Not for cutting |
 | `test_jig.py` | Draws both. Every dimension is a constant at its top |
 
+## Full-size plates (drawn 2026-11-27, Proposed, not sent for cutting)
+
+The test jig only makes an 8 x 12 patch. Its plate B has 12 notches and a finger needs 32. `full_jig.py` draws the four plates that make every pad of a hand, with line counts and spacings read from the pad designs in `hardware/fpc/designs/` **[src]**:
+
+![the four full-size plates](full-jig-preview.png)
+
+| Plate | Size | Notches per edge | For |
+|---|---|---|---|
+| F8 | 86 x 40 mm | 8, 2.0 mm apart | The 8 long wires of a finger or thumb pad (80 mm long; cut to 70 mm for the little finger) |
+| F32 | 30 x 91 mm | 32, 2.5 mm apart | The 32 short wires across a finger or thumb pad; use 28 notches for the little finger |
+| P25 | 78 x 109 mm | 25, 4.0 mm apart | The palm's 25 lines (72 mm long) |
+| P16 | 106 x 81 mm | 16, 4.5 mm apart | The palm's 16 lines (100 mm long) |
+
+**[calc: `full_jig.py`]** All four fit in 324 x 109 mm of 3 mm acrylic. Files: `full-jig.dxf` (the one to send; read back by parsing it: four closed outlines with 8, 32, 25 and 16 notches per edge at the sizes above, and 81 horizontal score lines), `full-jig.svg`, `full-jig-preview.png`.
+
+- **Score lines (added 2026-11-27, user asked).** Each plate has one faint guide line per wire across its face, notch to notch, stopping 1 mm short of each notch tip: 81 lines on a second layer, SCORE, in blue. They are a visual check that a wire lies straight, not grooves; the wire sits on the surface. The request must say: layer CUT cuts through, layer SCORE is a light vector score that only marks the surface. The preview draws them as dashed blue lines. Engraved grooves were considered and left out until the test plates show whether wires wander: a groove deeper than about half the wire hides it from the tape **[est]**.
+- **The spacings differ from the test jig's.** The test jig used 1.875 and 2.453 mm (a 15 x 78.5 mm pad area); the pad designs say 2.0 and 2.5 mm (16 x 80 mm). The full plates follow the designs. The test patch is still a fair test of the method, at slightly tighter spacing.
+- The notch is the same 0.8 x 0.8 mm V. If the test cut shows the notches or teeth are wrong, or the wire chosen is not between 30 and 24 AWG, change `NOTCH_W` and `NOTCH_D` in `test_jig.py` and rerun before sending.
+- Not designed: how the 32 leads of a finger pad run down the side of the finger to the wrist.
+
 ## The jig
 
 Two flat plates of 3 mm acrylic, one per wire direction **[calc: `test_jig.py`]**. Each has V-notches (0.8 mm wide, 0.8 mm deep as drawn) along two opposite outer edges. A wire is wrapped over one edge in a notch, pulled across the top face, wrapped over the opposite edge in the matching notch and taped on the back. The bend round the edge keeps it in the notch.

@@ -67,16 +67,21 @@ def svg(polys, W, H, stroke, width, extra=""):
     return "\n".join(out) + "\n</svg>\n"
 
 
-def dxf(polys, H):
-    """Minimal DXF (R12): one closed polyline per plate on layer CUT, red. Millimetres, 1:1. DXF's y axis points up, so y is flipped."""
+def dxf(polys, H, scores=()):
+    """Minimal DXF (R12): one closed polyline per plate on layer CUT, red. Millimetres, 1:1. DXF's y axis points up, so y is flipped.
+    scores: optional ((x1, y1), (x2, y2)) lines, written as LINE entities on a second layer SCORE, blue."""
     out = ["0", "SECTION", "2", "HEADER", "9", "$ACADVER", "1", "AC1009", "9", "$INSUNITS", "70", "4", "9", "$MEASUREMENT", "70", "1", "0", "ENDSEC",
-           "0", "SECTION", "2", "TABLES", "0", "TABLE", "2", "LAYER", "70", "1",
-           "0", "LAYER", "2", "CUT", "70", "0", "62", "1", "6", "CONTINUOUS", "0", "ENDTAB", "0", "ENDSEC",
+           "0", "SECTION", "2", "TABLES", "0", "TABLE", "2", "LAYER", "70", "2" if scores else "1",
+           "0", "LAYER", "2", "CUT", "70", "0", "62", "1", "6", "CONTINUOUS"]
+    if scores: out += ["0", "LAYER", "2", "SCORE", "70", "0", "62", "5", "6", "CONTINUOUS"]
+    out += ["0", "ENDTAB", "0", "ENDSEC",
            "0", "SECTION", "2", "ENTITIES"]
     for p in polys:
         out += ["0", "POLYLINE", "8", "CUT", "62", "1", "66", "1", "70", "1", "10", "0.0", "20", "0.0", "30", "0.0"]
         for x, y in p: out += ["0", "VERTEX", "8", "CUT", "10", f"{x:.4f}", "20", f"{H - y:.4f}", "30", "0.0"]
         out += ["0", "SEQEND", "8", "CUT"]
+    for (x1, y1), (x2, y2) in scores:
+        out += ["0", "LINE", "8", "SCORE", "62", "5", "10", f"{x1:.4f}", "20", f"{H - y1:.4f}", "30", "0.0", "11", f"{x2:.4f}", "21", f"{H - y2:.4f}", "31", "0.0"]
     return "\n".join(out + ["0", "ENDSEC", "0", "EOF"]) + "\n"
 
 

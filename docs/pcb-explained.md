@@ -1,27 +1,24 @@
 # The forearm board, explained from zero
 
-> **2026-11-25: this document describes the flat-cable forearm board (`hardware/forearm-board/`), which is now superseded.** The user decided to make the pads by hand instead of buying flex circuits, and the board was redrawn for hand-soldered wires: `hardware/forearm-board-wired/` (read its README; design doc section 4.17).
->
-> **What still holds here:** Part 1 (the ideas), sections 2.2 to 2.6 (module, drivers, muxes, pulldowns, capacitors) and Part 3 (how a scan goes). The circuit did not change.
->
-> **What does not:** section 2.1 and most of Part 4. The new board has no tails and no sockets. It has seven identical rows of 2 x 20 holes at 2.54 mm, every small part on the underside, and is 60 x 126.4 mm. The fit simulation of 5.1 has no counterpart, because wires bend where a flat tail could not. The parts count in 2.7 and the state in Part 6 are the old board's. This document has not been rewritten for the new board.
+Rewritten 2026-11-26 for the hand-wired forearm board in `hardware/forearm-board-wired/`, for someone who has never designed a circuit board. It is one board, worn on the forearm just below the wrist, that serves either hand. The sensor pads are joined to it by ordinary wires soldered into rows of holes.
 
-Written 2026-11-24 for someone who has never designed a circuit board. It explains the board in `hardware/forearm-board/`: one board, worn on the forearm just below the wrist, that serves either hand.
+The version of this document for the earlier flat-cable board is in git at commit `8b8d7df`.
 
 Everything about the design here is **Proposed**. Nothing is built, measured, ordered or tried on an arm.
 
-Number tags, as in the rest of the repo: **[src]** read from a file or a datasheet drawing, **[calc]** worked out from other numbers, **[est]** a guess, **[bench]** measured. There are no [bench] numbers in this document, because nothing has been measured.
+Number tags, as in the rest of the repo: **[src]** read from a file or a datasheet drawing, **[calc]** worked out from other numbers, **[est]** a guess, **[bench]** measured. There are no [bench] numbers in this document, because nothing has been measured. Where a source is given as "README" or a bare file name, it is in `hardware/forearm-board-wired/`.
 
-## 0. Read this first: which folder is which board
+## 0. Read this first: which folder is which
 
-- `hardware/forearm-board-wired/` is **the current board** (2026-11-25), for hand-made pads wired by hand. This document does not describe its layout; see the note at the top.
-- `hardware/forearm-board/` is **the flat-cable forearm board, superseded 2026-11-25**. This document describes it. Its own README (`hardware/forearm-board/README.md`) is the source for most numbers here. Drawn 2026-11-24; every connection is routed and the checks in Part 5 pass on the design files.
-- `hardware/bracelet/` is **the printed holder** for that board: a tray and a bar, with straps. Modelled, never printed.
-- `hardware/glove-board/` is **the earlier hand board**, worn on the back of the hand. It was drawn and routed too and is kept, because it is complete on paper and is still the only board that can read two stock pads at once (section 4.12).
+- `hardware/forearm-board-wired/` is **the current board** (drawn 2026-11-25). This document describes it.
+- `hardware/diy-pad/` is **the test jig for hand-made pads**: two laser-cut plates for laying wires at the right spacing. Sent for cutting; nothing built yet.
+- `hardware/forearm-board/` is **the flat-cable forearm board, superseded 2026-11-25** and kept. It took the flat tails of bought flex-circuit pads in fourteen small sockets. It is still the only forearm board a stock FlexiTac pad can plug into.
+- `hardware/bracelet/` is **the printed holder for the flat-cable board**. It does not fit the current board (other size, other hole positions). Never printed.
+- `hardware/glove-board/` is **the earlier hand board**, worn on the back of the hand. Complete on paper and kept.
 - `hardware/glove-board-right/` is **older still**: a right-hand-only hand board. Superseded.
-- `hardware/rev1-reader/` is a **dropped bench board**. It is not part of the glove or forearm design.
+- `hardware/rev1-reader/` is a **dropped bench board**.
 
-Part 6 has the state in one place. Part 7 says what the move to the forearm gave up and what comes next.
+Part 6 has the state in one place. Part 7 says what the change to hand wiring gave up and what comes next.
 
 ---
 
@@ -33,7 +30,7 @@ Picture a sheet of material that conducts electricity badly when left alone and 
 
 The measure of "how badly something conducts" is called **resistance**. The squeezable sheet in this project is a plastic film called **Velostat**. The "push" of electricity is called **voltage**, measured in volts (V). The amount that actually flows is called **current**. This board works at 3.3 V **[src: `docs/hardware-design.md` section 3]**.
 
-One measuring spot is called a **taxel** (a "tactile pixel"). The glove carries six flexible pressure-sensing sheets on its palm side: one on the palm, one on the thumb, one on each of the four fingers. Each sheet is a **sensor pad**. The six have 1,648 taxels between them on each hand **[src: `hardware/forearm-board/fab/pad-check-log.txt`, 1,648 on each hand]**.
+One measuring spot is called a **taxel** (a "tactile pixel"). The glove carries six thin pressure-sensing sheets on its palm side: one on the palm, one on the thumb, one on each of the four fingers. Each sheet is a **sensor pad**. The six have 1,648 taxels between them on each hand **[src: `hardware/forearm-board-wired/fab/board-check-log.txt`, 1,648 on each hand]**.
 
 ### 1.2 The grid trick: rows and columns
 
@@ -49,9 +46,11 @@ Now switch on **one** column, and look at **each** row in turn. What you see on 
 - A row strip, the one the board listens to, is a **sense line**.
 - Going through all the columns and rows once is a **scan**. The grid itself is a **matrix**.
 
-This board has 32 drive lines. Each sensor pad has 8 sense lines (fingers and thumb) or 16 (palm) **[src: `hardware/forearm-board/README.md`: 64 sense inputs on 6 x 8 + 16 lines]**. So 32 drive lines plus a few dozen sense lines read all 1,648 taxels.
+This board has 32 drive lines. Each sensor pad has 8 sense lines (fingers and thumb) or 16 (palm), 56 in all **[src: `hardware/forearm-board-wired/fab/board-check-log.txt`]**. So 32 drive lines plus 56 sense lines read all 1,648 taxels.
 
-All six sensor pads share the same 32 drive lines. When drive line 7 goes live, column 7 goes live on every sensor pad at once. (Not every pad uses all 32 columns: a long finger pad fills all 32, the little finger's 28, the palm's 25 **[src: `firmware/flexitac_compat/README.md`]**.) The pads are told apart by their sense lines, which are not shared.
+All six sensor pads share the same 32 drive lines. When drive line 7 goes live, column 7 goes live on every sensor pad at once. (Not every pad uses all 32 columns: a long finger pad fills all 32, the little finger's 28, the palm's 25 **[src: `hardware/forearm-board-wired/fab/board-check-log.txt`]**.) The pads are told apart by their sense lines, which are not shared.
+
+**How the pads are made here.** The plan (2026-11-25, untested) is to make each pad by hand: thin bare wires are the strips, held at the right spacing on sticky film, with Velostat between two such films. Each wire carries on past the pad as its own insulated lead to the board. `hardware/diy-pad/` has the jig for a first small test patch. No pad exists yet.
 
 ### 1.3 What a circuit board is
 
@@ -64,12 +63,17 @@ The building blocks:
 - **Trace** (also "track"): one thin copper line. A wire, drawn flat.
 - **Pad**: a small copper patch where a part's leg is soldered on. (Unlucky clash with the glove's sensor pads. In this document "pad" alone always means a copper pad on the board.)
 - **Net**: all the copper that is meant to be joined together, treated as one named wire. Two different nets must never touch.
-- **Clearance**: the smallest gap allowed between copper of two different nets. The forearm board uses 0.15 mm, and traces are 0.15 mm wide **[src: `hardware/forearm-board/geom.py`, `TRACE`, `CLEAR`]**. A via here is a 0.5 mm copper dot with a 0.3 mm hole **[src: same file, `VIA_D`, `VIA_DRILL`]**.
+- **Clearance**: the smallest gap allowed between copper of two different nets. The forearm board uses 0.15 mm, and traces are 0.15 mm wide **[src: `hardware/forearm-board-wired/geom.py`, `TRACE`, `CLEAR`]**. A via here is a 0.5 mm copper dot with a 0.3 mm hole **[src: same file, `VIA_D`, `VIA_DRILL`]**.
 - **Layer**: one sheet of copper pattern. A board can have copper on its top face, its bottom face, and on sheets buried inside. This board has four layers and is 1.6 mm thick **[src: README]**. More layers means wires can cross each other by going over or under.
 - **Via**: a tiny plated hole that joins a trace on one layer to a trace on another. It is how a wire changes floors.
-- **Plane**: a layer (or most of one) left as solid copper for one net. Every part needs two supply connections, so planes are the easy way to reach every part: one for **ground** (the 0 V reference everything is measured against) and one for the 3.3 V supply. On this board ground is on inner layer 1 and 3.3 V on inner layer 2 **[src: zone names in `fab/drc-report.txt`]**. The drive lines that run on the inner layers share those two layers and cut strips out of both planes (section 4.8). The README checks that each plane stays in one piece (section 5.2).
+- **Plane**: a layer (or most of one) left as solid copper for one net. Every part needs two supply connections, so planes are the easy way to reach every part: one for **ground** (the 0 V reference everything is measured against) and one for the 3.3 V supply. On this board ground is inner layer 1 and 3.3 V is inner layer 2 **[src: `gen_board.py`, the two `zone(...)` calls]**. No trace runs on either; only holes and vias pass through them (section 4.4).
 - **Footprint** (also "land pattern"): the exact set of pads one part needs, in the right places for its legs.
 - **Outline**: the shape the board is cut to. This one is a plain rectangle.
+- **Surface-mount** and **through-hole**: the two ways a part is fixed on. A surface-mount part is soldered onto pads on one face and nothing goes through the board. A through-hole part has legs that go into plated holes and are soldered there. A plated hole is copper all the way through, so it joins both faces and can touch any layer.
+- **Solder**, **solder joint**: solder is a soft metal that is melted to fix a leg or a wire to a pad and connect it. One such connection is a joint.
+- **Header**: a block of holes or pins in a regular grid, for plugging or soldering wires. **Pitch** is the distance from one hole to the next. The usual hobby pitch is 2.54 mm (a tenth of an inch).
+- **Ribbon cable**: many wires side by side in one flat strip, with a plug that fits a header.
+- **Silkscreen**: ink lettering printed on the board (names and pin numbers). It carries no electricity.
 - **Routing**: deciding the path of every trace so that everything is connected and nothing touches. **Placement** is deciding where the parts sit, and comes first.
 
 ### 1.4 Why some of this is hard
@@ -82,23 +86,40 @@ So most of the layout decisions below are really one question asked again and ag
 
 ## Part 2. The parts on this board and what each does
 
-Counts are for the forearm board **[src: `hardware/forearm-board/README.md` and `fab/bom.csv`]**.
+Counts are from `fab/bom.csv` and the README **[src]**.
 
-### 2.1 The tails and their sockets (14 sockets)
+### 2.1 The headers: seven rows of holes
 
-Each sensor pad is made of two thin flexible circuit sheets with Velostat between them. One sheet carries the drive strips, the other the sense strips. Each sheet ends in a narrow flat strip of parallel contacts, like a ribbon. That strip is a **tail**. So every sensor pad has two tails: a drive tail and a sense tail.
+A hand-made pad ends in loose wires: one for each drive strip and one for each sense strip. The board needs a place for each wire. That place is a plated hole.
 
-A tail plugs into a low, flat socket with a row of spring contacts and a latch. Flat cables of this kind are called **FFC** (flat flexible cable) or **FPC** (flexible printed circuit), and the socket is an **FFC socket**.
+- The board has **seven headers**, named **J1** (nearest the wrist) to **J7**. Each is two lines of 20 holes: 40 holes, **2 x 20**.
+- Holes are 2.54 mm apart and 1.0 mm across. A 24 AWG wire is 0.51 mm thick, so it goes in with room to spare **[calc: `fab/board-check-log.txt`]**.
+- From one header to the next is 10.16 mm **[src: `sym.py`]**.
+- All seven are identical, with the same job on the same hole.
 
-- **7 drive sockets**, 32 contacts each, on the top face.
-- **7 sense sockets** on the underside: one with 16 contacts (palm) and six with 8 contacts (fingers and thumb).
-- A pair is one drive socket and the sense socket just behind it. So the board has **seven socket pairs**, 14 sockets in all.
-- Contacts are 0.5 mm apart. A 32-contact socket is 21.3 mm wide across its end pads, and the sockets are 1.5 mm tall **[src: THD drawing, as coded in the hand board's `parts.py`; 21.3 mm also in `hardware/glove-model/out/forearm_report.txt`]**.
-- Part series: THD0515, in 32, 16 and 8 contact sizes **[src: `fab/bom.csv`]**.
+Holes are numbered the way a 40-way ribbon-cable header is: odd numbers in the line nearer the wrist, even numbers in the other line, pin 1 at the left seen from the top **[src: README]**.
 
-A hand has six sensor pads, so a hand uses six of the seven pairs. The seventh stays empty. Section 4.6 explains which one and why.
+| Pins | Printed on the board | What it is |
+|---|---|---|
+| 1 to 4 | S1-4 | Sense lines 1 to 4 of the pad wired to this header |
+| 5 to 36 | D1 to D32 | The 32 drive lines. Pin 5 is D1, pin 36 is D32 |
+| 37 to 40 | S5-8 | Sense lines 5 to 8 |
 
-The seven pairs have short names: **R1, R2, R3, R4** (the four finger rows), **PA** (the palm) and **TL, TR** (thumb, left and right).
+So the rule for wiring is short: **strip n of a pad goes to D n or S n of that pad's header.**
+
+Which pad uses which header (Proposed; it is one table in `verify.py`):
+
+| Header | Pad | Wires |
+|---|---|---|
+| J1 | thumb | 32 drive + 8 sense |
+| J2, J3, J4 | index, middle, ring | 32 + 8 each |
+| J5 | little finger | 28 + 8 |
+| J6 | palm | 25 drive + sense 1 to 8 |
+| J7 | palm, sense 9 to 16, on J7's S1 to S8 | 8 |
+
+That is 237 wires for one hand **[calc: `fab/board-check-log.txt`]**. J7's 32 drive holes are spare. Both hands use the same headers in the same way.
+
+The holes do not decide how a wire is joined. They take a wire soldered straight in, a row of pins with plug-on jumper wires, or a boxed header for a ribbon cable. None has been chosen **[src: README]**.
 
 ### 2.2 The brain: the STM32 module
 
@@ -106,7 +127,7 @@ Something must decide which drive line is live, read the answers and send them t
 
 A leg that measures a voltage uses an **ADC** (analog-to-digital converter): it turns "how many volts" into a number.
 
-Here the microcontroller is an **STM32** chip, bought ready-soldered on a small board of its own with a USB-C connector (WeAct STM32G431CBU6). That small board is the **module**. On the forearm board it sits on the top face at the elbow end, with its USB-C connector pointing toward the elbow **[src: README]**.
+Here the microcontroller is an **STM32** chip, bought ready-soldered on a small board of its own with a USB-C connector (WeAct STM32G431CBU6). That small board is the **module**. On the forearm board it sits on the top face at the elbow end, with its USB-C connector pointing toward the elbow, plugged into two rows of sockets so it can be lifted out **[src: README, `fab/bom.csv`]**.
 
 The program that runs on the microcontroller is the **firmware**.
 
@@ -116,7 +137,7 @@ The module does not have 32 spare legs for 32 drive lines. Imagine a row of 8 li
 
 A chip that does this is a **shift register**. The one here is the **74HC595**: 8 outputs, set by feeding in on/off values one at a time. One on/off value is a **bit**. Four of them are chained, so 4 x 8 = 32 outputs, one per drive line. Because their job is to push the drive lines high, they are also called the **drivers**.
 
-The microcontroller needs four legs for all 32 lines **[src: `firmware/flexitac_compat/README.md`: driver pins PB3, PB5, PB7, PB9, unchanged from the hand board]**. The bits-plus-clock way of talking to a chip is a standard one called **SPI**.
+The microcontroller needs four legs for all 32 lines **[src: `pinmap.json`, "mcu"]**. The bits-plus-clock way of talking to a chip is a standard one called **SPI**.
 
 | Leg | Job |
 |---|---|
@@ -125,30 +146,32 @@ The microcontroller needs four legs for all 32 lines **[src: `firmware/flexitac_
 | PB7 | "show the new pattern now" (latch) |
 | PB9 | "outputs on/off" (output enable) |
 
-The four driver chips sit on the underside, under the module **[src: README, drive-lines paragraph]**.
+The four driver chips (U1 to U4) sit in a line on the underside, just past the last header, J7, on its elbow side **[src: README; `plan.py`]**. Section 4.3 says why there.
 
 ### 2.4 Listening to many sense lines with few legs: the analog muxes
 
-The board has 64 sense inputs in all (16 palm + 6 x 8) **[calc from README]**, and the module has only a handful of ADC legs.
+One hand has 56 sense lines (16 palm + 5 x 8) **[calc]**, and the module has only a handful of ADC legs.
 
 Picture a rotary switch with 16 positions and one output: turn the knob and one of 16 wires is connected through. A chip that does this electronically is an **analog multiplexer**, or **mux**. "Analog" means it passes the actual voltage through, not just on/off. The one here is the **74HC4067**: 16 inputs, 1 output, and 4 "select" legs that set the knob position (4 on/off legs give 2 x 2 x 2 x 2 = 16 positions). One knob position is a **channel**.
 
-There are **four muxes**, and every one of their 64 inputs is used **[src: README]**:
+There are **four muxes**, 64 inputs. 56 are wired. Two inputs on each mux (channels 7 and 8) are spare and have no copper on them **[src: `pinmap.json`, "spare_mux_inputs"]**.
 
-| Mux | Reads | ADC leg |
+| Mux | Reads, on every header | ADC leg |
 |---|---|---|
-| U5 | finger row R3 and palm contacts 1 to 8 | PA2 |
-| U6 | finger row R1 and thumb socket TR | PA6 |
-| U7 | finger row R4 and palm contacts 9 to 16 | PB14 |
-| U8 | finger row R2 and thumb socket TL | PB15 |
+| U5 | S1 and S2 | PA2 |
+| U6 | S3 and S4 | PA6 |
+| U7 | S5 and S6 | PB14 |
+| U8 | S7 and S8 | PB15 |
 
-Two things to notice. The palm's 16 lines are split over two muxes (U5 and U7), eight each. And each mux takes two groups of eight, so 4 x 16 = 64 inputs, exactly the 64 sense lines.
+**[src: `pinmap.json`, "sense" and "adc"]**
 
-All four share the same four select legs (PA0, PA1, PA4, PA5), so one knob turn moves all four at once **[src: firmware README]**. The earlier hand board had five muxes; the forearm board has one fewer.
+So each pad's eight sense lines are shared out over all four muxes, two each. Nobody chose that for its own sake: it is what lets the tracks run without crossing (section 4.5). Which channel a line lands on is in the lookup table (section 4.7).
+
+All four share the same four select legs (PA0, PA1, PA4, PA5), so one knob turn moves all four at once **[src: `pinmap.json`, "mcu"]**.
 
 The STM32 has two separate converters, ADC1 and ADC2. PA2 and PB14 are ADC1 inputs; PA6 and PB15 are ADC2 inputs. So two muxes can be read at the same instant, one on each converter **[src: stm32duino `PeripheralPins.c`, one source]**.
 
-A hand uses six pairs, so one thumb socket is empty. Its mux inputs still have their pulldowns (next section), so they read zero and not noise.
+The muxes sit on the underside beside the module, two near each long edge of the board **[src: README; `plan.py`]**.
 
 ### 2.5 Giving every sense line a floor: the pulldown resistors
 
@@ -158,11 +181,11 @@ The cure is to tie each sense line to ground through a part that conducts only a
 
 A part with a fixed, known resistance is a **resistor**. A resistor used this way, pulling a line down to ground, is a **pulldown resistor**. Resistance is measured in ohms; "10k" means 10,000.
 
-- There is one pulldown on **every** one of the 64 sense inputs **[src: README]**.
-- The parts list has 65 resistors of size 0402 (about 1.0 x 0.5 mm) **[src: README; footprint `R_0402_1005Metric` in `plan.py`]**. 64 are the pulldowns. The 65th is a 10k that holds the drivers' "outputs on/off" leg at 3.3 V, which is the "off" state, so no drive line is live until the firmware says so **[src: `fab/bom.csv`, row R65]**.
+- There is one pulldown on each of the 56 wired sense lines: R1 to R56 **[src: `fab/bom.csv`]**.
+- They are size 0402 (about 1.0 x 0.5 mm). A 57th resistor, R57, is a 10k that holds the drivers' "outputs on/off" leg at 3.3 V, which is the "off" state, so no drive line is live until the firmware says so **[src: `fab/bom.csv`]**.
 - The pulldown value is still open. The right value depends on the Velostat's resistance when pressed, which has not been measured. A test is planned (`docs/velostat-test.md`).
 
-On this board each group of eight sense lines runs on the underside from its socket through a row of eight pulldowns, then to a mux at the board's edge (section 4.9).
+Each pulldown stands on the underside right beside its own sense hole, 1.03 mm from it at the closest **[calc: `fab/board-check-log.txt`]**.
 
 ### 2.6 Small local reservoirs: the decoupling capacitors
 
@@ -173,27 +196,25 @@ A **capacitor** is a part that stores a little electric charge, like a small wat
 - Eight 100 nF capacitors: one for each of the eight chips (four drivers, four muxes).
 - One larger 10 µF **bulk capacitor** for the board as a whole.
 
-**[src: `fab/bom.csv`, as summarised in README]**
+**[src: `fab/bom.csv`]**
 
 ### 2.7 Parts count
 
 | Part | Count |
 |---|---|
-| 32-contact drive socket | 7 |
-| 16-contact sense socket | 1 |
-| 8-contact sense socket | 6 |
-| STM32 module | 1 |
+| 2 x 20 header position (holes only; no part chosen) | 7 |
+| STM32 module, on two 2 x 12 sockets | 1 |
 | 74HC595 driver (TSSOP) | 4 |
 | 74HC4067 mux (TSSOP) | 4 |
-| Resistor 0402 | 65 (64 pulldowns, 1 other) |
+| Resistor 0402 | 57 (56 pulldowns, 1 other) |
 | Capacitor 100 nF | 8 |
 | Capacitor 10 µF | 1 |
 
-**[src: README and `fab/bom.csv`]**
+**[src: `fab/bom.csv`]**
 
 No prices, stock levels or lead times are given here, because none has been checked.
 
-Against the hand board: one mux, one 32-contact socket, one 16-contact socket and 16 pulldowns fewer, and no chips on the top face **[src: README]**.
+Against the flat-cable board: fourteen sockets fewer, eight pulldowns fewer, and no small part on the top face **[src: the two `bom.csv` files]**.
 
 ---
 
@@ -203,10 +224,10 @@ With the parts named, a scan is short to describe **[src: `docs/hardware-design.
 
 1. The microcontroller shifts a pattern into the drivers so that exactly one drive line is at 3.3 V. Column d is now live on every sensor pad.
 2. It waits a moment. Every sense line settles at the same time, each one held down by its own pulldown and pushed up by any pressed taxel on the live column.
-3. It turns the mux knob to channel 0 and measures the four mux outputs with four ADC legs. Then channel 1, and so on to 15.
+3. It turns the mux knob to channel 0 and measures the four mux outputs with four ADC legs. Then channel 1, and so on to 15. It skips any input that no pad line is wired to.
 4. It moves to the next drive line. After 32 drive lines, one picture of the whole hand, a **frame**, is complete.
 
-The design target is 100 frames per second **[src: `docs/HANDOFF.md`]**. Nothing has been timed on hardware. A glove frame is up to 2,048 plain `analogRead` calls (32 x 16 x 4), "the slow way" in the firmware README's words **[calc, src: firmware README]**.
+The design target is 100 frames per second **[src: `docs/HANDOFF.md`]**. Nothing has been timed on hardware. A glove frame is 1,648 plain `analogRead` calls, one per taxel, which is the slow way to read an ADC **[calc: the scan loop in `flexitac_compat.ino` reads only inputs that have a table entry]**.
 
 Why the pulldown has to be on every line and not after the mux: with one pulldown per line, all lines settle together in step 2, once per drive line. With a single pulldown behind the mux, each line would only start settling when the knob reached it.
 
@@ -219,296 +240,198 @@ The module sends one frame per scan, as a stream like this **[src: `firmware/fle
 1. A **start marker**: the two bytes `0xAA 0x55` (the `0x` just means the numbers are written in base 16; they are 170 and 85). The computer watches the stream for this pair, so it knows where a frame begins even if it joined in the middle.
 2. Then **one byte per sensing point**, row by row, 32 to a row.
 
-A glove frame is 56 rows by 32 columns, 1,792 bytes, in this order: thumb rows 0 to 7, index 8 to 15, middle 16 to 23, ring 24 to 31, little finger 32 to 39, palm 40 to 55. Cells that no taxel uses stay 0, so 1,648 of the 1,792 carry a reading **[src: firmware README]**. Here a "row" is one sense line and a column is one drive line.
+A glove frame is 56 rows by 32 columns, 1,792 bytes, in this order: thumb rows 0 to 7, index 8 to 15, middle 16 to 23, ring 24 to 31, little finger 32 to 39, palm 40 to 55. Cells that no taxel uses stay 0, so 1,648 of the 1,792 carry a reading **[src: firmware README; `flexitac_compat.ino` header comment]**. Here a "row" is one sense line and a column is one drive line.
 
-The firmware for this board exists, in `firmware/flexitac_compat/` **[src: its README]**:
+The firmware for this board exists, in `firmware/flexitac_compat/`:
 
-- It is **table-driven**: a script (`gen_map.py`) reads the board's lookup table (section 4.10) and writes a header file, so the wiring is not typed in. After every board rebuild it must be rerun.
-- `HAND` says which hand: right reads TL, PA, R1 to R4 as index to little; left reads TR, PA, R4 to R1 as index to little.
-- There are per-tail "reversed" flags, because which way round a tail went into its socket is not known until a pad is mounted.
-- It has a **stock-pad mode** too (section 4.12).
-- The scan logic passes a simulation on a computer, and it compiles for the STM32 (Arduino core 3.1.0).
+- It is **table-driven**: a script (`gen_map.py`) reads the board's lookup table (section 4.7) and writes a header file, so the wiring is not typed in. After every board rebuild it must be rerun; `build.sh` does that **[src: `build.sh`]**.
+- Both hands use the same headers, so the board has no left or right setting of its own **[src: `pinmap.json`, "hands"]**.
+- There is a "reversed" flag per pad and per side (drive, sense). Which way round a pad's strips run on the hand is fixed when the pad is made, and is not known until one exists. A reversed pad is read as if wired mirror-fashion across its whole header **[src: `fab/board-check-log.txt`]**.
+- It still has a mode for a stock FlexiTac pad, but this board has nowhere to plug one in **[src: README]**.
+- The scan logic passes a simulation on a computer, and it compiles for the STM32 (31,896 bytes) **[src: README]**.
 - **It has never run on hardware.** USB showing up as a serial port, the ADC readings, settle times and the frame rate are all unchecked. It has no frame counter, timestamp or checksum yet.
 
 ---
 
 ## Part 4. Why the board is laid out the way it is
 
-The picture `hardware/forearm-board/fab/plan-layers.png` shows all four copper layers. In it the wrist is at the top and the elbow at the bottom. Top left is the top face (away from the arm). Bottom right is the underside, drawn as seen through the board from the top. The two on the right are the inner layers. Numbers on the axes are millimetres, with y counted down from the wrist.
+The pictures are in `hardware/forearm-board-wired/fab/`: `render-top.png`, `render-underside.png`, and `plan-layers.png`, which shows the copper of both faces as seen from the top. In all of them the wrist is at the top and the elbow and the USB plug at the bottom.
 
 ### 4.1 Why the forearm, and what the board is
 
-The hand board was a rigid plate about 81 x 68 mm on the back of the hand, which is a part of the body that flexes. A stiff plate there was the weakest part of that design. On the forearm the board can be held by a **bracelet**: a 3D-printed holder with straps (the owner's idea, **Proposed**). Section 4.12 says what it is.
+The earliest boards were rigid plates on the back of the hand, a part of the body that flexes. A stiff plate there was the weakest part of those designs. The forearm does not flex, so the board went there, and the pads' leads cross the wrist to reach it.
 
-The board is a plain rectangle, 58 x 112.5 mm, 4 layers, 1.6 mm thick **[calc: `sym.py`, via README]**. The reasoning for everything that follows starts from one fact about the tails.
+The board is a plain rectangle, 60 x 126.4 mm, 4 layers, 1.6 mm thick **[src: `sym.py`, via README]**. From the wrist end: seven headers one after another, then the four driver chips, then the module with the four muxes beside it.
 
-### 4.2 A flat tail cannot bend sideways
+### 4.2 Wires bend, so the headers can be identical
 
-A tail is a flat strip (section 2.1). It does not stretch. You can bend it up or down, like a ribbon lifting off a table, but you cannot bend it *sideways* within its own flat surface without folding or crumpling it. Try bending a strip of paper into a curve while keeping it flat on the table: it will not stay flat.
+The flat-cable board was shaped by one fact: a flat cable can bend up and down but not sideways. Each socket had to stand exactly where its cable arrived, at the angle it arrived, and the thumb needed two mirrored sockets because its cable came from a different side on each hand.
 
-On the hand board this was easy to ignore: the sockets were close to the knuckles, and a tail only had to run a short way. On the forearm, all the tails have to **cross the wrist** to reach the board. Each tail then has only one natural path: it keeps going along the line its finger already points in. In the model, that is the finger's own straight line, continued past the wrist **[src: `hardware/glove-model/forearm_model.py`, as reported in `out/forearm_report.txt`]**.
+A wire bends any way. None of that applies. So the headers are all the same, stand in a plain stack, and serve either hand. This one change is why the board could be drawn again from nothing and came out simpler **[src: design doc section 4.17]**.
 
-### 4.3 Those lines converge, so the sockets stand in rows
+### 4.3 The drive lines: straight tracks, no vias
 
-Your four fingers spread apart at the knuckles, but at the wrist they are narrower. So the four finger lines come together as they cross the wrist. The model gives, for a right hand, the sideways position of each line (mm, from the report) **[calc: `out/forearm_report.txt`, section 1]**:
+Every one of the 32 drive lines must reach every header. Because every header has the same pin order, D7 of J1 is directly in line with D7 of J2, and so on down to J7. So each drive line is **one straight trace on the top face**, passing through the same hole of all seven headers.
 
-| Line at 0 mm below the wrist point | index | middle | ring | little |
-|---|---|---|---|---|
-| x | -19.7 | -8.9 | 0.8 | 9.5 |
+There are two lines of holes in a header, and a trace for a hole in the far line has to get past the near line. It goes through the gap between two holes. Two traces fit in each gap **[src: README]**.
 
-By 43 mm below it they are at -13.0, -7.1, -1.8 and 1.4. The four lines were 29.2 mm apart at the first and 14.4 mm apart at the second **[calc]**.
+The four driver chips need to get their 32 outputs onto those 32 traces. A plated hole joins both faces (section 1.3). So the drivers sit on the underside just past J7, and each output runs a few millimetres into one of J7's own holes. The hole carries it up to the top-face trace. No via is needed anywhere on the drive lines. The flat-cable board had 128 vias on its drive lines for the same job **[calc: counted in the two `plan.json` files]**.
 
-A tail is 16.5 mm wide and a socket 21.3 mm. Four tails that need 66 mm side by side only have about 37 mm between them **[calc: report]**. So four sockets cannot stand side by side. They cannot fan out, either, because the tails cannot bend sideways to reach them.
+### 4.4 The inner layers stay whole
 
-The fix: stand the sockets **one behind another down the arm**, each one a little further from the wrist. Call these the **rows**, R1 nearest the wrist, then R2, R3, R4. Each tail then lies **over the sockets in front of its own** (the ones nearer the wrist) on its way to its socket **[src: README]**.
+With the drive lines on the top face, nothing has to run on the two inner layers. They are plain sheets: ground and 3.3 V. Only the holes and vias pass through them **[src: `plan.py` draws tracks on the two faces only]**.
 
-This has a price. Seven tails stacked on each other, lying on socket latches, may be hard to plug in by hand. The fit file says R1 is nearest the wrist and its tail is lowest in the stack, the tail for R4 passes over R1, R2 and R3 (each 1.5 mm tall), and R1 should be plugged in first **[src: `fab/fit-forearm.txt`]**. Whether it can be done, and whether a tail lying on a latch matters, is not modelled **[src: README]**.
+The cost: each header is 40 holes through both sheets, in two lines right across the board. Copper remains between the holes, and the check in section 5.2 confirms each sheet is still one piece.
 
-### 4.4 One row serves both hands
+### 4.5 The sense lines: down the side margins
 
-A left hand is the mirror image of a right hand. The board is worn the same way up on both, so seen from the board, a left hand is a right hand flipped about a line down the middle of the board. Call that line the **mirror line**. (In the glove model's coordinates it is at x = -5.78 mm for the fit check **[src: `fab/fit-forearm.txt`]**.)
+The eight sense holes of a header are its four end holes on the left and its four end holes on the right. That puts them next to the board's long edges, where there is a strip of free board beside the headers. Call that strip the **margin**.
 
-Now look at the table in section 4.3. The mirror line runs through the middle of the index and little lines. So flip a right little finger's line about the mirror line and it lands almost where the right index finger's line is. That means one socket row can take the right index finger *and* the left little finger, if the socket sits halfway between the two lines. The same goes for the other rows:
+- From each end, two sense lines leave on the underside and two on the top face.
+- They turn and run down the margin toward the elbow, side by side: 14 traces on each face in each margin, 0.15 mm apart **[src: README]**.
+- At the elbow end they reach the muxes. On each side, the mux nearer the wrist takes the underside traces. The one nearer the elbow takes the top-face traces, which drop to the underside through one via each. 28 of the 56 sense lines pass through a via **[src: README]**.
+- Each mux output then goes to its ADC leg on the module.
 
-| Row | Right hand | Left hand |
-|---|---|---|
-| R1 | index | little |
-| R2 | middle | ring |
-| R3 | ring | middle |
-| R4 | little | index |
+Sorting the lines this way (first two holes to one mux, next two to another) is what lets 14 traces lie side by side with no crossing. It is also why each pad ends up on all four muxes.
 
-**[src: README; `fab/fit-forearm.txt`]**
+The sense traces are 18.5 to 118.8 mm long **[calc: `plan.json`]**. The header nearest the wrist has the longest. On the flat-cable board the longest was 57 mm.
 
-Putting the row halfway costs each finger a little accuracy. The worst sideways miss is 1.2 mm and the worst angle 0.9 degrees **[calc: `fab/fit-forearm.txt`]**. Both are inside the limits the check uses (2.0 mm and 3.0 degrees, **[est]**).
+### 4.6 Everything small on one face
 
-This is the same "mirrored pair" idea as on the hand board, with one difference. There, S1 and S4 were mirror images of each other. Here no row is a mirror partner of another. Each row is simply placed between two lines.
+All eight chips, all 57 resistors and all 9 capacitors are on the underside. The top face has only the header holes and the module **[src: `fab/board-check-log.txt`: every surface-mount pad is on the underside]**.
 
-### 4.5 One palm socket, and the new fold
+Two reasons. A factory that places parts on one face only has a simpler job; whether it is cheaper here has not been quoted. And the top face is where the wires arrive and where a soldering iron works, so it is kept clear.
 
-The palm sensor pad's tail has been routed, on the owner's own hand, through the gap between the thumb and the index finger, and that route is kept. It arrives on the back of the hand heading across it, not toward the wrist. To turn it toward the wrist it needs **one new 45 degree fold**. Folded onto the mirror line, it then runs down the middle of the back of the hand to a single socket, **PA**, that serves both hands **[src: `out/forearm_report.txt`, section 5]**.
+The pulldowns are the exception to "kept clear". They sit on the underside between the header rows, about 1 mm from holes that will be soldered by hand after the factory has fitted them. The check confirms no underside part is nearer than 0.9 mm to a hole of a *different* net, so a slip of solder cannot easily join two lines **[calc: `fab/board-check-log.txt`]**.
 
-Why one socket is enough: the tail runs down the mirror line itself. A mirror leaves that line where it is. So the right hand's palm tail and the left hand's palm tail arrive at the same place, heading the same way.
+### 4.7 Which line is where: the lookup table
 
-What the fold costs:
+The firmware has to know, for every taxel, which driver output switches it on and which mux and channel read it.
 
-- It changes the one arrangement that was actually tried on the owner's hand.
-- A fold flips a tail over. So the palm pad then has to be mounted the same way round as the finger pads (the wide-tail sheet against the glove) **[src: README]**.
-- It has not been tried **[src: README]**.
+- **Drive side:** simple. D n of every header is drive line n. The four driver chips' outputs are not in tidy order along that row (the layout program picked the order that let them reach J7 without crossing), so the table records which driver output feeds each D n.
+- **Sense side:** S1 of J3 might be channel 11 of U5 and S1 of J4 channel 9. Any sense line may land on any channel, as long as each taxel ends up with its own (driver output, mux, channel).
 
-### 4.6 The thumb still needs a mirror pair, turned 42 degrees
+The electronics do not care about order; the firmware untangles it with a table at no cost. That freedom is what lets the traces run without crossing. The table is `pinmap.json`, and `taxel_map.json` lists every taxel for each hand **[src: README]**. Both are read back from the finished board file, not typed.
 
-The thumb is different. Its tail runs on along the thumb's base bone, so it crosses the wrist about 42 degrees off the arm's own axis, coming from the thumb side. A right thumb arrives from one side of the board; a left thumb arrives from the other. A flat tail cannot swing round to the far side, so one socket cannot serve both.
+### 4.8 Labels on the board
 
-So there are two thumb sockets, **TL** and **TR**, exact mirror images, each turned 42 degrees to face the way its tail arrives. A right hand uses TL; a left hand uses TR. The other one stays empty. That is why the board has seven pairs for a hand that needs six **[src: README; `out/forearm_report.txt` section 4; `fab/fit-forearm.txt` (turned 41.9 degrees)]**.
+With 237 wires to place, the board says where each goes. The silkscreen prints each header's name, pins 1 and 2, the two sense groups (S1-4, S5-8) and every eighth drive line and the last odd one (D1, D9, D17, D25, D31) **[src: README]**.
 
-The thumb tail also lies across the finger tails' stack **[src: `fab/fit-forearm.txt`]**.
+### 4.9 Mounting holes
 
-### 4.7 Top face and underside
-
-The top face is the face away from the arm. The underside lies against the arm.
-
-- **Top:** the seven drive sockets and the module. These are the things fingers must get at: latches to work, tails to push in, a USB cable. No chips are on the top face **[src: README]**.
-- **Underside:** the seven sense sockets, the four drivers (under the module), the four muxes, all 65 resistors and all 9 capacitors. The top face has only the seven drive sockets and the module **[src: `plan.json`]**.
-
-Why the sense sockets are underneath: each sensor pad's two tails come up the same path, one lying on the other. The drive tail goes into a socket on top. The sense tail slides *under* the board into a socket just behind it. The fit file says these sense tails run under the board from the wrist-side edge, up to about 55 mm, so the bracelet must leave that gap open **[src: `fab/fit-forearm.txt`; section 4.12]**. Fourteen sockets on one face would not fit.
-
-### 4.8 Getting 32 drive lines to seven sockets
-
-Every one of the 32 drive lines must reach every drive socket. On this board that job turned out simpler than on the hand board, and the reason is worth understanding.
-
-First, the facts **[src: README]**:
-
-- **On the top face**, the 32 lines run **pad to pad** down the column: R1, R2, R3, R4, then PA. A socket's 32 contacts are on one side of it; the same 32 lines pass straight on to the next socket's contacts. In the top-left picture of `plan-layers.png`, that is the green band down the middle.
-- **From PA**, the lines go down on the **inner layers** to the four driver chips under the module.
-- **From there**, they go **up the left side** on the inner layers, under the ends of the finger sockets, to **TR**, and then across to **TL**.
-
-Why can the inner layers run under the sockets? A socket's pads are soldered onto the *surface* of the board. A part that attaches that way is **surface-mount**. Nothing about a surface-mount socket reaches through the board, so below it the inner layers are empty and can carry wires. (A part with legs through holes, or a via, blocks every layer at its spot. The earlier hand board needed a row of 32 vias under almost every socket, and those vias were the main obstacle to the wiring.) On this board the THD0515 sockets are surface-mount, and so is every other part except the module, whose header holes are the only through holes **[src: `plan.json`: only A1 has through holes]**. Vias are placed under only three sockets, PA, TL and TR, where the lines change layer **[src: `parts.py`, `VIA_SOCKETS`]**.
-
-The cost: the inner drive lines cut strips out of both planes. The strip up the left side to the thumb sockets is the long one. The sense lines of R1 and R3 cross it on the underside, with no plane under them there **[src: `hardware/forearm-board/fab/plan-layers.png`]**.
-
-The two inner layers in `plan-layers.png` show this: a block of lines at the thumb end, and a column down the left to the driver chips.
-
-### 4.9 The sense side
-
-Each socket's sense lines make the same short trip on the underside **[src: README]**:
-
-socket → through a row of eight pulldowns → into one side of a mux at the board's edge → the mux output goes to its ADC leg on the module.
-
-The left and right halves are near mirror images. Four of the 64 lines make one short hop to the top face (8 vias in all); the rest never leave the underside. The longest sense line is 57 mm and the shortest 11 mm **[calc]**. In the bottom-right picture of `plan-layers.png` they are the blue lines.
-
-### 4.10 Why contact order is a lookup table
-
-You might expect contact 1 of every socket to be drive line 1, contact 2 to be drive line 2, and so on. On this board that is **not** true, on purpose.
-
-Picture two sockets facing each other, joined by 32 parallel wires. Contact 1 of one can land on contact 32 of the other. To "fix" that, all 32 wires would have to cross over each other, which needs vias and room.
-
-But the electronics do not care. Any contact may be driven by any driver output, and any sense line may land on any channel of its mux, as long as each taxel ends up with its own unique (drive line, mux, channel) combination. The firmware can untangle the order with a table at no cost, and the layout program is free to choose whatever order lets the wires run without crossing.
-
-The result is written out as a **lookup table**: for each socket contact, which driver output or mux channel it really is. For this board that is `hardware/forearm-board/pinmap.json`, and `taxel_map.json` holds one table per hand **[src: README]**. Firmware reads them through `gen_map.py` (section 3.1).
-
-### 4.11 Mounting holes: in the corners, not the centre
-
-The board has four 3.2 mm mounting holes (for M3 screws), one in each corner **[src: README]**. A **mounting hole** is a hole to fix the board down with a screw.
-
-Why corners: the palm tail runs down the centre line on both faces. A hole or a post there would be under it. The fit check also confirms every hole is at least 1.5 mm from every socket and the module **[src: `fab/fit-forearm.txt`]**.
-
-### 4.12 The bracelet, and the one stock pad
-
-**Bracelet.** Two printed parts hold the board on the back of the forearm just below the wrist **[src: `hardware/bracelet/README.md`]**:
-
-- A **tray**, 76.8 x 115.4 x 7.6 mm. The board sits on four posts, 4 mm above the tray's floor, so there is room for the sense sockets and the sense tails underneath (whether 4 mm is enough with four sense tails stacked there is not known). The wrist end is open: every tail enters there. Four lugs take two 20 mm straps.
-- A **tail guide bar**, 58 x 5.1 x 4 mm, at the wrist end, screwed down through the board (two M3 x 12 screws into nuts under the tray). Its middle is raised 1.8 mm, so the drive tails pass under it and are kept from lifting, and it clears the corners of the thumb sockets. It guides; it does not clamp **[est]**. The first version would have sat on those corners; that was found by checking against the board plan, not by a print.
-
-Assembly order, untried: plug in the sense tails first with the board out of the tray, because their sockets are underneath; then screw the board into the tray, plug in the drive tails on top, and fit the guide bar last.
-
-It was drawn from the board's files. It has never been printed or worn, and no arm was measured. The underside is flat and a forearm is not; a strip of foam or fabric under the tray is the plan.
-
-**The stock pad.** The original FlexiTac design has its own ready-made sensor pad: 32 drive lines by 12 sense lines **[src: `docs/reference-notes.md`]**. Call it a **stock pad**. The forearm board's palm pair PA is the same pair of socket sizes the stock reader uses (32 on top, 16 underneath), so one stock pad plugs in there, through the extender boards and cables already bought **[src: firmware README]**. But the board has only one 16-contact sense socket, so it reads **one** stock pad at a time. Reading both SO-101 gripper fingers at once needs the hand board or a second forearm board **[src: README, firmware README]**.
-
-### 4.13 What the earlier hand board did, and why this one does not need it
-
-Only for comparison, so the old files make sense:
-
-- *Knuckle pockets* (notches in the top edge to clear the knuckles in a fist). The forearm board is not on the hand, so it has no knuckles to clear. Its outline is a plain rectangle.
-- *Palm muxes on the top face, with the palm corners drawn by hand.* They were there because the palm sockets sat in two board corners with no room underneath. There is now one palm socket, on the centre line, and no chips on the top face.
-- *Twinned routing* (routing a left-side wire and its mirror image together). The forearm board's halves are only near mirror images (section 4.9), and its drive wiring is much simpler (section 4.8).
-- *Two stock pads.* That needed two palm sockets. This board has one.
+Four 3.2 mm holes for M3 screws, one in each corner: 3.5 mm in from each end and 26.5 mm either side of the centre line **[src: `sym.py`]**. The check confirms a washer on each screw clears the nearest boxed header by 0.32 mm and the module by 8.9 mm **[calc: `fab/board-check-log.txt`]**. Nothing is designed to screw them to yet.
 
 ---
 
 ## Part 5. What the checks do and do not prove
 
-All the checks below run on design files. None touches a real part or a real arm. `./build.sh` in `hardware/forearm-board/` redoes all of them (a few minutes) **[src: README]**.
+All the checks run on design files. None touches a real part or a real arm. `./build.sh` in `hardware/forearm-board-wired/` redoes all of them (about a minute) **[src: README]**.
 
-### 5.1 The fit simulation (passes)
+### 5.1 There is no fit simulation
 
-`fit_forearm.py` takes the socket positions and outline from `sym.py` and lays them against the computer model of a hand and wrist. It writes `fab/fit-forearm.txt`, which reports 46 checks passing, for both hands **[src: README and that file]**.
-
-What it checks, with its limits **[src: `fab/fit-forearm.txt`]**:
-
-| Check | Limit | Worst result |
-|---|---|---|
-| Each finger tail's sideways offset from its socket's centre line | 2.0 mm [est] | 1.22 mm |
-| Each finger tail's angle off its socket's direction | 3.0 degrees [est] | 0.92 degrees |
-| Spare tail with the hand in a fist and the wrist bent forward, worst case over a sweep of wrist radius, wrist angle and row position | 5.0 mm | 6.4 mm (left index), 7.6 mm (left middle) |
-| Thumb and palm spare tail, same test | 5.0 mm | 13.4 mm (thumb), 11.0 mm (palm) |
-| Top-face socket and module bodies apart from each other | 0.3 mm | 1.17 mm (R1 to TR) |
-| Everything on the board; clear of the wrist-side clamp strip | on the board | all pass |
-| Mounting holes from sockets and module | 1.5 mm | passes |
-
-All results **[calc]**.
-
-Tails as drawn (drive / sense): fingers 290 / 300 mm, palm 280 / 290 mm, thumb 200 / 210 mm. The pad generator's own 200 mm limit was lifted in `hardware/fpc/generate.py`, and all six pads pass the generator's own checks at these lengths **[src: README]**. Compare about 150 mm for a finger tail on the hand board **[src: `out/forearm_report.txt`, "150 mm today"]**. (That report is the earlier feasibility model, from before the board was drawn and with different rows; where it disagrees with the fit file, the fit file is current.)
-
-What a pass means, and what it does not:
-
-- **The hand is a model, not an arm.** The tail lines come from one photo of a right hand, continued in straight lines across a wrist that was not measured **[src: README]**.
-- **The wrist allowance is an estimate:** 18 mm from the bending axis to the skin and 70 degrees of bend **[est: `out/forearm_report.txt`]**.
-- **The left hand is the right hand mirrored.** There is no photo or measurement of a left hand **[src: README]**.
-- **Wrist bent forward is checked. Wrist bent back is not.** With the hand flat and the wrist bent back, tens of millimetres of every tail have to bow up or slide. The fit file says about 85 mm more than the path (the earlier model said about 79 mm) **[calc: `fab/fit-forearm.txt`]**.
-- **The tight ones.** The smallest spares are the left index finger at 6.4 mm and the left middle finger at 7.6 mm, against a 5.0 mm limit that is itself an estimate.
-- **Stacked tails are not modelled** (section 4.3).
-- **The palm fold has not been tried** (section 4.5).
-- **Nothing here says whether a rigid 58 x 112.5 mm board is comfortable there**, or whether the straps hold it still when the wrist bends **[src: `hardware/bracelet/README.md`]**.
+The flat-cable board had a simulation of its cables against a computer model of a hand. This board has none. Wires can be routed any way, so there was no socket position to check. That also means **nothing models the wires**: how 237 of them cross a bending wrist, how thick the bundle is, or how long each should be.
 
 ### 5.2 The checks on the board file
 
 | Check | What it covers | Result |
 |---|---|---|
-| KiCad rule check (**design rule check, DRC**), 0.15 mm clearance | Shorts, clearances, distance to the board edge, every net connected | 0 errors, 0 unconnected pads. Warnings: 175 "isolated copper", 1 "dangling track" |
-| Planes at 0.5 mm minimum width | That ground and 3.3 V each stay in one piece | Each stays in one piece |
-| `verify.py` | Every functional connection by chip leg name, read back from the saved board; chip footprints against KiCad's library | 86 checks pass |
-| `check_pads.py` | That every pad contact reaches its own (driver output, mux, channel) in all four seatings of a tail, on both hands; socket sizes; faces; a stock pad in PA | 95 checks pass; 1,648 taxels on each hand |
+| KiCad rule check (**design rule check, DRC**), 0.15 mm clearance | Shorts, clearances, distance to the board edge, every net connected | 0 violations of any kind, 0 unconnected |
+| Planes at 0.5 mm minimum width | That ground and 3.3 V each stay in one piece | Each stays in one piece; 37 slivers between header holes drop out |
+| `verify.py` | Every functional connection by chip leg name, read back from the saved board; all seven headers carry the same drive lines hole for hole; each header is a true 2 x 20 grid; chip footprints against KiCad's library | 91 checks pass |
+| `check_board.py` | Every pad line reaches its own (driver output, mux, channel), wired straight or mirrored; boxed headers fit on every row and clear each other, the washers and the module; soldering room on the underside | 39 checks pass; 1,648 taxels on each hand |
 | Firmware simulation (`firmware/flexitac_compat/test/run_sim.sh`) | The scan table against this board's `pinmap.json` and `taxel_map.json` | All cases pass |
 
-**[src: README; `fab/drc-report.txt`, `fab/verify-log.txt`, `fab/pad-check-log.txt`]**
+**[src: README; `fab/drc-report.txt`, `fab/neck-test-drc.txt`, `fab/verify-log.txt`, `fab/board-check-log.txt`]**
 
 What each does **not** cover **[src: README]**:
 
 - The rule check does not cover part bodies (courtyard checks are off) or anything electrical.
 - The planes check does not cover current capacity or return paths.
 - `verify.py` does not check that the datasheet pin tables typed into it are right for the parts bought.
-- `check_pads.py` does not check which way round a tail really seats, or anything mechanical.
+- `check_board.py` uses a typical boxed-header size (58.3 x 8.9 mm **[est]**), not a chosen part.
 - The firmware simulation is not hardware.
 
-**What the warnings are.** A plane is poured as one sheet, but traces and vias cutting through it can leave a small piece with no connection to the rest. KiCad calls that **isolated copper** (175 here). A **dangling track** is a trace with one end that touches nothing (1 here). None leaves anything unconnected: the report says 0 unconnected pads. This document has not traced each warning to its cause.
+**Why a plane check was added, and what the slivers are.** A plane that looks connected can hang together by a strip of copper thinner than a factory can etch. So the planes are refilled allowing nothing narrower than 0.5 mm, and the build fails if a plane falls apart. At that width, 37 small pieces of copper between header holes are too thin to keep and are dropped. They were not carrying anything: the report still shows 0 unconnected.
 
-**Why a plane check was added.** A plane that looks connected can hang together by a sliver of copper thinner than a factory can etch. So the board is refilled with a 0.5 mm minimum width and the build fails if a plane falls apart.
-
-These checks prove the *drawing* is self-consistent. They do not prove a real socket fits its footprint, that the board fits an arm, or that the circuit reads pressure.
+These checks prove the *drawing* is self-consistent. They do not prove that a real header fits, that the board suits an arm, or that the circuit reads pressure.
 
 ### 5.3 What has not been checked by anything
 
-- **An arm.** No arm has been near it (section 5.1).
-- **The tails as a stack, the long tails across a bending wrist, and the palm fold.** The bracelet has a guide bar, nothing more; slack when the wrist bends back is not designed.
-- **How much of the planes is left.** The plane check only proves each plane is in one piece. The long strip up the left side takes a lot out of both planes, and the R1 and R3 sense lines cross it with no plane under them. What that does to noise, return paths or current is not checked.
-- **Real parts.** `fab/` holds 1:1 prints of the board, but nothing tells me one has been laid against a real socket or module.
+- **The pads.** No hand-made pad exists. If they do not work, this board has nothing to read.
+- **An arm.** Whether a rigid 60 x 126.4 mm board is comfortable there is not modelled, and it has no holder.
+- **The wires** (section 5.1), and whether solid wire survives repeated bending at a wrist.
+- **Soldering 237 joints by hand** next to 0402 parts.
+- **The long sense traces.** 14 run side by side for up to 118.8 mm, with unshielded wires beyond them. A changing voltage on one line can leak a little into its neighbour; that is **crosstalk**. Each line has a pulldown holding it near ground, and I expect it not to matter at this scan rate **[est]**, but it has not been worked out or measured.
+- **Ribbon cables, if used.** Seven plugs in a stack, each cable lying over the plugs in front. Height not modelled.
 - **Any electrical behaviour:** settling time, noise, the pulldown value (`docs/velostat-test.md`).
-- **Firmware on real hardware.** It exists and passes a computer simulation, but it has never run on the module, a board or a pad.
-- **Prices, stock and lead times.** None checked. The README also lists "no assembly quote".
-- **The factory.** The board has fine-pitch parts on both faces, and no fab has been asked whether it will make the 290 to 300 mm tails. No Gerbers (the files a factory needs) are exported, on purpose.
-- **The bracelet.** Never printed or worn; 4 mm under the board may be too little once four sense tails are stacked there; the printer tolerances are guesses.
-- **Static.** A spark from a fingertip can destroy a chip if it lands on a contact wired to it. Small parts at connectors that soak up such a spark are **static protection** (also "ESD protection"). This board has none: the parts list has no such parts **[src: `fab/bom.csv`]**.
+- **PB14 and PB15 as ADC inputs** rest on one source.
+- **Firmware on real hardware.**
+- **Prices, stock, lead times, the factory.** No quote. No Gerbers (the files a factory needs) are exported, on purpose.
+- **Static.** A spark from a fingertip can destroy a chip if it lands on a contact wired to it. Small parts at connectors that soak up such a spark are **static protection** (also "ESD protection"). This board has none **[src: `fab/bom.csv`]**.
 
 ---
 
 ## Part 6. State in one place
 
-| Board | Where | State |
+| Thing | Where | State |
 |---|---|---|
-| **Forearm board** | `hardware/forearm-board/` | Drawn 2026-11-24. Fully routed, rule check clean, audits pass. Design files only. **Not ready to order** |
-| **Bracelet** | `hardware/bracelet/` | Modelled. Never printed or worn |
-| **Earlier hand board** | `hardware/glove-board/` | Complete on paper, kept. Still the only board that reads two stock pads |
+| **Hand-wired forearm board** | `hardware/forearm-board-wired/` | Drawn 2026-11-25. Fully routed, rule check clean, audits pass. Design files only. **Not ready to order** |
+| **Test jig for hand-made pads** | `hardware/diy-pad/` | Drawn, sent for laser cutting. Not cut, not used |
+| **Flat-cable forearm board** | `hardware/forearm-board/` | Superseded 2026-11-25, kept |
+| **Bracelet** | `hardware/bracelet/` | Fits the flat-cable board only. Never printed |
+| **Earlier hand board** | `hardware/glove-board/` | Complete on paper, kept |
 | **Older right-hand board** | `hardware/glove-board-right/` | Superseded |
 | **Bench board** | `hardware/rev1-reader/` | Dropped |
 
-The forearm board, item by item:
+The hand-wired board, item by item:
 
 | Thing | State |
 |---|---|
-| Socket positions, outline, module, holes (`sym.py`) | Generated from the glove model. Proposed |
-| Placement and routing (`parts.py`, `plan.py`) | Done; every connection routed |
-| Fit simulation, both hands | 46 checks pass. Left hand is a mirrored right hand; wrist numbers are guesses |
-| KiCad rule check | 0 errors, 0 unconnected; 175 isolated copper, 1 dangling track |
-| Connection audit (`verify.py`) | 86 checks pass |
-| Pad audit (`check_pads.py`) | 95 checks pass, 1,648 taxels each hand |
+| Outline, header grid, holes, module position (`sym.py`) | Proposed |
+| Placement and routing (`plan.py`) | Done; every connection routed (1,292 trace pieces, 131 vias **[src: `fab/plan-log.txt`]**) |
+| KiCad rule check | 0 violations, 0 unconnected |
+| Connection audit (`verify.py`) | 91 checks pass |
+| Board and pad audit (`check_board.py`) | 39 checks pass, 1,648 taxels each hand |
 | Lookup tables for firmware | Written: `pinmap.json`, `taxel_map.json` |
 | Firmware | Written, checked in simulation, compiles for the STM32. Never run on hardware |
-| Parts list | `fab/bom.csv`. No prices, stock or lead times |
+| Parts list | `fab/bom.csv`. No prices, stock or lead times. No header or wire chosen |
+| Holder for the arm | Not drawn |
 | Built, measured, ordered | **No** |
 
-**Why it is still not ready to order:**
+**Why it is not ready to order:**
 
-1. Nothing has been built or measured. Every number in this document is [src], [calc] or [est].
-2. No arm has been near it. The tail lines come from one photo of a right hand, continued across a wrist that was not measured.
-3. Seven stacked tails, 290 to 300 mm long tails and wrist-bent-back slack are not designed or modelled.
-4. The palm fold has not been tried.
-5. The pulldown value is open.
+1. The pads it reads do not exist; the first test patch is not built.
+2. Nothing has been built or measured. Every number in this document is [src], [calc] or [est].
+3. The pulldown value is open.
+4. No header, plug or wire is chosen, and how the wires are held in line for soldering is not settled.
+5. No holder, and no arm has been near it.
 6. No quote, price or lead time; no factory review.
 7. Firmware has never run on the STM32.
 
-`build.sh` deliberately does not export the files a factory would need **[src: README]**.
-
 ---
 
-## Part 7. What was given up by moving, and what happens next
+## Part 7. What was given up, and what happens next
 
-### 7.1 What was given up
+### 7.1 What the change to hand wiring gave up
 
-- **One stock pad instead of two.** One 16-contact sense socket means one SO-101 finger pad at a time (section 4.12).
-- **Tails about twice as long.** 290 to 300 mm for fingers against about 150 mm **[calc]**. They are harder to make and to manage, and no factory has been asked.
-- **Stacked tails.** Seven tails lie on top of each other and on the sockets in front (section 4.3).
-- **Slack to manage** when the wrist bends back, which has no design yet.
-- **A changed palm route**, with one new fold.
+- **Plugs.** Twelve cables that plug in became 237 joints soldered by hand. A pad can no longer be swapped without a soldering iron, unless pin headers or ribbon plugs are fitted.
+- **A stock FlexiTac pad cannot plug in.** The flat-cable board is kept for that.
+- **A bigger board:** 60 x 126.4 mm against 58 x 112.5 mm, 2 mm wider and 13.9 mm longer **[calc]**.
+- **Longer sense traces,** up to 118.8 mm against 57 mm.
+- **The palm takes two headers** (J6 and the sense holes of J7).
+- **The holder.** The bracelet does not fit and is not redrawn.
 
-What was gained: no rigid plate on the back of the hand, one fewer mux, one fewer 32-contact socket, one fewer 16-contact socket, 16 fewer pulldowns, no pockets, no top-face chips, and mounting holes.
+What was gained: no bought flex circuits, identical headers, the same board and wiring for both hands, no vias on the drive lines, whole inner planes, small parts on one face only, and holes that do not commit to one way of joining the wires.
 
 ### 7.2 What happens next
 
-1. **Print the bracelet** (`hardware/bracelet/`) and see how the board and the sockets sit in it. Nothing has been printed.
-2. **The Velostat test**, in `docs/velostat-test.md`, to settle the pulldown value.
-3. **The test pattern** (`TEST_PATTERN 1` in the firmware) when the STM32 arrives: a moving bar sent with no board attached, to check USB, the frame format and the host software **[src: firmware README]**.
-4. **A real arm check before ordering**: measure a wrist and lay the tails and board on it, because the fit so far is a simulation.
+From `docs/HANDOFF.md`, in order:
+
+1. **Collect the test jig** when the laser-cutting request is answered, and get the film.
+2. **Build the 8 x 12 test patch** and measure it with a multimeter: resistance pressed and unpressed, whether neighbouring crossings respond, whether the wires kept their spacing, how long it took.
+3. **From that, choose** the pulldown value, the wire, and how wires join the board.
+4. **The test pattern** (`TEST_PATTERN 1` in the firmware) when the STM32 arrives: a moving bar sent with no board attached, to check USB, the frame format and the host software.
+5. **Only then:** quote the board, draw a holder for it, export Gerbers.
 
 ---
 
@@ -521,7 +444,7 @@ What was gained: no rigid plate on the back of the hand, one fewer mux, one fewe
 | Voltage | The "push" of electricity; this board runs at 3.3 V |
 | Current | How much electricity actually flows |
 | Taxel | One pressure-measuring spot |
-| Sensor pad | One of the six pressure-sensing sheets on the glove (not a copper pad) |
+| Sensor pad | One of the six pressure-sensing sheets on the glove (not a copper pad). Here made by hand from wires and Velostat |
 | Drive line | A strip the board switches on |
 | Sense line | A strip the board listens to |
 | Matrix, scan | The grid of crossings; one pass through all of them |
@@ -536,11 +459,15 @@ What was gained: no rigid plate on the back of the hand, one fewer mux, one fewe
 | Ground | The 0 V reference |
 | Footprint (land pattern) | The set of pads one part needs |
 | Outline | The shape the board is cut to |
+| Surface-mount | A part soldered onto the board's surface, with nothing through it |
+| Through-hole | A part or wire soldered into a plated hole, which joins both faces |
+| Solder, joint | Metal melted to fix and connect a leg or wire; one such connection |
+| Header, pitch | A block of holes or pins in a grid; the distance between neighbours (2.54 mm here) |
+| Ribbon cable | Many wires side by side in one flat strip, with a plug |
+| Silkscreen | Ink lettering on the board |
 | Placement, routing | Deciding where parts go; deciding where traces go |
-| Tail | The contact strip at the end of a sensor pad's sheet |
-| FFC / FPC socket | The flat latching socket a tail plugs into |
-| Socket pair | A drive socket and the sense socket behind it; the board has seven |
-| R1 to R4, PA, TL, TR | The seven pairs: four finger rows, palm, thumb left, thumb right |
+| J1 to J7 | The seven 2 x 20 headers, J1 nearest the wrist |
+| D1 to D32, S1 to S8 | The drive holes and sense holes of a header |
 | Microcontroller (MCU) | A small computer on a chip |
 | ADC | The part of it that turns a voltage into a number |
 | STM32 module | The microcontroller on its own small plug-in board |
@@ -558,19 +485,13 @@ What was gained: no rigid plate on the back of the hand, one fewer mux, one fewe
 | Byte, serial port | Eight bits holding 0 to 255; a plain byte-stream channel the computer sees over USB |
 | Start marker | The two bytes `0xAA 0x55` that begin each frame |
 | Forearm board | The current board, worn on the forearm |
-| Rows | The four finger sockets standing one behind another down the arm |
-| Mirror line | The line down the middle of the board that a left hand is flipped about |
-| Mirror pair | Two copies of one socket, one each side, only one used per hand (the thumb sockets TL and TR) |
-| Fold | The one new 45 degree bend the palm tail needs |
-| Surface-mount | A part soldered onto the board's surface, with nothing through it |
-| Lookup table | The list saying which contact is really which line (`pinmap.json`, `taxel_map.json`) |
+| Margin | The strip of free board beside the headers, where the sense traces run |
+| Lookup table | The list saying which hole is really which driver output or mux channel (`pinmap.json`, `taxel_map.json`) |
 | Mounting hole | A hole for fixing the board down |
-| Bracelet | The 3D-printed tray and bar, with straps, that hold the board on the forearm |
-| Stock pad | The original FlexiTac design's own ready-made sensor pad |
-| Fit simulation | The check of the layout against the hand and wrist model |
+| Stock pad | The original FlexiTac design's own ready-made sensor pad; it cannot plug into this board |
 | KiCad | The PCB design program the board file is made for |
 | Router | A program that finds trace paths |
 | Design rule check (DRC) | KiCad's check of gaps, widths and connections |
-| Isolated copper | A piece of a plane cut off from the rest of its net |
-| Dangling track | A trace end that leads nowhere |
+| Sliver | A piece of plane copper too thin to make, dropped from the fill |
+| Crosstalk | A signal on one line leaking into its neighbour |
 | Static protection (ESD protection) | Parts at connectors that soak up a spark from a hand |
