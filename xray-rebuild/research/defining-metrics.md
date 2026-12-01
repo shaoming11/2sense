@@ -105,6 +105,7 @@ Three different quantities go by this name. Never put them in one column.
 2. **Heavily occluded**: on-screen, 50–100% occluded. DexYCB bins exist, but DexYCB is not egocentric (see §3).
 3. **Out of sight**: ACE's gate applies. A hand is OOS if none of its 21 GT joints projects inside the image at depth above 1 cm `[ace-ego-hand]`.
    - Report error vs **gap length** (0.5 s, 1 s, 2 s, 5 s out of view). A 10-frame gap and a 5-second gap are different problems.
+4. **Fully hidden in view** (Proposed, 1 Dec 2026): in frame, 0% of the hand visible, from rendering ground-truth hand and object meshes. No dataset labels this or reports a count (`occlusion-datasets.md`). Same gap-length bins.
 
 What exists now on the OOS stratum:
 
@@ -132,6 +133,7 @@ What exists now on the OOS stratum:
   - Monocular: one camera only.
   - Stereo: two cameras, triangulated.
   - Compare camera-frame and world-frame error, not PA.
+- **Parked until the user has HOT3D (1 Dec 2026).** No other dataset found has an egocentric stereo pair with mocap ground truth.
 - **HOT3D makes this possible** without new hardware.
   - Aria frames include one RGB and two monochrome images. Quest 3 frames include two monochrome 1280×1024 images `[hot3d]` **[src]**
   - So the stereo pair and its mocap GT are already recorded. The baseline length and focal length are in HOT3D's calibration files; I have not read them.
@@ -185,7 +187,7 @@ What exists now on the OOS stratum:
 - **Known geometry:** use contacts with known surfaces (fingertips on a SLAM-tracked table) and objects of known size.
 - **Metric depth:** use a depth-estimation model to fix SLAM's scale, as HaWoR does `[hawor]`.
 
-**Proposed ablation:** HOT3D ships a scan of each participant's hands `[hot3d]`. Running once with the true scanned shape and once with the estimated shape shows how much error comes from unknown hand size. That answers the question without measuring anyone.
+**Proposed ablation, parked until HOT3D:** HOT3D ships a scan of each participant's hands `[hot3d]`. Running once with the true scanned shape and once with the estimated shape shows how much error comes from unknown hand size. That answers the question without measuring anyone.
 
 ## 3. The test suite
 
@@ -193,8 +195,8 @@ What exists now on the OOS stratum:
 
 | Dataset | Egocentric mono stream? | Ground truth | What it tests | Use for |
 |---|---|---|---|---|
-| **HOT3D** `[hot3d]` | yes: Aria RGB, plus mono pairs on Aria and Quest 3 | OptiTrack markers on hands and objects, several dozen cameras, labels out-of-view hands | world-space, out of frustum, mono vs stereo | **primary**: W/WA-MPJPE, Accel, OOS, stereo comparison |
-| **ARCTIC** `[arctic]` | yes: 1 egocentric view, plus 8 third-person | 54 Vicon cameras; MANO, SMPL-X body, articulated objects | bimanual, severe occlusion, also body | occlusion, OOS, **body** |
+| **HOT3D** `[hot3d]` | yes: Aria RGB, plus mono pairs on Aria and Quest 3 | OptiTrack markers on hands and objects, several dozen cameras, labels out-of-view hands | world-space, out of frustum, mono vs stereo | **later** (parked until access): W/WA-MPJPE, Accel, OOS, stereo comparison. ARCTIC and OakInk2 cover the first four meanwhile |
+| **ARCTIC** `[arctic]` | yes: 1 egocentric view, plus 8 third-person | 54 Vicon cameras; MANO, SMPL-X body, articulated objects | bimanual, severe occlusion, also body | **primary for now**: world error, occlusion, OOS, **body** |
 | **Ego-Exo4D hand pose** `[egoexo4d]` | yes (Aria) | 3D from multiple exo cameras, so labelled even out of view | real skilled tasks, in the wild | realism check; challenge numbers (MPJPE ~25–30 mm, PA ~8–11 mm) exist **[src, unverified]** |
 | **DexYCB** `[dexycb]` | **no**: 8 fixed RealSense D415 around a tabletop | multi-view RGB-D annotation | in-frame occlusion bins | occlusion curve only; say it's third-person |
 | **BlurHand** `[blurhand]` | no (InterHand2.6M-derived) | inherited from InterHand2.6M | motion blur | blur stress test |

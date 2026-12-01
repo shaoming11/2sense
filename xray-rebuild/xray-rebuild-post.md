@@ -81,12 +81,13 @@ Five posts, same shape as Markov's thread so the comparison is direct.
 
 ## MuJoCo scene look
 
-No reference image reached this chat, so the layout below is an assumption. Replace it once the image is supplied.
+Reference: Markov's video 1, about 3 to 12 s (described in section 1 of the project doc). **Proposed** look, matching it:
 
-- 100 humans in a 10 by 10 grid on one floor, each in its own cell with its own table and objects.
-- Each human has articulated fingers and performs its own clip's task, all playing at the same time.
-- One slow camera move from a single human out to the whole grid.
-- Humans driven by the physics policy. If any are kinematic playback instead, the post says how many.
+- Start on one clip as a flat panel, lift the hands out into 3D, grow the body from them, then pull back.
+- 100 humans on one shared floor, in jittered rows, each facing its own way, each with its source clip as a panel at its head-camera pose.
+- Grey untextured bodies with articulated fingers, all playing their own clips at the same time.
+- Unlike the reference, each human has its clip's table or counter and its objects, and is driven by physics (decided 30 Nov 2026, project doc question 9). This is the part that goes beyond Markov's demo, so the camera move should show it close up.
+- If any humans are physics-driven, the post says how many.
 
 ## Before posting
 
