@@ -1,6 +1,6 @@
 # Handoff: where the project stands
 
-**Last updated 2026-11-25**, after the forearm board was redrawn for hand-wired pads. Update this file at the end of any session that changes the state below, and change the date.
+**Last updated 2026-11-30** (printed-pad quote drawing added; the state below is otherwise as of 2026-11-25 to 27). Update this file at the end of any session that changes the state below, and change the date.
 
 Read this first, then [hardware-design.md](hardware-design.md) for the reasoning. `CLAUDE.md` has the working rules.
 
@@ -18,6 +18,8 @@ Read this first, then [hardware-design.md](hardware-design.md) for the reasoning
 - **The flat-cable board `hardware/forearm-board/` is superseded and kept**, like the hand boards before it. The flex pad designs in `hardware/fpc/` stay as the reference for where the sensing points are.
 - **Jig, 2026-11-27:** the user has at least one cut plate in hand (described it as a rectangle with about 7 notches a side; whether both plates came, and whether all 8 notches survived, is not confirmed). Their 24 AWG wire is stranded and frays when stripped; 30 AWG solid wire-wrap wire is Proposed (two amazon.ca listings found, not bought). The test jig only makes an 8 x 12 patch, so the four full-size plates for every pad are now drawn: `hardware/diy-pad/full_jig.py`, `full-jig.dxf` (Proposed, not sent). They follow the pad designs (2.0 and 2.5 mm), not the test jig's 1.875 and 2.453 mm.
 - **`docs/pcb-explained.md` was rewritten for the hand-wired board on 2026-11-26** (user asked). The flat-cable version is in git at `8b8d7df`. Still stale: the body of `firmware/flexitac_compat/README.md` below its banner (the `HAND` row, the stock-pad paragraph and the `gen_map.py` source path describe the flat-cable board).
+- **Notes, 2026-11-30, no plan changed:** the user talked to someone about flex circuits and asked for it written down: [pad-making-options.md](pad-making-options.md) (screen printing the stripes by hand or through a cut stencil, and ways to join a flexible tail to a board: stiffener and socket, z-axis tape, Amphenol flex connectors, conductive adhesive). It also records that the Waterloo Microfluidics Laboratory (Prof. Carolyn Ren) uses a Voltera printer; whether a student can get sheets printed there has not been asked. Proposed there, not acted on: try a small strip of z-axis tape if printed pads go ahead.
+- **Being explored, 2026-11-29: pads printed in silver ink by Voltera (Waterloo), not decided.** Their service prints silver on PET, TPU or polyimide up to A4, 150 µm minimum trace, no minimum order, Gerber accepted; price and lead time are not published **[src: voltera.io, read 2026-11-29]**. `hardware/printed-pad/` (read its README) holds a quote drawing of the twelve pieces of one hand: `a4_sheets.py`, Gerbers and previews in `out/`, and a draft enquiry in `enquiry.md` (**not sent**; the user fills in name and email). Proposed rules: 0.25 mm leads and gaps, 5 mm sheet border. **It takes 2 A4 sheets with 40 mm tails and 4 with tails as long as A4 allows [calc]**, and even those are 30 to 110 mm shorter than the flex designs wanted for every pad but the thumb, so a join between pad and board is needed either way and is not designed. Also open: how printed tails connect to a board (solder does not normally take to silver ink **[est]**, so the hand-wired board's holes do not suit it), an insulating cover over all the leads (the two pieces of a pad face each other, and their leads cross beside the stripes as well as along the tails), the ink's sheet resistance. The hand-made test patch stays the first step; this runs beside it. An earlier remark to the user that everything might fit on one A4 sheet was wrong.
 - **The user has 24 AWG wire** (said 2026-11-25; solid or stranded not said). The test jig was drawn round 30 AWG; 24 AWG still sits in its notches **[calc]**.
 
 **Next steps, in order (2026-11-25):**
@@ -152,6 +154,7 @@ The user asked: review the PCB and the FPCs, make sure everything works, and say
 | Forearm board, flat-cable | `hardware/forearm-board/` | Drawn 2026-11-24. **Superseded 2026-11-25**, kept: the only forearm board that takes flex or stock pads |
 | Bracelet | `hardware/bracelet/` | Modelled 2026-11-24, never printed. Fits the flat-cable board only |
 | Hand-made pad test jig | `hardware/diy-pad/` | Drawn 2026-11-25; cut requested, not yet cut |
+| Printed-pad quote drawing | `hardware/printed-pad/` | Drawn 2026-11-29 for a Voltera quote; enquiry drafted, not sent |
 | Notebook | `docs/notebook.md` | Dated log of what was tried, newest first |
 | Hand board (two-handed) | `hardware/glove-board/` | Superseded by the forearm board, kept. Complete on paper; reads two stock pads |
 | Glove model and interface check | `hardware/glove-model/` | `glove_model.py` (hand, tails, board layout; all estimates), `interface_check.py` (pads against the circuit, line by line), outputs in `out/` |
