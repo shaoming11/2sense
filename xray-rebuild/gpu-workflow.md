@@ -419,7 +419,7 @@ Same box as section 10, left running overnight with the user's agreement. Figure
   - **A plane fit took minutes instead of seconds** because `np.linalg.svd` on an (N, 3) matrix builds an N by N matrix unless `full_matrices=False`.
   - **`grep` in a pipe hides a job's progress** until it exits; the depth job looked stalled for five minutes and was fine.
   - **Files written from inside a container belong to root**, so a later job run as `ubuntu` cannot write beside them. Write to a separate folder or use `sudo`.
-- **Measured times on the A100** [bench]: Metric3D depth about 2 frames a second when the GPU is shared; HaWoR 4 to 5 minutes per 700 to 1,100-frame clip this time (9 minutes on the first night, when it also rendered its overlay at full length); OmniEgoCap about 30 s per clip alone, several minutes when sharing the GPU with depth.
+- **Measured times on the A100** [bench]: Metric3D depth about 2 frames a second when the GPU is shared; HaWoR 4 to 5 minutes per 700 to 1,100-frame clip this time (about 9 minutes on the first night; the difference is not explained); OmniEgoCap about 30 s per clip alone, several minutes when sharing the GPU with depth.
 
 ## Sources
 
