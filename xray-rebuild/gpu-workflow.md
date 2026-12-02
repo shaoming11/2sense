@@ -1,6 +1,6 @@
 # Working with the GPU box
 
-Status: **Proposed.** Nothing here has been set up or run.
+Status: **Proposed**, except where a line says it was observed. The first box was launched and given its base setup on 1 Dec 2026; what was actually built is in section 10. Figures observed on that box are tagged **[bench]**.
 
 How the rented NVIDIA machines fit the pipeline: which box runs which stage, what to save where, how Claude Code signs in on a box, and how alerts reach you. For why stages 1 to 4 and stage 8 training need NVIDIA at all, see [xray-rebuild-project.md](xray-rebuild-project.md), sections "Stages 1 to 4: which need NVIDIA" and "Stage 8: which simulators need NVIDIA".
 
@@ -24,8 +24,7 @@ Tags: **[src]** read from a source, with the date. **[calc]** worked out from ta
 
 **Still not checked [est]:**
 - **Stop or pause.** The docs list only create, restart and terminate, so assume there is none.
-- **The default `ubuntu` user.**
-- **Shared filesystems.** Whether one filesystem can be attached to several running instances at once.
+- **Shared filesystems.** Whether one filesystem can be attached to several running instances at once. (The dashboard calls it a "Shared filesystem" [bench: instance page, 1 Dec 2026], which suggests it can, but it has not been tried.)
 - **Instance traffic.** Whether instance (as opposed to filesystem) traffic is charged.
 - **The GH200's CPU.** It is ARM (Grace), so the x86 wheels would not carry over.
 
@@ -34,7 +33,7 @@ Tags: **[src]** read from a source, with the date. **[calc]** worked out from ta
 - No box stays on for the project. Rent one for a job, save the results off it, and terminate it.
 - Three kinds of job, three kinds of box: perception (stages 0b to 4), training the stage 5 prior (only if we train one), and stage 8 per-clip training.
 - Stages 6 and 7, and stage 8's trajectory-optimization branch, run on the Mac.
-- The box's own disk is erased when it is terminated. Weights, built wheels, outputs and checkpoints go on a small persistent filesystem; datasets are downloaded to each box (Proposed, section 5). Code goes to git. Results come back to the Mac.
+- The box's own disk is erased when it is terminated. Weights, built environments (as saved Docker images, Proposed in section 10; this doc's earlier "built wheels"), outputs and checkpoints go on a small persistent filesystem; datasets are downloaded to each box (Proposed, section 5). Code goes to git. Results come back to the Mac.
 - Claude Code can run on the box in `tmux`, so the Mac can be off. Alerts come as Discord pings. One file on the Mac holds every secret a box needs and is copied to each new box, so there is no sign-in per box.
 
 ## 2. What happens, in order
@@ -106,7 +105,7 @@ The same model of card could serve every row. What differs is how long each box 
 | Phase (section 2) | Box | Hours [est] | What the guess rests on |
 |---|---|---|---|
 | Setup, first box | Perception | 2 to 4 | CUDA compiles (DROID-SLAM, PyTorch3D, nvdiffrast), model weights, dataset downloads |
-| Setup, each later box | Any | 0.5 to 1 | Built wheels and weights already on persistent storage. Add the dataset download, not yet timed |
+| Setup, each later box | Any | 0.5 to 1 | Built environments (saved images, section 10) and weights already on persistent storage. Add the dataset download, not yet timed |
 | 1. Eval harness | Perception | 3 to 8 | Writing loaders is Mac work; the box only converts data and runs the check |
 | 2. Stages 0b to 4, every candidate | Perception | 20 to 50 | About 30 benchmark sequences plus 5 easy clips, at 15 to 45 min per clip for all candidates together, then doubled for failures and reruns |
 | 3. Stage 5 without training | Perception | 5 to 15 | ACE is a video diffusion model and is the slow one; point tracking for the track lock |
@@ -141,8 +140,10 @@ For long runs: keep the Mac on the charger, keep the lid open (or use an externa
 ## 4. Life of a box
 
 1. **Before launching:** your Mac's SSH public key (`~/.ssh/id_ed25519.pub`) is added in the Lambda dashboard. A persistent filesystem exists in the region you launch in [src: Lambda docs, 1 Dec 2026].
-2. **Launch** in that region, with the filesystem attached. Image: **GPU Base 22.04** (Proposed). It has the NVIDIA driver, CUDA toolkit, cuDNN and Docker, with no Python frameworks preinstalled. The Lambda Stack images add a system-wide PyTorch, TensorFlow and JAX that the per-component environments don't use [src: docs.lambda.com/public-cloud/on-demand/, 1 Dec 2026]. 22.04 over 24.04 because Lambda's docs report an apt upgrade error on the 24.04 images (as of December 2025) [src], and because older research repos' CUDA builds tend to expect Ubuntu 22.04's GCC 11 and Python 3.10 [est]. It can only be attached at launch, not afterwards [src: Lambda docs, 1 Dec 2026]. Connect with `ssh ubuntu@<ip>` [est: default user].
-3. **Set up** with one script (I1): clone the repo, build each component's environment, reusing built wheels from persistent storage. You copy in the `.env` (section 7).
+   - The key must be picked on the launch screen. A key added to the dashboard afterwards does not reach a running instance [bench: three launches, 1 Dec 2026].
+   - `id_ed25519` has a passphrase. Run `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` once on the Mac so SSH, `scp` and Claude can use it without a prompt. Until then every login fails with `Permission denied (publickey)` even though the box accepts the key [bench].
+2. **Launch** in that region, with the filesystem attached. Image: **GPU Base 22.04** (Proposed). It has the NVIDIA driver, CUDA toolkit, cuDNN and Docker, with no Python frameworks preinstalled. The Lambda Stack images add a system-wide PyTorch, TensorFlow and JAX that the per-component environments don't use [src: docs.lambda.com/public-cloud/on-demand/, 1 Dec 2026]. 22.04 over 24.04 because Lambda's docs report an apt upgrade error on the 24.04 images (as of December 2025) [src], and because older research repos' CUDA builds tend to expect Ubuntu 22.04's GCC 11 and Python 3.10 [est]. It can only be attached at launch, not afterwards [src: Lambda docs, 1 Dec 2026]. Connect with `ssh ubuntu@<ip>` [bench: the user is `ubuntu`, with passwordless `sudo`]. The filesystem is mounted at `/lambda/nfs/<filesystem name>` and linked from the home folder [bench].
+3. **Set up** (I1, first part written, section 10). From the Mac, `xray-rebuild/box/push.sh ubuntu@<ip>` copies the scripts; on the box, `~/xray/box/setup.sh` does the base layer; then each component has its own `box/components/<name>/build.sh`, which loads a saved image from the filesystem if an earlier box built it. You copy in the `.env` (section 7).
 4. **Sign Claude Code in** (section 6) and start it in `tmux`.
 5. **Run.** Outputs go straight to persistent storage, clip by clip. Training saves checkpoints every few minutes and can resume.
 6. **Before terminating, check that:**
@@ -183,7 +184,7 @@ Most rows are guesses. Dataset sizes come from [research/occlusion-datasets.md](
 - **So on money alone, no filesystem is cheaper.** A filesystem pays for itself on safety and time instead: checkpoints that survive a crash, outputs that survive a mistaken terminate, and setup in under an hour.
 
 **Proposed: a small filesystem, about 100 to 150 GiB, roughly $20 to $30 a month at the example rate [calc].**
-- **On the filesystem:** built wheels, model weights, the MANO, SMPL-H and SMPL-X files, checkpoints, and outputs until they're pulled to the Mac. Outputs are deleted from the filesystem once they're on the Mac.
+- **On the filesystem:** built environments (saved Docker images, section 10, in place of built wheels), model weights, the MANO, SMPL-H and SMPL-X files, checkpoints, and outputs until they're pulled to the Mac. Outputs are deleted from the filesystem once they're on the Mac.
 - **Not on it:** datasets. They're downloaded to the root disk at the start of each box, and only the sequences that job needs. How long a re-download takes hasn't been measured. If it turns out slow, keep the datasets on the filesystem too and pay for the extra GiB.
 - **Long gaps:** in a gap of several weeks between phases, copy the filesystem's contents to the Mac and delete it.
 
@@ -207,7 +208,7 @@ All three ways need you to do the sign-in yourself, because it is your account. 
 | API key | `ANTHROPIC_API_KEY` from the Claude Console | Console (API billing) | No | If set, it overrides the subscription login |
 
 **Proposed (changed 1 Dec 2026: the user doesn't want to sign in on every box):**
-- **Default: `setup-token`.** Run it once on the Mac and put the token in `~/.xray-box.env` (section 7). Every box gets it with the same `scp`, so there is no sign-in per box. Alerts come through Discord, which replaces the phone push Remote Control would give.
+- **Default: `setup-token`.** Run it once on the Mac and put the token in `~/xray-rebuild.env` (section 7). Every box gets it with the same `scp`, so there is no sign-in per box. Alerts come through Discord, which replaces the phone push Remote Control would give.
 - **The cost:** no Remote Control, so steering a running box means SSH from the Mac. The token is a year of account access copied onto every rented box, and the docs read didn't say how to revoke one early. Terminate boxes promptly.
 - **`/login` only when you want to steer from the phone.** It enables Remote Control (`claude remote-control`, or `/rc` in a session) [src: code.claude.com/docs/en/remote-control, read 1 Dec 2026]. That login lives in `~/.claude/.credentials.json` on the box's own disk, so it is per box.
 - **No API key** unless the subscription's limits get in the way.
@@ -249,14 +250,14 @@ some_command 2>&1 | box/notify.sh "Claude finished"
 **One-time setup, by you** (menu names from memory [est]):
 1. In Discord, use a server you own (create one if needed). Server Settings → Integrations → Webhooks → New Webhook, pick a channel, then Copy Webhook URL.
 2. Get your user ID so the alert pings you: User Settings → Advanced → turn on Developer Mode, then right-click your name → Copy User ID.
-3. On the Mac, make one file outside the repo, `~/.xray-box.env`, and lock it with `chmod 600`. It holds every secret a box needs:
+3. On the Mac, one file outside the repo, locked with `chmod 600`, holds every secret a box needs. **Which file is Proposed, not agreed.** This doc first named a new file, `~/.xray-box.env`. It was never created. `~/xray-rebuild.env` already exists, so the doc now uses it, but it holds more than a box needs: the ARCTIC, SMPL-X and MANO account passwords and a Mac-only path, as well as the Hugging Face token. Section 6 says to keep a box's secrets to the Hugging Face token, the webhook and the Claude login. One file is simpler; a separate box-only file keeps three account passwords off rented machines. As of 1 Dec 2026 the file lacks the two Discord lines and the Claude token. Add:
    ```
    DISCORD_WEBHOOK_URL=...
    DISCORD_USER_ID=...
    CLAUDE_CODE_OAUTH_TOKEN=...    # from claude setup-token (section 6)
    HF_TOKEN=...
    ```
-4. For each new box: `scp ~/.xray-box.env ubuntu@<ip>:~/xray/.env`. Test it with `~/xray/box/notify.sh "test"`.
+4. For each new box: `scp ~/xray-rebuild.env ubuntu@<ip>:~/xray/.env`. Test it with `~/xray/box/notify.sh "test"`.
 
 Never paste these values into chat or commit them. Anything on the box, Claude included, can read the `.env`. If the webhook URL leaks, anyone can post to that one channel: delete the webhook and make a new one.
 
@@ -266,8 +267,8 @@ Never paste these values into chat or commit them. Anything on the box, Claude i
 |---|---|
 | Lambda account, budget, choosing and launching boxes (U4) | The setup script, environments, run scripts, the `notify` script and its wrappers |
 | Adding your SSH key | SSH into the box and set it up once the key works |
-| `claude setup-token` once, into `~/.xray-box.env` | Running in `tmux`, checkpointing, pulling results back |
-| The Discord webhook and your user ID in `~/.xray-box.env`, copied to each box with `scp` (section 7); the heartbeat service sign-up | Wiring hooks, heartbeat pings and the idle check to `notify` |
+| `claude setup-token` once, into `~/xray-rebuild.env` | Running in `tmux`, checkpointing, pulling results back |
+| The Discord webhook and your user ID in `~/xray-rebuild.env`, copied to each box with `scp` (section 7); the heartbeat service sign-up | Wiring hooks, heartbeat pings and the idle check to `notify` |
 | Terminating the box | The pre-termination checklist (section 4, step 6) |
 
 ## 9. Open
@@ -276,6 +277,131 @@ Never paste these values into chat or commit them. Anything on the box, Claude i
 - Confirm the Lambda details marked [est] above.
 - Heartbeat service: not chosen.
 - Whether stage 5 needs training at all. That decides whether the prior-training box exists.
+
+## 10. First box, as built (1 Dec 2026)
+
+What was actually done, as opposed to what sections 1 to 9 propose. Figures tagged **[bench]** were read off this box.
+
+**The box.**
+
+| | Observed [bench] | The proposal said |
+|---|---|---|
+| Card | A100-SXM4 40 GB (`gpu_1x_a100_sxm4`), us-east-1 | A6000 48 GB for the first box (section 3). The A100 costs about 1.8× as much per hour [calc] |
+| Image | GPU Base 22.04: Ubuntu 22.04.5, driver 580.196.07, CUDA 13.0 toolkit in `/usr/local/cuda` (not on `PATH`), GCC 11.4, Python 3.10.12, Docker 29.9 with the NVIDIA container toolkit | GPU Base 22.04 |
+| Machine | 30 CPU cores, 216 GiB RAM, 497 GiB root disk | 512 GiB root disk |
+| User | `ubuntu`, passwordless `sudo`, not in the `docker` group (the scripts call `sudo docker`) | `ubuntu` [est] |
+| Filesystem | `shao`, mounted at `/lambda/nfs/shao`, attached at launch | A small filesystem |
+| Account | The instance page says it was created by another person's Lambda login, not the user's. The box's `authorized_keys` holds only the user's key [bench]. Not checked, and assumed: that anyone on that Lambda account can attach the filesystem to another instance, or relaunch with their own key | — |
+
+**What is on it.**
+
+| Piece | State | How it was checked |
+|---|---|---|
+| Base layer ([`box/setup.sh`](box/setup.sh)) | Done | Run again after it had finished: exits 0, still one cron line and one `.bashrc` line |
+| Job wrapper ([`box/run_job.sh`](box/run_job.sh)) | Done | A command made to exit 7: the wrapper kept the log, tried to alert, and exited 7 |
+| Idle-GPU check ([`box/idle_check.sh`](box/idle_check.sh), cron every 5 minutes) | Done | It fired at 30 and 60 idle minutes during the build |
+| Alerts | **Not working yet.** No webhook URL or user ID on the box, so every alert above was attempted and not sent. Only the dry-run payload was checked | `NOTIFY_DRY_RUN=1` |
+| Claude Code | Installed (2.1.334). **Not signed in** | `claude --version` |
+| Env file `~/xray/.env` | Not on the box at the end of 1 Dec. The user copied it on 2 Dec (section 11) | — |
+| HaWoR environment ([`box/components/hawor/`](box/components/hawor/)) | Built, as the first candidate. Building it does not choose it | `check.sh`: torch 1.13.0+cu117 sees the A100; `droid_backends` imports; lietorch, torch-scatter and PyTorch3D each ran an operation on the GPU. Separately: the hand detector loaded and ran on the GPU, and `hawor.ckpt` loaded (671 tensors), through the same mounts `demo.py` uses. Rerun and passed on the final image |
+| HaWoR weights | On the filesystem, 5.1 GiB, six files | File sizes listed after download |
+| MANO files | On the filesystem at `licensed/mano/` (`MANO_RIGHT.pkl`, `MANO_LEFT.pkl`), copied from the Mac's `mano_v1_2.zip` after the user agreed | File sizes match the zip's |
+| HaWoR on its own demo video | **Runs end to end**: detection and tracking, hand estimation, masked DROID-SLAM, Metric3D scale, infiller, overlay video. 135 s for a 4 s clip (121 frames, 1920×1080) from a cold start | Exit code 0. Four frames of the overlay viewed: both hand meshes sit on the hands. The saved arrays are finite and shaped 2 hands × 121 frames. No error was measured: the demo clip has no ground truth |
+| I2 | **Passes as written** ("runs on its own demo video and writes our data format"), with limits. [`demo_headless.py`](box/components/hawor/demo_headless.py) wraps HaWoR's unchanged `demo.py`; [`to_clip.py`](box/components/hawor/to_clip.py) converts its files to the per-clip format in [`pipeline/clipdata.py`](pipeline/clipdata.py) (Proposed, version 0). The limits: the format is a first draft the user has not reviewed; the clip is still in the SLAM frame, not the gravity frame section 3.1 asks for (I7); the focal length is HaWoR's default of 600 px, not an estimate; observed/inferred is per hand, not per joint | The validator passes the clip and rejects a deliberately broken copy. The reprojection check passes: on frames where the detector saw a hand, the projected 3D joints sit inside the detector's box on 100% of them (112 left, 73 right), median overlap 0.46 and 0.53. With left and right swapped the same check gives 0%. This shows the files agree with HaWoR's own detector, not that the hands are accurate |
+| Every other candidate, the datasets, the heartbeat | Not started | — |
+
+**Layout.**
+
+| Where | Path | Holds |
+|---|---|---|
+| Root disk (erased at terminate) | `~/xray/box` | These scripts, copied from the Mac with `box/push.sh` |
+| | `~/xray/.env` | Secrets. Never on the filesystem |
+| | `~/xray/logs`, `scratch`, `datasets`, `src` | Job logs, temporary files, datasets, source checkouts |
+| | Docker's own storage | Built images (HaWoR's is 21.9 GiB unpacked) |
+| Filesystem (kept) | `/lambda/nfs/shao/xray/weights` | Model weights; `weights/hf` is the Hugging Face download cache |
+| | `…/images` | Built Docker images, saved compressed, so a later box loads instead of rebuilding |
+| | `…/licensed` | MANO, SMPL-H, SMPL-X files |
+| | `…/outputs`, `checkpoints`, `wheels` | Per-clip outputs, training checkpoints, built wheels |
+
+**Containers, not shared wheels (Proposed).** This was Claude's choice during setup, not something the user agreed. Each component gets its own Docker image built from the CUDA version its repo was tested with (HaWoR: CUDA 11.7, on a host whose toolkit is 13.0). The saved image on the filesystem does the job section 5 gave to "built wheels". The cost: images are large (6.9 GiB saved for HaWoR, against the 5 to 20 GiB section 5 guessed for all wheels together), so the filesystem budget in section 3 needs redoing once more components exist.
+
+**Measured times and sizes [bench].**
+
+| Step | Time | Note |
+|---|---|---|
+| HaWoR weights download | 91 s for 5.1 GiB | Hugging Face and Google Drive |
+| torch-scatter | 714 s | Compiled from source: pip did not take the prebuilt wheel |
+| `pip install -r requirements.txt` (PyTorch3D, mmcv) | 252 s | |
+| DROID-SLAM (`droid_backends`, lietorch) | 903 s | The slowest step |
+| Image export | 213 s | |
+| Whole image from nothing | about 37 min [calc: sum of the step times] | Before saving it to the filesystem |
+| Saved image | 6.9 GiB compressed | 21.9 GiB unpacked |
+| Loading the saved image back | 65 s | Run on this same box, where Docker already had the layers. A fresh box will take longer; not measured |
+| Filesystem in use after this | 12 GiB | Weights 5.1, image 6.9 |
+| HaWoR on its demo clip | 135 s | 4 s of video, 121 frames at 1920×1080, cold start, overlay rendered in software. About 34 s of box time per second of video [calc], on one clip |
+| Launch to HaWoR environment verified | about 80 min | Includes one failed build (20 min) and waiting on SSH access. The estimate for a first box was 2 to 4 h for all components; this is one |
+
+**What went wrong, and the fix.**
+- **HaWoR's demo assumes a screen.** It ends by opening an interactive Qt window, which crashes on a box. Its headless mode still opens an X11 OpenGL context, and the host's NVIDIA driver is the headless package with no OpenGL or EGL libraries, so the GPU can't render either. Fix: a virtual display (`xvfb-run`) with software OpenGL inside the image. Fine for a 121-frame overlay; not timed on long clips. Installing `libnvidia-gl` on the host would give GPU rendering and was not tried.
+- **`xvfb-run` hung as the container's first process**, for nine minutes until killed. Fix: `docker run --init`.
+- **HaWoR's validity flag can't tell seen from invented.** In the demo, `pred_valid` is true for 121 and 120 of 121 frames. Read from HaWoR's own files [bench]: the left hand was detected in 112 frames and filled in 9; the right hand was detected in 73, filled in 47, and has no estimate at all in 1. So 47 of the right hand's 121 frames are the infiller's invention and are flagged the same as the rest. I4 lists a patch to HaWoR for this. No patch was needed: the pre-infill information is still on disk (`frame_chunks_all.npy`, `model_tracks.npy`) and `to_clip.py` reads it into a per-frame source code (detected, interpolated box, infilled, missing).
+- **A frame with no estimate is a hand at the world origin.** HaWoR leaves it as zeros. `demo.py` hides this by not drawing the last frame. The clip format stores NaN there, and the validator rejects zeros.
+- **The focal length is a default, not an estimate.** `est_focal.txt` holds 600 because HaWoR writes its fallback there when no `--img_focal` is given. The hands still line up in the overlay, presumably because HaWoR fits them through the same assumed camera (inferred, not tested with another focal length), but depths and the metric trajectory depend on it. Real clips need the camera's actual focal length (U2).
+- **The reprojection check first failed on a correct hand.** 15 left-hand frames had the hand hanging off the bottom of the image; the detector's box stops at the edge and the 3D joints don't. The check now compares only the in-image part. The threshold was not loosened.
+- **The build replaced PyTorch.** HaWoR's `requirements.txt` leaves most packages unpinned. Today's releases of some of them need a newer torch, so pip swapped torch 1.13.0+cu117 for torch 2.14 built for CUDA 13, and DROID-SLAM then refused to compile against CUDA 11.7. Fix: a pip constraints file holding torch, torchvision and numpy, plus a build step that fails at once if torch has moved. Expect the same from every older research repo.
+- **The idle check counts a compile as idle.** It only reads GPU utilization, and a CUDA compile uses the CPU. During builds its alerts are false alarms.
+- **This image can't run on an H100.** CUDA 11.7 has no `sm_90` target. It is for A100 and A6000 boxes.
+
+**Results.** On the filesystem at `outputs/hawor/demo-video_0/`, with the box's job logs (the source of the [bench] figures here) at `logs/box-20261201/`; the overlay, the input, `hawor_pred.npz` and the converted clip (`clip/`) are also on the Mac in `xray-rebuild/outputs/hawor-demo/` (gitignored).
+
+**Next**, by the order in section 2: the eval harness (I3). Section 11 has what was done on it the following night. (This paragraph first said I3 was waiting on dataset logins; DexYCB and OakInk2 turned out to need none. Only ARCTIC does.)
+
+## 11. Night of 1 to 2 Dec 2026: the eval harness and a second candidate
+
+Same box as section 10, left running overnight with the user's agreement. Figures are **[bench]** unless tagged.
+
+**What was added on the box.**
+
+| Piece | State | How it was checked |
+|---|---|---|
+| Env file `~/xray/.env` | Copied by the user. No Discord lines in it, so alerts are still off | Variable names listed, values not read |
+| DexYCB, the 8 test subjects of split s0, without depth | On the root disk, 45 GiB. Open download, no login was needed | The index has 78,768 labelled frames, the toolkit's own count |
+| DexYCB eval environment ([`box/datasets/dexycb/`](box/datasets/dexycb/)) | A small CPU-only Python environment with the HaWoR authors' fork of the DexYCB toolkit | Its evaluator ran on our predictions |
+| Metric code ([`pipeline/metrics.py`](pipeline/metrics.py), [`pipeline/world_metrics.py`](pipeline/world_metrics.py)) | PA-MPJPE, root-relative error, AUC; W- and WA-MPJPE; camera trajectory error | Matches FreiHAND's alignment to 1e-13 mm on synthetic data, and the authors' toolkit to three decimals on 77,004 real frames. World metrics tested on synthetic trajectories with a known scale error, drift and gap |
+| OakInk2 sample: 8 sequences, 12 GiB ([`box/datasets/oakink2/`](box/datasets/oakink2/)) | On the root disk, with ground truth and egocentric videos extracted | Ground-truth joints drawn on 16 frames sit on the hands |
+| MINT environment ([`box/components/mint/`](box/components/mint/)) | Built as the second hand candidate, 3.4 GiB saved. Nothing compiled: PyTorch 2.8 wheels on plain Ubuntu | Ran on an OakInk2 sequence and its output converted to the clip format |
+| MINT checkpoint | On the filesystem, 4.3 GiB, SHA-256 matches the repo's own | `sha256sum --check` |
+
+**Results** are in [xray-rebuild-project.md](xray-rebuild-project.md), Stage E: the DexYCB reproduction, and the OakInk2 pilot rows.
+
+**Where I3 stands** ("reproduces a published number within a stated tolerance"):
+- **The metric code is verified.** It matches the HaWoR authors' own toolkit to three decimals on 77,004 DexYCB frames.
+- **With ground-truth boxes (the protocol as first written), the published row is missed on the two occlusion bins.** 4.52 against 4.76 mm (inside the 0.25 mm band); 4.77 against 5.03 and 4.75 against 5.07 (outside it by 0.01 and 0.07). All three are lower than the paper.
+- **With HaWoR's own detector (variant (a)), all three figures are reproduced:** 4.74, 5.09 and 5.02 against 4.76, 5.03 and 5.07, each within 0.06 mm, on the 94.8% of frames the detector covers. The first-written protocol had the box source wrong. The variant took 2.5 hours of GPU, not the 75 minutes the miss policy assumed.
+- **Not written:** the ARCTIC loader (needs the user's login to be used by a script, which waits for their go-ahead) and a published-number check on OakInk2 (no published row exists for it).
+- **So I3 passes for DexYCB:** a published number is reproduced within the stated tolerance, under a protocol that differs from the first-written one in one named respect (the box source), with both runs on record. The other datasets I3 lists are not covered.
+
+**Measured times and sizes.**
+
+| Step | Time | Note |
+|---|---|---|
+| DexYCB download and unpack, 8 subjects | 43 min | About 5 min per 12 GiB subject, most of it checking and unpacking the archive |
+| HaWoR on DexYCB, detector boxes | 9,059 s for 93,264 frames | About 10 frames/s; includes detection on every frame, and the GPU was shared for the first hour |
+| HaWoR on DexYCB, ground-truth boxes | about 14 frames/s | 77,004 frames, about 90 min of GPU. Running four copies at once gave no speed-up: the GPU was the limit |
+| Occlusion ratios for 78,768 frames | 4 min on 26 cores | The authors' single-process loop was not timed |
+| OakInk2 sample download and unpack | 105 s | 12.6 GiB from Hugging Face |
+| HaWoR on one OakInk2 sequence (850 frames) | 534 s | Full pipeline with SLAM and the overlay, GPU shared with another job |
+| MINT on the same sequence | 97 s | Model load included, GPU shared |
+| MINT image build | about 6 min | |
+
+**What went wrong, and the fix.**
+- **A box built from ground-truth joints can be empty.** DexYCB labels the hand in all 8 cameras, including ones where it is out of view. The first full run crashed there. The protocol was amended to the authors' own rule (at least 2 joints in the image), and the amendment's effect was measured (project doc).
+- **Indexing a compressed `.npz` in a loop.** `np.load(...)[key][i]` decompresses the whole array on every access. It made inference slow and ran the occlusion pass out of memory (224 GiB). Fix: read each array once.
+- **A worker pool whose start-up fails hangs silently.** Python's multiprocessing restarts a worker whose initializer raises, forever. Fix: run the initializer once in the parent first.
+- **FreiHAND's eval code installs packages by itself.** If `open3d` is missing it runs `pip install open3d-python`, a 2018 build that does not load on Python 3.10. Fix: install `open3d` (and the system EGL library it needs) beforehand.
+- **DexYCB's calibration files carry a Python-only YAML tag** that safe loaders reject. Fix: drop the tag; the tuple it marks is not needed.
+- **MINT's README leaves out `chumpy`,** which loading the official MANO files needs. Added to its image.
+- **A 30-pixel "offset", only partly explained.** HaWoR's hands on OakInk2 first looked shifted against the ground truth. One real mistake was found: projecting a prediction through the ground-truth intrinsics instead of its own. The rest was put down that night to HaWoR's fingers being shorter. **That part was wrong** (corrected 2 Dec): HaWoR's hand measures slightly longer than the ground truth on the one sequence checked (177 mm wrist to middle fingertip against 172 mm), and an independent 2D detector sits the same few pixels from the projected ground truth as HaWoR does. See the project doc, Stage 6, limits.
 
 ## Sources
 

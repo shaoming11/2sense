@@ -172,6 +172,16 @@ Each layer once, with who needs it and the integration task it belongs to (proje
 | 7 | SMPLSim or ProtoMotions | Both have finger joints. SMPLSim regenerates per body shape |
 | 8 | ProtoMotions on Newton, or MuJoCo MPC on the Mac | Nothing pretrained with fingers in MuJoCo |
 
+## Measured so far
+
+Added 2 Dec 2026. Everything above this section is from reading repos. This section is from running them [bench]. Details and limits are in the project doc, Stage E.
+
+| Candidate | Built and run? | What running it showed that reading did not |
+|---|---|---|
+| HaWoR | Yes: its demo clip, DexYCB s0 test (77,004 frames), 8 OakInk2 sequences | Its demo needs a display; a virtual one works. `pip install -r requirements.txt` replaces its pinned PyTorch unless constrained. The pre-infill mask is recoverable from files it already writes, so the patch this doc lists is not needed. Frames with no estimate are zeros, not NaN. It can output NaN on frames it flags valid. With no `--img_focal` the focal length is a fixed 600 px, not an estimate. Its detector found only 89% of in-view hand-frames on OakInk2. Fingertips use different mesh vertices from OakInk2's and DexYCB's ground truth |
+| MINT | Yes: 8 OakInk2 sequences | Nothing to compile. Needs `chumpy` for the MANO files, which its requirements omit. The CLI defaults to 15 fps and 160 frames, so both must be raised for a whole clip. Finger pose is level with HaWoR (7.2 against 7.6 mm PA-MPJPE on the same frames). Its raw hand depth and camera scale are worse (wrist +14 cm against +5 cm; trajectory scale 0.56 to 1.18 against 0.82 to 1.02), but it predicts its own focal length and HaWoR was given the true one. MINT also stretches every frame to 518×378, so a 16:9 clip reaches it distorted; fed frames in its own shape, its focal estimate is still 0.72 to 1.46 times the true value. Rescaled to the true focal length afterwards, MINT's camera-frame hand error drops from 167 to 67 mm, below HaWoR's 82 mm. **It has no input for known intrinsics; an adapter that applies them is the extra layer it needs.** About 100 s per 30 s clip against HaWoR's 9 min |
+| Every other candidate | No | — |
+
 ## Corrections to the project doc
 
 These reads contradicted what [xray-rebuild-project.md](xray-rebuild-project.md) said. **Applied there on 30 Nov 2026**, tagged "candidates doc, read 30 Nov 2026". Kept here as the record of what changed.

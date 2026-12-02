@@ -85,6 +85,13 @@ Checked by web search on 29 Nov 2026. "Unchecked" means the search did not settl
 
 World frame: gravity along negative z, floor at z = 0, metres.
 
+**As files (Proposed, version 0, 1 Dec 2026).** A clip is a folder with `clip.json` (what each array means and which candidate produced it) and `clip.npz` (the arrays). The definition and validator are [`pipeline/clipdata.py`](pipeline/clipdata.py); it needs only numpy, so it runs on the Mac and in every container. So far it defines the camera and hand rows of the table. Choices made in it, all open:
+- A field no stage has produced is absent, never zero-filled.
+- A frame where a hand has no estimate holds NaN.
+- Each hand estimate carries a per-frame source: detected, interpolated box, infilled, or missing. "Observed" is derived from it (the estimate used that frame's pixels). This is per hand, because HaWoR gives nothing per joint; the table above asks for per joint.
+- The world frame is named in `clip.json`. A clip still in its SLAM frame is accepted with a warning, so stage outputs can be saved before the gravity and floor fit (I7) exists.
+- [`pipeline/check_reprojection.py`](pipeline/check_reprojection.py) checks a clip's 3D hands against the detector's 2D boxes. It is a consistency check, not an accuracy score.
+
 ### 3.2 Overlay (deliverable A)
 
 - Drawn from the solved 3D joints projected through the solved camera, never from raw 2D detections. That way the overlay shows the pipeline's real output.
@@ -274,6 +281,34 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
 - **Check:** every eval metric before and after. Jitter (mean acceleration error) is the headline one.
 - **Risk:** over-smoothing removes real fast motion. Loss weights that work on one clip fail on another.
 
+#### Hands-only version 0 (Proposed, built 2 Dec 2026)
+
+- **What it is:** `pipeline/stage6_hands.py`. Clip in, clip out, camera untouched. Runs on the Mac CPU in about 20 s per 1,000-frame clip [bench]. Three of the terms above (2D reprojection, smoothness, one shape per clip) plus an anchor to the candidate. No depth, joint-limit, contact or body terms: their inputs do not exist yet.
+- **2D evidence:** MediaPipe Hands 0.10.14 on single frames (`pipeline/kp2d_mediapipe.py`), because it is independent of both candidates. Each detection is given to left or right by where the candidate's hands project; MediaPipe's own left/right label was wrong on 98% of detections here (it assumes a mirrored selfie) [bench].
+- **Hand model:** `pipeline/mano_torch.py`, MANO in plain PyTorch. It reproduces both candidates' stored joints to 0.0001 mm [bench], and the fit refuses to run if it does not.
+- **Settings (chosen here, on one sequence, `scene_03__A004`):** 2D sigma 3 px with Huber at 18 px; wrist anchor 80 mm (150 mm on infilled frames); wrist-relative joint anchor 16 mm; acceleration 2 mm/frame^2; shape prior 1 unit, counted once per frame so the shape barely moves. About eleven settings were tried, all on that sequence and all judged against its ground truth, and the shape prior's weighting was changed partway (at first it was divided by the frame count, which let the shape drift by 3 units).
+- **Results on OakInk2**, frames each candidate estimated from the image. The 7 sequences the settings were not chosen on [bench]:
+
+  | | PA mm | px (mean) | cam mm | wrist depth mm | W mm | WA mm | acceleration error mm/frame^2 |
+  |---|---|---|---|---|---|---|---|
+  | HaWoR, 6,313 hand-frames | 8.0 | 47.2 | 99.2 | +70.4 | 68.9 | 37.1 | 14.5 |
+  | HaWoR + stage 6 | 7.8 | 45.4 | 94.2 | +71.2 | 62.9 | 34.6 | 1.2 |
+  | MINT, true focal applied, 7,562 hand-frames | 7.5 | 71.1 | 71.3 | +1.9 | 57.0 | 27.8 | 8.5 |
+  | MINT + stage 6 | 7.5 | 48.9 | 74.2 | +38.1 | 58.8 | 29.3 | 1.1 |
+
+  - These rows are each candidate's own frames, so they are not the same-frame comparison in Stage E and the two candidates should not be ranked from them.
+  - On the tuning sequence, with every 5th frame's keypoints hidden from the fit, the 2D error on those hidden frames went from 12.4 to 7.3 px (HaWoR) [bench].
+- **What it shows:**
+  - **Jitter drops about tenfold for both.** This row cannot show over-smoothing, though: the ground truth's own acceleration averages 0.84 mm/frame^2 on these sequences, so a trajectory with no acceleration at all would score 0.84, better than the fit's 1.1 to 1.2 [bench]. The evidence that real motion was not flattened is only indirect: PA, W and WA did not get worse for HaWoR. Fast motion needs its own row.
+  - **The overlay fits better for both.** Median distance to the detector's keypoints, all 8 sequences: HaWoR 14.7 to 8.3 px, MINT 47.5 to 8.5 px [bench]. This is the quantity the fit minimises, so it shows the fit ran, not that it is right; the held-out number above is the fairer one.
+  - **The MINT rows start from my rough focal adapter, not from MINT as released.** The adapter moves each hand along the camera's z axis with one focal length, but MINT's two focal lengths disagree (790 and 595 px on the tuning sequence), so it knocks the hands off their pixels: 27.3 px median as released, 47.5 px after the adapter [bench]. So the large px gain on MINT is mostly stage 6 undoing the adapter.
+  - **It does not fix where the hand is in metres, and on the adapted MINT clips it makes depth worse** (wrist depth error +2 to +38 mm). One camera cannot tell a big hand far away from a small one close up. MINT's hand is about 6% too long on the one sequence checked (wrist to middle fingertip 184 mm against 172 mm ground truth; HaWoR 177 mm) [bench], so matching the 2D keypoints with that hand pushes it away. The fix has to come from outside: a depth term, or a measured hand size.
+- **Limits:**
+  - 8 short sequences; settings chosen on one of them.
+  - OakInk2's frames are unevenly spaced and the smoothness term treats them as even.
+  - The detector's keypoints sit a few pixels from the projected ground truth in a consistent way: 6 to 11 px lower in all 8 sequences, and sideways by about -7 px for left hands and +7 px for right [bench]. HaWoR's projection shows the same offset on the sequence checked. Not explained yet. The sideways part flips with the hand, which points to a difference in where each source puts a joint; the downward part does not, which could be that or the camera calibration. It caps how low the px column can go and is worth roughly 9 mm of camera-frame error [calc].
+  - Frames with no detection (hands out of view) get only the smoothness and anchor terms. Infilled hands are still about 25 cm wrong.
+
 ### Stage 7: retarget and scene build
 
 - **In:** stage 6 output. **Out:** a MuJoCo model per clip (human scaled to the estimated body, objects, surfaces) and a reference trajectory in that model's joint coordinates.
@@ -358,6 +393,119 @@ Candidates for stage 8, with two separate questions: does it avoid Isaac, and do
   - "Rivals stereo": the only egocentric stereo pair with mocap ground truth.
   - The hand-shape ablation: only HOT3D ships each participant's hand scan.
   - Direct comparison with HaWoR's world-frame and infiller numbers, which are on HOT3D.
+- **I3 reproduction target and protocol (Proposed; written 1 Dec 2026 before any number was computed).**
+  - **Target:** HaWoR's own row in its Table 1, "camera-frame comparison ... on the DexYCB test dataset" [src: arXiv 2501.02973 v1, Table 1, read 1 Dec 2026]. PA-MPJPE in mm and AUC:
+
+    | Frames | PA-MPJPE | AUC |
+    |---|---|---|
+    | All | 4.76 | 90.5 |
+    | 50–75% occluded | 5.03 | 89.9 |
+    | 75–100% occluded | 5.07 | 89.9 |
+
+  - **Tolerance:** within 0.25 mm on each of the three PA-MPJPE figures and within 0.5 on each AUC. The next method in that table, WiLoR, is at 5.01 mm, and HaWoR is built on WiLoR's frozen backbone, so a wider band could not tell a working HaWoR from a degraded one.
+  - **What the paper does not state, and what is assumed instead.** Each is one knob. They are fixed here so the run can't be tuned towards 4.76. If the first run misses, the miss is reported and one knob at a time is varied, visibly.
+
+    | Not stated in the paper | Assumed | Why |
+    |---|---|---|
+    | Which split | `s0`, `test` | The default in the authors' fork of the DexYCB toolkit (`examples/evaluate_hpe.py`) |
+    | Where hand boxes come from | Ground-truth 2D joints: the tight box around them, widened by 20% of its width and height on each side, clipped to the image | This is the authors' own ground-truth box rule in `detect_track_gt` (their HOT3D eval). A detector's misses would become missing predictions |
+    | Camera intrinsics | DexYCB's own per-camera values: focal = mean of fx and fy, centre = (ppx, ppy) | HaWoR takes one focal length |
+    | Clips | Each (sequence, camera) pair is one video. Runs of consecutive frames with a labelled hand go through `model.inference` as the demo does (16-frame windows) | HaWoR's own chunking rule |
+    | Left hands | Included, mirrored by HaWoR's own `do_flip` path, with its left-hand MANO | The split has both |
+    | Which frames are scored | Every test frame with a labelled hand that gets a box. A prediction is required for every one of those; coverage is asserted at 100%. **Amended 2 Dec 2026, after the first full run crashed.** No full-split number existed yet, but the one-subject pilot had been seen (5.31 mm on subject 03, above the target), and this amendment removes hard frames, so it moves the number in the convenient direction. Its effect is measured on the pilot and reported with the result. The rule: a frame gets a box only if at least 2 of its 21 joints project inside the image. DexYCB labels the hand in every camera, including cameras where it is out of view, and the box there is empty. The 2-joint rule is the authors' own, from the same `detect_track_gt`. Those frames get no prediction and are not scored; their count is reported | The authors' eval code silently skips frames with no prediction, so their published number most likely excludes the same frames (inferred: their DexYCB inference code is not released) |
+    | Occlusion bins | The authors' fork: the share of the 21 joints that project inside the grasped object's 2D hull and lie behind it | It is their code; the paper does not define the bins |
+
+  - **Result of the primary run (2 Dec 2026) [bench].** 77,004 frames scored: every frame that got a box. 1,764 of the 78,768 labelled test frames (2.2%) have fewer than 2 joints in the image and were not scored.
+
+    | Frames | n | Ours, PA-MPJPE mm | Authors' toolkit, same predictions | Paper | Gap | Within 0.25 mm |
+    |---|---|---|---|---|---|---|
+    | All | 77,004 | 4.517 | 4.517 | 4.76 | −0.24 | yes |
+    | 50–75% occluded | 6,279 | 4.766 | 4.766 | 5.03 | −0.26 | no, by 0.01 |
+    | 75–100% occluded | 1,771 | 4.745 | 4.745 | 5.07 | −0.32 | no, by 0.07 |
+
+    AUC: 90.97, 90.47, 90.51 against the paper's 90.5, 89.9, 89.9 (gaps +0.47, +0.57, +0.61; tolerance 0.5).
+    - **Our metric code agrees with the authors' toolkit to three decimals** on PA-MPJPE, AUC and root-relative error, on all three sets of frames. That is the part of I3 that says the harness computes what the paper computes.
+    - **The published row is not reproduced within the tolerance set beforehand.** All three figures come out lower (better) than the paper by 0.24 to 0.32 mm. The headline figure is inside the band and the two occlusion bins are just outside it.
+    - **Nothing looks broken** [bench]. Root-relative error is 10.8 mm (a unit or mirroring error would show there). The strict, no-reflection PA-MPJPE equals the standard one. Left hands 4.63 mm, right hands 4.41 mm. Subjects range from 4.11 to 5.30 mm, cameras from 4.28 to 4.83 mm. Frames with the whole hand in view score 4.41 mm, frames with part of it out of view 5.70 mm.
+    - **The amendment is not what moved the number.** On the pilot subject, scoring the excluded frames too moves 5.294 to 5.311 mm (93 of 9,800 frames). If the 1,764 excluded frames of the full split scored 7.1 mm, as the pilot's did, the headline would be about 4.58 mm [calc], still below the paper.
+    - **Likeliest cause:** ground-truth boxes are an easier input than a detector's, and the paper's own pipeline uses a detector. This is variant (a) in the miss policy below. It was run, and it is the cause: see the next result.
+    - Predictions, the index, the toolkit's log and the scores are on the filesystem at `outputs/hawor/dexycb-s0-test/`.
+  - **Result of variant (a), detector boxes (2 Dec 2026) [bench].** Same split, same code, same metric; the only change is that HaWoR's own detector and tracker find the hand, as its demo does, in place of ground-truth boxes. The detector found the labelled hand in 74,633 of the 78,768 labelled frames (94.8%); the rest have no prediction and are not scored, which is what the authors' evaluator does with them.
+
+    | Frames | n | Ours, PA-MPJPE mm | Authors' toolkit | Paper | Gap | AUC, ours | AUC, paper |
+    |---|---|---|---|---|---|---|---|
+    | All | 74,633 | 4.737 | 4.737 | 4.76 | −0.02 | 90.53 | 90.5 |
+    | 50–75% occluded | 6,196 | 5.087 | 5.087 | 5.03 | +0.06 | 89.83 | 89.9 |
+    | 75–100% occluded | 1,766 | 5.024 | 5.024 | 5.07 | −0.05 | 89.95 | 89.9 |
+
+    - **With detector boxes, all three published figures are reproduced to within 0.06 mm and 0.1 AUC.** That is well inside the 0.25 mm band, and it is the outcome the miss policy named as likeliest before the run.
+    - **How to read the two runs together.** The primary run, as specified beforehand, did not reproduce the row: it was 0.24 to 0.32 mm better than the paper, because ground-truth boxes are an easier input than a detector's. The variant shows the paper's protocol used a detector, and under that protocol our harness gives the paper's numbers. The primary run is not relabelled: it stays recorded as a miss of the protocol as first written, and the first-written protocol was wrong about the box source.
+    - **A useful by-product:** on DexYCB, perfect boxes are worth about 0.2 to 0.3 mm of PA-MPJPE to HaWoR, and its detector loses 5% of the frames.
+    - **Variant (b) (HaWoR's default focal handling) was not run.** Variant (a) already accounts for the gap, so (b) would cost GPU hours to explain nothing.
+    - **Cost:** 2.5 hours of GPU, not the 75 minutes the policy assumed. The detector runs frame by frame, and the box was shared with the OakInk2 runs for part of it.
+    - Predictions and scores are on the filesystem at `outputs/hawor/dexycb-s0-test-detector/`.
+  - **If the first full run misses the tolerance (written 2 Dec 2026, before the full-split number):**
+    1. First the breakdowns that cost nothing, from the saved predictions: per subject, per camera, left against right. The pilot's left hands were 0.45 mm worse than its right hands, so if that holds, the left-hand path is looked at first.
+    2. Then at most two reruns of about 75 GPU minutes each, in this order: (a) boxes from a detector (HaWoR's own WiLoR detector) in place of ground-truth boxes; (b) HaWoR's default focal handling (no intrinsics passed) in place of DexYCB's intrinsics. Neither replaces the primary run; each is reported as a variant.
+    3. Past that, I3 is recorded as not reproduced, with the gap, and work moves on.
+  - **What is scored:** the network's camera-space output. No SLAM, no infiller.
+  - **Our code, not only theirs:** PA-MPJPE and AUC (0 to 50 mm, 100 steps) are written in `pipeline/` and must agree with the authors' toolkit on the same predictions. Root-relative MPJPE is reported next to PA-MPJPE, because Procrustes alignment hides a unit error and may hide a mirrored hand.
+  - **Scope:** DexYCB only. The ARCTIC and OakInk2 loaders are not part of this run.
+- **OakInk2 pilot protocol (Proposed; written 2 Dec 2026 before any OakInk2 frame was looked at or scored).** DexYCB above only checks that the harness computes what papers compute. It is not used to rank candidates: HaWoR lists DexYCB in its training data and the protocol there hands it ground-truth boxes. OakInk2 is the first set for real rows: egocentric, open, and not in HaWoR's stated training data.
+  - **Sample:** 8 of the 627 sequences, 12.6 GB. Rule: in each of the four scenes, the two sequences whose image tarball is nearest that scene's 25th-percentile size. Chosen from file sizes alone. It leans towards shorter sequences on purpose, to keep SLAM memory and box time down, so it under-represents the longest tasks.
+  - **Input to the candidate:** the egocentric camera's frames as a 30 fps video, and nothing else from the dataset except the focal length (the real pipeline will know its camera, U2). Hands are found by the candidate's own detector, not from ground truth.
+  - **Ground truth:** hand joints from the dataset's MANO parameters through the dataset toolkit's own MANO settings; the egocentric camera's per-frame pose.
+  - **Rows:** PA-MPJPE; world error over 100-frame segments, aligned on the first frames (W-MPJPE) and on the whole segment (WA-MPJPE), as `research/defining-metrics.md` proposes; camera trajectory error. Each hand row is split by where the estimate came from (detected, infilled), and the share of frames with no estimate is reported.
+  - **These rows are unanchored.** No published number exists for any candidate on this sample, so nothing here can be checked against a paper. The DexYCB reproduction is what says the metric code is right.
+  - **Result (2 Dec 2026) [bench]: two hand candidates, HaWoR and MINT, on the 8 sequences.** 6,156 frames, 12,312 hand-frames; the ground-truth hand is in view in 8,980 of them and out of view in 3,332. All figures in mm unless marked. This is a pilot on 8 short sequences from one dataset: it is enough to see large differences, not to pick a candidate (Review 1).
+
+    Same hand-frames for both (so neither is scored on an easier set). World rows are fitted only on the frames of their own row:
+
+    | Hand-frames | Candidate | PA-MPJPE | Pixel error, median | Camera-frame error | Wrist depth error | W-MPJPE | WA-MPJPE |
+    |---|---|---|---|---|---|---|---|
+    | In view, both estimated from the image (8,027) | HaWoR | 7.6 | 19.5 px | 82 | +54 | 41 | 23 |
+    | | MINT | 7.2 | 29.4 px | 167 | +144 | 61 | 31 |
+    | Out of view, both give an estimate (3,089) | HaWoR | 14.2 | — | 585 | +252 | 272 | 156 |
+    | | MINT | 13.9 | — | 573 | +319 | 245 | 103 |
+
+    Camera, per sequence (path lengths 0.5 to 1.6 m):
+
+    | Candidate | Trajectory error after a rigid fit | Scale of its trajectory against ground truth | Focal length it used (true: 606 px) |
+    |---|---|---|---|
+    | HaWoR (masked DROID-SLAM, Metric3D scale) | 3 to 25 | 0.82 to 1.02 | 606, given |
+    | MINT (its own camera head) | 28 to 61 | 0.56 to 1.18 | 608 to 1,015, its own estimate |
+
+    Coverage, of the 8,980 in-view hand-frames: HaWoR estimated 89.4% from the image, infilled 9.6% and had nothing for 1.0%. MINT flagged the hand present in 99.9%.
+
+    What the rows say:
+    - **Finger pose is the easy part, and the two are level** (7.6 and 7.2 mm). Without the five fingertips, where candidate and dataset use different mesh vertices, 5.9 and 5.5 mm.
+    - **Where the hand is, in metres, is the hard part.** World error over 100 frames is 41 mm (HaWoR) and 61 mm (MINT) fitted on the first two frames, and 23 and 31 mm with the whole segment fitted. "mm accurate" (W-MPJPE under 10 mm, `research/defining-metrics.md`) is not met by either.
+    - **MINT's depth error is mostly its focal-length estimate, and that estimate is unreliable.** MINT cannot be given a focal length; it predicts one. The protocol above said every candidate gets the focal length, and MINT cannot take it, so its raw depth row is not like-for-like with HaWoR's. Four ways of running it, each against HaWoR on the same in-view hand-frames:
+
+      | MINT run | Focal length it ended up with (true: 606 px) | Camera-frame error | Wrist depth error | W-MPJPE | WA-MPJPE |
+      |---|---|---|---|---|---|
+      | Clip as it is. MINT stretches every frame to 518×378, so a 16:9 clip reaches it distorted | 608 to 1,015 across, 458 to 765 down: the two disagree by a third | 167 | +144 | 61 | 31 |
+      | Padded with black bars to MINT's own shape | 540 to 887, the two agree | 165 | +141 | 56 | 28 |
+      | Centre-cropped to MINT's own shape (loses the sides; 7,859 hand-frames) | 439 to 803, the two agree | 119 | +83 | 61 | 31 |
+      | Clip as it is, then each hand's depth rescaled to the true focal length (Proposed adapter, `to_clip.py --focal`) | 606, given | 67 | −12 | 50 | 25 |
+      | HaWoR, for reference (true focal length given) | 606, given | 82 | +54 | 41 | 23 |
+
+      - Giving MINT frames in its own shape fixes the disagreement between its two focal lengths, so that part was caused by how it was fed. It does not fix the estimate: with correctly shaped frames it is still anywhere from 0.72 to 1.46 times the true value across these 8 sequences.
+      - With the true focal length applied afterwards, MINT's hands sit closer to the right depth than HaWoR's (67 against 82 mm in the camera frame). Its world error stays a little worse (50 against 41 mm), because its camera trajectory is not corrected by that rescale.
+      - The rescale is an approximation written tonight, not a property of MINT: it moves each hand along the viewing axis and leaves rotation, finger pose and the camera path alone.
+    - **HaWoR's camera is closer to metric than MINT's**, for the same reason in part: HaWoR was given the true focal length. MINT's own README says its released trajectories are scale-enlarged.
+    - **A hand that is out of view is placed about 25 cm wrong in the world by both** (W-MPJPE 272 and 245 mm), with HaWoR's infiller and with MINT's always-on output. This is the occlusion claim's baseline: neither candidate's own fill is usable as it stands, which is what stage 5 is for.
+    - **HaWoR's detector misses hands that are in view.** It estimated only 89% of in-view hand-frames from the image. In one sequence it detected the right hand in 188 of 699 frames.
+    - **HaWoR emitted NaN on 212 hand-frames it flagged valid** (one sequence, all in infilled spans). The clip validator caught it; the adapter now marks such frames missing and counts them.
+    - **A scoring mistake found and fixed the same night.** The world rows were first fitted on every frame with an estimate, infilled ones included, and only then split by row. That let a bad start to a segment spoil the from-image rows: the first version of this table said 80 and 93 mm where it now says 41 and 61.
+
+    Limits of this result:
+    - 8 sequences, picked for being short. Unanchored: no published number exists to check any of these rows against.
+    - This camera's true focal length (606 px) happens to sit next to HaWoR's built-in default (600 px). The pilot says nothing about how HaWoR behaves when the focal length it is given, or assumes, is wrong.
+    - Whether OakInk2 is in MINT's training data was not checked. HaWoR's paper lists HOT3D, ARCTIC, DexYCB and HO3D, not OakInk2 [src: arXiv 2501.02973 v1, Section 8.1].
+    - Observed-against-inferred here is each candidate's own flag (HaWoR: detected or not; MINT: its presence score). "Out of view" comes from ground truth: fewer than 11 of the 21 joints project into the image. Fully hidden but in-view hands (I11c) are not separated out yet.
+    - OakInk2's video frames are not evenly spaced (the mocap frame step between video frames varies from 2 to 7 ticks of 120 Hz), so nothing about jitter or acceleration is reported.
+    - Scores, clips, ground truth and both candidates' overlay videos are on the filesystem at `outputs/oakink2-pilot/`; three sequences' overlays are on the Mac in `xray-rebuild/outputs/oakink2-pilot/`.
 - **Metrics:**
 
 | Metric | What it tells you |
@@ -416,7 +564,7 @@ These produce a system that runs end to end and is scored. They do not make it g
 |---|---|---|
 | U1 | The 100 clips. Source is decided: own recordings. Still open: the task list, clip length, and recording them | Sets the tasks and the difficulty. The task list decides how hard stages 4 and 8 are |
 | U2 | Camera and mount | Affects stages 1 and 3 directly |
-| U3 | Accounts and licence acceptance: MANO, SMPL-H, SMPL-X, ARCTIC, DexYCB, gated Hugging Face models. OakInk2 needs none. HOT3D later | Sign-ups are personal agreements |
+| U3 | Accounts and licence acceptance: MANO, SMPL-H, SMPL-X, ARCTIC, gated Hugging Face models. OakInk2 and DexYCB need none (DexYCB is an open download under CC BY-NC 4.0; checked 1 Dec 2026). HOT3D later | Sign-ups are personal agreements |
 | U4 | Lambda machines and budget | The user's account and money. No costs are estimated in this doc |
 | U5 | ~~The reference image for the MuJoCo scene~~ Supplied 30 Nov 2026 (Markov video 1, see section 1). Physics and objects kept (open question 9) | Decides how much of stages 4 and 8 deliverable B needs |
 | U6 | What the post claims, and its name | Public statement under the user's name |

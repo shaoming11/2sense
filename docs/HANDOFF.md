@@ -327,6 +327,17 @@ The user wants two stock FlexiTac pads on an SO-101 gripper, read by the STM32 t
 - Wants a recommendation, and will order on it. So say "do not order yet" when that is true, and say what is unverified.
 - Treats nothing as fixed. Propose better options even when they overturn earlier choices, and mark them Proposed until agreed.
 
+## A second project in this repo: `xray-rebuild/` (state 2026-12-02)
+
+Separate from the glove hardware. Start from `xray-rebuild/README.md`; this is only a pointer.
+
+- **What it is:** a rebuild of egocentric video to 3D hands and body, replayed in MuJoCo. No tool is chosen for any stage; an eval picks.
+- **What has been run:** two hand candidates (HaWoR, MINT) on a rented Lambda A100 box. The metric code was checked against HaWoR's published DexYCB row, and both candidates were scored on 8 OakInk2 sequences. Results: `xray-rebuild/xray-rebuild-project.md`, "Stage E: eval". What is on the box and how it was built: `xray-rebuild/gpu-workflow.md`, sections 10 and 11.
+- **Stage 6, hands only, version 0 exists (2 Dec):** `xray-rebuild/pipeline/stage6_hands.py` with `kp2d_mediapipe.py`, `mano_torch.py` and `render_compare.py`. It runs on the Mac in the uv environment `xray-rebuild/outputs/envs/stage6` (gitignored; Python 3.11, torch, mediapipe 0.10.14) and needs the MANO files (`~/Downloads/xray-models/mano_v1_2.zip`, unzipped outside the repo). Results and limits: project doc, Stage 6. The 8 OakInk2 pilot sequences (video, ground truth, clips) are now also on the Mac under `xray-rebuild/outputs/oakink2-pilot/`.
+- **Committed to `main` on 2 Dec 2026, not pushed.** Scripts are under `xray-rebuild/box/` and `xray-rebuild/pipeline/`; results under `xray-rebuild/outputs/` are gitignored and live only on the Mac and the Lambda filesystem.
+- **The box bills until the user terminates it** in the Lambda dashboard. Everything worth keeping is on the Lambda filesystem `shao` (weights, built images, results, logs); datasets on the box's own disk are re-downloadable.
+- **Waiting on the user:** Review 1 (reading the results and picking candidates), the ARCTIC login, the Discord webhook for alerts, and the commit question.
+
 ## Repo housekeeping at handoff
 
 - All of the 2026-11-23 session is committed on `main` and pushed. The branch `claude/glove-model-so101-firmware` holds the same work and can be deleted.
