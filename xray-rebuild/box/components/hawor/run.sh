@@ -15,6 +15,7 @@
 #   /data          ~/xray/datasets on the box (root disk), read-only
 #   /src           ~/xray/src on the box (other repos' checkouts), read-only
 #   /licensed      the filesystem's licensed/ folder (MANO and so on), read-only
+#   /licensed_local  ~/xray/licensed_local on the box's own disk (SMPL-H, SMPL-X), read-only
 # XRAY_PYTHONPATH, if set, becomes PYTHONPATH inside the container.
 set -euo pipefail
 
@@ -24,7 +25,7 @@ XRAY_HOME="${XRAY_HOME:-$HOME/xray}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 W="$XRAY_FS/weights/hawor"
 MANO="$XRAY_FS/licensed/mano"
-mkdir -p "$XRAY_FS/outputs/hawor" "$XRAY_HOME/scratch"
+mkdir -p "$XRAY_FS/outputs/hawor" "$XRAY_HOME/scratch" "$XRAY_HOME/licensed_local"
 
 mounts=(
   -v "$W/weights:/opt/HaWoR/weights"
@@ -37,6 +38,7 @@ mounts=(
   -v "$XRAY_HOME/datasets:/data:ro"
   -v "$XRAY_HOME/src:/src:ro"
   -v "$XRAY_FS/licensed:/licensed:ro"
+  -v "$XRAY_HOME/licensed_local:/licensed_local:ro"
   -e PYTHONPATH="${XRAY_PYTHONPATH:-}"
   -e TQDM_DISABLE=1
 )
