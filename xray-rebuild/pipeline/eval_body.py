@@ -55,11 +55,12 @@ def main():
     ap.add_argument("--cond", required=True)
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--out")
+    ap.add_argument("--reference", default=REFERENCE, help="sequence the fixed pose is taken from")
     ap.add_argument("--fill_clips", nargs="*", default=[],
                     help="clip folder names whose wrist joint is scored on the frames where the wrist was not given")
     args = ap.parse_args()
 
-    fixed = np.nanmedian(gt_cam(os.path.join(args.work, REFERENCE)), axis=0)        # (22, 3)
+    fixed = np.nanmedian(gt_cam(os.path.join(args.work, args.reference)), axis=0)        # (22, 3)
     tot = {}
     per_seq = {}
     stash = {}

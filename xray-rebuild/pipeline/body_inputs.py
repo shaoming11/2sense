@@ -36,9 +36,20 @@ Y_UP_TO_Z_UP = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1.
 FOOT_JOINT_ABOVE_FLOOR = 0.03      # [est] SMPL foot joint height when standing
 
 
-def gt_floor_y(body):
-    feet = body["body_joints_world"][:, [10, 11], 1]
-    return float(np.nanpercentile(feet, 1)) - FOOT_JOINT_ABOVE_FLOOR
+def up_to_z(gt):
+    """4x4 rotation taking the ground-truth world to a z-up world. OakInk2 is y-up, ARCTIC z-up."""
+    up = np.asarray(gt["up_axis"], dtype=float) if "up_axis" in gt.files else np.array([0, 1.0, 0])
+    if abs(up[2] - 1) < 1e-6:
+        return np.eye(4)
+    if abs(up[1] - 1) < 1e-6:
+        return Y_UP_TO_Z_UP.copy()
+    raise ValueError("unhandled up axis %s" % up)
+
+
+def gt_floor(body, U):
+    """Floor height along up, from the body's feet."""
+    feet = body["body_joints_world"][:, [10, 11]].astype(float) @ U[:3, :3].T
+    return float(np.nanpercentile(feet[..., 2], 1)) - FOOT_JOINT_ABOVE_FLOOR
 
 
 def cam_to_head_from_gt(gt, body):
@@ -75,17 +86,23 @@ def main():
     gt = np.load(os.path.join(args.seq, "gt.npz"))
     body = np.load(os.path.join(args.seq, "body_gt.npz"))
     T = len(gt["frame_ids"])
-    floor_y = gt_floor_y(body)
+    U = up_to_z(gt)
+    floor = gt_floor(body, U)
     gt_Twc = np.linalg.inv(gt["cam_T_cam_world"])
+    size = (int(round(gt["cam_K"][0, 0, 2] * 2 / 8) * 8), int(round(gt["cam_K"][0, 1, 2] * 2 / 8) * 8))
+    if os.path.exists(os.path.join(args.seq, "video.mp4")):
+        import cv2
+        cap = cv2.VideoCapture(os.path.join(args.seq, "video.mp4"))
+        size = (int(cap.get(3)), int(cap.get(4)))
 
     if args.cond.startswith("oracle"):
-        M = Y_UP_TO_Z_UP.copy()
-        M[2, 3] = -floor_y
+        M = U.copy()
+        M[2, 3] = -floor
         Twc = gt_Twc
         wrist = np.tile(np.eye(4), (T, 2, 1, 1))
         wrist[:, :, :3, :3] = body["wrist_R_world"]
         wrist[:, :, :3, 3] = body["body_joints_world"][:, [20, 21]]
-        visible = in_view(gt, 848, 480) & np.isfinite(wrist).all(axis=(2, 3))
+        visible = in_view(gt, *size) & np.isfinite(wrist).all(axis=(2, 3))
         calib = cam_to_head_from_gt(gt, body) if args.cond == "oracle" else np.load(args.calib)
     else:
         import gravity_plane
@@ -99,7 +116,7 @@ def main():
         M = regravity_clip.frame_from_plane(r["up_world_fused"], r["plane_d_world"], a["cam_T_world_cam"][0])
         Twc = a["cam_T_world_cam"]
         # Floor: the true height of the first camera above the true floor (an oracle; see the docstring).
-        true_height = gt_Twc[0, 1, 3] - floor_y
+        true_height = (U @ gt_Twc[0])[2, 3] - floor
         M[2, 3] += true_height - (M @ Twc[0])[2, 3]
         wrist = np.tile(np.eye(4), (T, 2, 1, 1))
         ok = np.isfinite(a["hand_joints"]).all(axis=(2, 3)).T                 # (T, 2)

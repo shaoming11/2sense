@@ -275,6 +275,20 @@ Each stage: what goes in, what comes out, how it is built, how it is checked, wh
   - **The last seen hand tells you little once it leaves view**: both hand-only fills (515 and 585 mm) are worse than even the table-pose constant (442).
   - **"Wrist given" at 98 mm is HaWoR's depth error passing straight through**: the candidate keeps the wrists it is given.
 - **Seeds:** the candidate samples from a diffusion model, so the "ours" condition was run with three seeds (42, 1, 2). Elbows 140, 138, 139 mm; unseen wrists 363, 364, 366 mm [bench]. The conclusions do not hinge on one sample.
+- **The same run on ARCTIC (2 Dec, nothing re-tuned)** [bench]. Reference sequence for the fixed pose and the shared calibration: `s01__box_grab_01`, left out. Mean mm, camera frame:
+
+  | | Oracle inputs, 14 sequences | Oracle, shared calibration | Ours, 11 sequences | Fixed pose | Resting pose |
+  |---|---|---|---|---|---|
+  | Elbows, all frames | 66 | 64 | 113 | 136 | |
+  | Elbows, wrist given | 49 | 44 | 77 | | |
+  | Elbows, wrist not given | 145 | 156 | 212 | 247 to 301 | 191 to 214 |
+  | Wrists, wrist not given | 276 | 309 | 394 | 415 to 511 | 354 to 371 |
+
+  Unseen wrists with our inputs, same 4,478 hand-frames: body candidate 394; blend 355; frozen hand 358; resting constant 371.
+  - **With perfect inputs the candidate is good here, and beats the resting constant** (unseen wrists 276 against 354; elbows 66 against 136 for a fixed pose). On OakInk2 it lost to the resting constant even with perfect inputs. So that OakInk2 result does not generalise: whether a learned body beats a constant depends on how repetitive the dataset's resting posture is.
+  - **With our inputs it falls apart:** elbows 113 mm, only 17% below the fixed pose, which **fails rule 1's 20% bar**; unseen wrists are worse than every alternative. Three of the 14 sequences could not be run at all because the gravity fit produced no plane.
+  - **The cause is the inputs, not the body model.** Oracle 66 against ours 113 mm, where on OakInk2 the two were 128 and 140. ARCTIC is where HaWoR's camera path and the gravity fit break (see the ARCTIC block under Stage E), and the body candidate inherits that.
+  - **So the stage 3 verdict so far is: the candidate works when its head path is right, and stage 1 is what stands between us and that.**
 - **Limits:** floor height from ground truth in every condition; everyone in OakInk2 stands at a table, so walking, sitting and reaching far are untested; the fixed-pose baseline and the calibration come from one recording; the candidate is fed frames as an even 30 fps although OakInk2's video frames are unevenly spaced.
 - **Known weakness of the ground truth:** the body fit's wrist ROTATION differs from HaWoR's hand rotation by a steady 20 to 24 degrees per recording and hand, about a different axis each time, with only 5 to 7 degrees left once that constant is removed [bench, two sequences]. The hands were fitted separately from the body, so the body fit's wrist twist is probably the loose one [est]. Positions are scored, not rotations.
 - **Risk:** EgoAllo expects Aria-quality SLAM, and only loads Aria files as released. Our trajectories will be noisier and may have wrong scale. The legs are a guess from head motion and should be treated that way.
@@ -696,7 +710,13 @@ The pilot sample was grown from 8 to 24 sequences with the same rule (six per sc
   2. **Both too far: yes, but by much less.** +17 and +27 mm against about +60 mm on OakInk2. So the size of the depth bias depends on the dataset (camera, hand size, distance), and the +60 mm should not be quoted as a property of the candidates.
   3. **Stage 6 removes jitter and does not fix depth: yes.** Acceleration error falls more than sixfold for both. Wrist depth gets worse for both (+17 to +33, +30 to +42 mm), more clearly than on OakInk2, and HaWoR's camera-frame error rises from 63 to 68 mm. The fit trades a little depth for the smoothness and 2D terms; that is a cost of this version, and it argues for holding depth harder until there is real depth evidence.
   4. **No hand-only fill beats the trivial ones: yes.** HaWoR's infiller is behind the blend and the frozen hand; MINT's own guess is far behind both.
-- **Not yet run on ARCTIC:** the body candidate, gravity, and the object lock. ARCTIC has what each needs (body fit, object poses with articulation, up = +z).
+- **Gravity and the camera path do NOT carry over** [bench]:
+  - **Gravity from feature tracks (HaWoR's path): 2 of 15 within 3 degrees, median 33 degrees** among the 12 that produced a plane; 3 produced almost no triangulated points. On OakInk2 it was 14 of 23 within 3 degrees.
+  - **HaWoR's camera path is much worse here.** Trajectory scale against ground truth runs from 0.10 to 2.44 (OakInk2: 0.82 to 1.02) and the rigid trajectory error reaches 249 mm (OakInk2: 3 to 25 mm on the first 8). MINT's scale is 0.11 to 0.64 on the sequences read.
+  - **Why, from looking at the frames:** in ARCTIC a large held object (a box, a laptop, a microwave) fills most of the image and moves with the hands, the forearms are bare and large in frame, and what is left of the background is a plain white table and a dark floor. HaWoR masks only the hands, so its SLAM and my feature tracks both lock onto the moving object. This is the risk written under Stage 1 ("hands and held objects must be masked out before SLAM", task I6) showing up for real.
+  - **Consequence for the rows above:** W and WA on ARCTIC (73 and 40 mm) include this camera error. The camera-frame rows (PA, px, cam, wrist depth) do not depend on the camera path and are the cleaner comparison.
+  - **So task I6 (mask the held object and forearms before SLAM) moves up.** It needs the object mask from stage 4, which is one more reason to build stage 4 next.
+- **Not yet run on ARCTIC:** the object lock. ARCTIC has what it needs (object poses with articulation).
 
 ## 5. Who does what
 
