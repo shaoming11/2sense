@@ -10,7 +10,7 @@ set -uo pipefail
 W="${1:?work folder}"; MANO="${2:?MANO folder}"; P="${3:-python3}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TUNE="scene_03__A004_da60be61"
-SEQS=$(ls -d "$W"/scene_*/ | xargs -n1 basename)
+SEQS=$(for g in "$W"/*/gt.npz; do basename "$(dirname "$g")"; done)
 for s in $SEQS; do
   d="$W/$s"
   [ -f "$d/clip_hawor/clip.npz" ] && [ -f "$d/clip_mint/clip.npz" ] || { echo "skip $s: clips missing"; continue; }

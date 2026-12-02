@@ -676,6 +676,27 @@ The pilot sample was grown from 8 to 24 sequences with the same rule (six per sc
 - **Loader:** `box/datasets/arctic/make_gt.py`. The head camera's frames are the full image at 0.3 scale (840x600) and are **undistorted** with the dataset's own 8-coefficient lens model before any candidate sees them. Hands, body and camera path come from the released ground truth; the body fit's wrists sit 15 to 24 mm from the hand fit's wrists on all 15 [bench]. World up is +z (from the body: feet to head).
 - **Frozen from OakInk2, nothing re-tuned:** HaWoR given the true focal length; MINT as released then `refocus_clip.py`; stage 6 settings; the fills; the metrics and the 100-frame segments.
 - **Reported:** the same rows as the 24-sequence block above. No tolerance is set: there is no published number for this protocol. The question is only whether each OakInk2 conclusion holds: (1) HaWoR and MINT level where the hand is seen; (2) both too far in depth; (3) stage 6 removes jitter and does not fix depth; (4) no hand-only fill beats the trivial ones.
+- **Results, 15 sequences** [bench]. Full printout: `outputs/arctic-pilot/tables.txt` (gitignored).
+
+  | 16,162 in-view hand-frames, both from the image | PA | px median | cam | wrist depth | W | WA |
+  |---|---|---|---|---|---|---|
+  | HaWoR | 7.6 | 13.8 | 61 | +17 | 73 | 41 |
+  | MINT through `refocus_clip.py` | 8.3 | 19.8 | 70 | +27 | 73 | 39 |
+
+  | Frames from the image, each candidate's own | cam | wrist depth | W | WA | acceleration error |
+  |---|---|---|---|---|---|
+  | HaWoR (16,357) | 63 | +17 | 81 | 43 | 28.0 |
+  | HaWoR + stage 6 | 68 | +33 | 79 | 38 | 2.3 |
+  | MINT (18,193) | 73 | +30 | 80 | 42 | 12.1 |
+  | MINT + stage 6 | 66 | +42 | 77 | 37 | 2.0 |
+
+  Fill row on each candidate's own unseen frames: HaWoR's infiller 340, frozen in the world 324, with the camera 333, blend 310. MINT's own 546, frozen 395, with the camera 430, blend 391. Coverage of in-view hands: HaWoR 87.1% from the image, MINT 95.8%.
+- **Do the OakInk2 conclusions hold?**
+  1. **Level where the hand is seen: yes.** PA 7.6 and 8.3 mm; here HaWoR is the slightly better one, on OakInk2 it was MINT. World error is the same (73 mm).
+  2. **Both too far: yes, but by much less.** +17 and +27 mm against about +60 mm on OakInk2. So the size of the depth bias depends on the dataset (camera, hand size, distance), and the +60 mm should not be quoted as a property of the candidates.
+  3. **Stage 6 removes jitter and does not fix depth: yes.** Acceleration error falls more than sixfold for both. Wrist depth gets worse for both (+17 to +33, +30 to +42 mm), more clearly than on OakInk2, and HaWoR's camera-frame error rises from 63 to 68 mm. The fit trades a little depth for the smoothness and 2D terms; that is a cost of this version, and it argues for holding depth harder until there is real depth evidence.
+  4. **No hand-only fill beats the trivial ones: yes.** HaWoR's infiller is behind the blend and the frozen hand; MINT's own guess is far behind both.
+- **Not yet run on ARCTIC:** the body candidate, gravity, and the object lock. ARCTIC has what each needs (body fit, object poses with articulation, up = +z).
 
 ## 5. Who does what
 
