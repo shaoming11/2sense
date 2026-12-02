@@ -82,6 +82,30 @@ def accel_errors(gt, pred):
     return out
 
 
+def fill_errors(gt, pred, observed):
+    """Error on frames the candidate did NOT see, after a rigid fit on the frames it did. (T,) mm.
+
+    Per 100-frame segment: the prediction is fitted onto the ground truth using only
+    the observed frames, and the error is read on the other frames that have an
+    estimate. This is the fill's error with the candidate's own world-frame offset
+    taken out, and without letting the fill's frames help the fit. A segment needs
+    at least two observed frames.
+    """
+    T = len(gt)
+    out = np.full(T, np.nan)
+    ok = np.isfinite(gt).all(axis=(1, 2)) & np.isfinite(pred).all(axis=(1, 2))
+    for a in range(0, T, SEGMENT):
+        seg = np.arange(a, min(a + SEGMENT, T))
+        use = seg[ok[seg] & observed[seg]]
+        score = seg[ok[seg] & ~observed[seg]]
+        if len(use) < 2 or len(score) == 0:
+            continue
+        s, R, t = fit(pred[use].reshape(-1, 3), gt[use].reshape(-1, 3), False)
+        aligned = apply(s, R, t, pred[score].reshape(-1, 3)).reshape(len(score), -1, 3)
+        out[score] = np.linalg.norm(aligned - gt[score], axis=2).mean(axis=1) * 1000.0
+    return out
+
+
 def world_hand_rows(gt, pred):
     """Per-frame W- and WA-MPJPE for one hand, both fits. gt, pred (T, 21, 3) metres."""
     return {

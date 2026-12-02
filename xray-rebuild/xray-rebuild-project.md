@@ -144,6 +144,32 @@ Each stage: what goes in, what comes out, how it is built, how it is checked, wh
 - **Limits:** MegaSaM caps output at 1000 frames, about 33 s at 30 fps **[calc]**. VGGT handles "hundreds" of frames. Longer clips need chunking.
 - **Scale:** three independent estimates, compared per clip: metric depth model, hand size (MANO with a mean adult shape), and camera height above the floor against a plausible head height. Disagreement between them is logged as a per-clip quality flag.
 - **Floor and gravity:** fit a plane to the lowest large flat region of the fused depth; gravity from the plane normal, checked against IMU where present.
+- **Gravity fit, version 0 (Proposed, 2 Dec 2026). Protocol written before any number:**
+  - **Method:** `pipeline/gravity_plane.py`. Metric3D depth per frame is unprojected to points; a plane is fitted by RANSAC; "up" is the plane's normal on the camera's side. Two estimators: (a) each frame alone, (b) points from every 10th frame fused through the candidate's camera path, one plane per clip.
+  - **Test set:** the 8 OakInk2 pilot sequences. The dominant plane there is a **table, not a floor**, so only the gravity direction is tested; floor height is not. Settings are chosen on `scene_03__A004` and reported on the other 7.
+  - **Ground truth:** OakInk2's mocap world, with up assumed to be +y [est]. The assumption is tested first by fitting the table through the ground-truth camera poses: it holds if the table normal is within 2 degrees of +y in every sequence. That the mocap's y axis is true gravity cannot be checked from the data; the 8 sequences cover 4 rooms.
+  - **Score:** per frame, the angle between predicted up and ground-truth up, both in the camera frame, so no world alignment is involved.
+  - **Tolerance (chosen here, not from a source):** fused estimator, median angle of 3 degrees or less on each of the 7 sequences. At 3 degrees a 0.5 m reach is 26 mm out of level [calc].
+  - **Result: the tolerance is missed, and the ground-truth check did not pass either** [bench]. No setting was tuned; all 8 sequences are shown, median angle to +y per frame, degrees:
+
+    | Sequence | Up-axis test: table fitted through ground-truth poses | (a) Metric3D, each frame alone | (b) Metric3D fused, HaWoR path | (b) Metric3D fused, MINT path | SLAM keyframe depth fused, HaWoR path |
+    |---|---|---|---|---|---|
+    | scene_01 A004 | 6.2 | 4.1 | 5.1 | 8.8 | 17.8 |
+    | scene_01 O001 | 3.2 | 4.0 | 9.9 | 2.5 | 4.3 |
+    | scene_02 A005 | 5.6 | 5.2 | 3.1 | 4.6 | 2.5 |
+    | scene_02 A007 | 5.2 | 5.1 | 5.3 | 6.1 | 2.6 |
+    | scene_03 A004 | 4.4 | 2.8 | 3.9 | 3.6 | 4.6 |
+    | scene_03 A007 | 4.0 | 5.2 | 5.8 | 11.0 | 2.6 |
+    | scene_04 A004 | 4.1 | 4.4 | 4.1 | 5.5 | 2.6 |
+    | scene_04 A005 | 3.3 | 3.3 | 3.4 | 5.1 | 1.4 |
+
+    - **The up-axis test fails its 2 degree bar on every sequence** (3.2 to 6.2), so by the rule above +y is not confirmed as up. But the tilt is not consistent between methods: on the same sequence the Metric3D plane and the SLAM-geometry plane lean in different directions (for example +0.08 and -0.08 along z on scene_03 A004). A real tilt of the mocap axis would show in both the same way. So the likelier reading is that the estimators are each 3 to 6 degrees off, not the ground truth [est].
+    - **Metric3D planes are biased, not just noisy.** Averaging every frame's normal over a clip still leaves 1.6 to 6.4 degrees. Monocular depth tilts the table.
+    - **The last column was added after the protocol was written**: HaWoR's SLAM keyframe depth (multi-view geometry, 6 to 14 keyframes per clip) instead of Metric3D. It is within 3 degrees on 5 of the 7 untuned sequences and fails badly on one (17.8 degrees, 17% inliers). It is the better lead, with too few keyframes to be reliable.
+    - **A single-image gravity model does not work on this view.** GeoCalib (commit 1dedb29, pinhole weights, true focal given) is a median 80 degrees off on scene_03 A004: it answers as if the camera were level, and these cameras look straight down. Its own uncertainty (0.11 rad) does not flag it [bench]. Dropped for head-mounted tabletop footage.
+    - **Camera height above the plane** agrees between HaWoR's path and the ground-truth path to within 9 cm on all 8 (for example 0.64 against 0.64 m, 0.49 against 0.40 m) [bench]. The plane is the table, so this is not floor height.
+  - **Built anyway:** `pipeline/regravity_clip.py` moves a whole clip rigidly into the fitted frame (up = +z, plane at z = 0) and names it `gravity_plane`, a new world-frame name that the validator still reports as not the spec's `gravity_floor`. Every hand and camera metric is unchanged to the last digit after the move, and the hands re-check against MANO to 0.0000 mm [bench].
+  - **What would fix it (Proposed, not built):** fit the plane to dense multi-view depth (more keyframes, or a camera candidate that saves per-frame depth), and mask hands and objects out of the fit. An IMU, where the capture device has one, settles gravity outright.
 - **Check:** camera trajectory error on ARCTIC, whose egocentric camera carries mocap markers [src: research/occlusion-datasets.md]. OakInk2 and TACO also record an egocentric camera beside mocap; whether OakInk2 ships its camera pose is not confirmed. HOT3D later (see stage E).
 - **Risk:** egocentric video is mostly hands and moving objects close to the lens. SLAM needs static background. Hands and held objects must be masked out before SLAM. DROID-SLAM has no mask input. HaWoR masks hands only, from its own camera-frame MANO fit. ViPE masks the classes it is prompted with [src: candidates doc, read 30 Nov 2026]. **Proposed:** a mask step (0b) that needs no camera pose runs before stage 1. Only the 3D parts of stages 2 and 4 need the camera, so this is not circular. See "Why masks come before SLAM" in [xray-rebuild-pipeline.md](xray-rebuild-pipeline.md).
 
@@ -258,6 +284,25 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
 - **Check:** error on ground-truth-occluded frames. Also a synthetic test: blank out hands in clips where they were visible and measure the fill against the unblanked result.
 - **Risk:** a prior produces plausible motion, not true motion. With no object signal it is a guess. The contact labels it outputs are what stage 8 leans on.
 
+#### Trivial fills and a fill metric (Proposed, built 2 Dec 2026)
+
+- **What was built:** `pipeline/fill_baselines.py` writes three fills for every frame a candidate did not estimate from the image: the last seen hand frozen in the world, frozen relative to the camera, and a straight blend to the next seen hand. `eval_clip_hands.py` gained a **fill** row: on unseen frames, world error after a rigid fit on the seen frames of the same 100-frame segment, so the fill cannot help its own alignment.
+- **Result on the 8 OakInk2 pilot sequences**, on exactly the frames each candidate filled itself [bench]:
+
+  | Fill error, mm (mean / median) | HaWoR, 2,805 hand-frames | MINT, 2,219 hand-frames |
+  |---|---|---|
+  | The candidate's own fill (HaWoR's infiller; MINT's prediction with presence off) | 304 / 234 | 497 / 530 |
+  | Last seen hand, frozen in the world | 313 / 219 | 335 / 333 |
+  | Last seen hand, riding with the camera | 330 / 255 | 362 / 364 |
+  | Blend from last seen to next seen | 284 / 189 | 328 / 309 |
+  | For scale: the TRUE last seen hand frozen in the world (all infilled frames) | 195 / 68 | 302 / 296 |
+
+- **What it shows:**
+  - **Neither candidate's fill beats doing nothing.** HaWoR's infiller is level with freezing the hand and worse than a straight blend. MINT's out-of-view predictions are clearly worse than freezing.
+  - **Freezing cannot be the answer either.** Even with a perfect last-seen hand it is 20 to 30 cm off on average, because the hands really do travel that far while unseen. HaWoR's gaps are mostly short (median 2 frames, 90% under 50); MINT's are long (median 62).
+  - **So the missing information has to come from outside the hand track**: the arm and body (stage 3), or the object being held (stage 4). The grasp-lock candidates need object poses, which do not exist yet.
+- **Limits:** 8 short tabletop sequences. "Unseen" is each candidate's own flag, so the two columns are different frames and are not a ranking. Hands hidden but still in view (task I11c) are not separated out.
+
 ### Stage 6: global solve
 
 - **In:** everything above. **Out:** one smooth, consistent trajectory for hands, body, camera and objects.
@@ -309,6 +354,11 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
   - OakInk2's frames are unevenly spaced and the smoothness term treats them as even.
   - The detector's keypoints sit a few pixels from the projected ground truth in a consistent way: 6 to 11 px lower in all 8 sequences, and sideways by about -7 px for left hands and +7 px for right [bench]. HaWoR's projection shows the same offset on the sequence checked. Not explained yet. The sideways part flips with the hand, which points to a difference in where each source puts a joint; the downward part does not, which could be that or the camera calibration. It caps how low the px column can go and is worth roughly 9 mm of camera-frame error [calc].
   - Frames with no detection (hands out of view) get only the smoothness and anchor terms. Infilled hands are still about 25 cm wrong.
+- **Depth term: measured, not built.** Before writing it, Metric3D's depth was read at the ground-truth joints' pixels (`outputs/oakink2-pilot/depth_at_hand.py`, 8,924 in-view hand-frames, 5x5 patch median) [bench]:
+  - Its error at the hand is +60 mm mean, +45 mm median, with a 109 mm interquartile range. Per sequence the bias runs from 0 to +134 mm.
+  - The candidates' own wrist depth error is +60 to +70 mm. So Metric3D is not clearly better, and its error changes from clip to clip. A depth term fed by it would swap one bias for another, so it was not added.
+  - Part of the bias is expected: the joint sits about 1 cm under the skin, which would make the reading too near, not too far, so the model's true overshoot is a little larger than these numbers [est].
+  - Depth at the hand needs a different source: stereo or a depth sensor at capture, or a known hand size.
 
 ### Stage 7: retarget and scene build
 

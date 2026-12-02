@@ -51,6 +51,8 @@ OBSERVED_FROM = SOURCE_IMAGE_INTERP
 
 WORLD_FRAMES = {
     "gravity_floor": "gravity along -z, floor at z = 0 (section 3.1)",
+    "gravity_plane": "gravity along -z, the clip's dominant flat surface at z = 0; that surface may be a "
+                     "table, so floor height is not known",
     "slam_first_camera": "the SLAM frame: the first camera's pose is the origin; not gravity-aligned",
 }
 

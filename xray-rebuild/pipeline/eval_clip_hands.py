@@ -15,6 +15,8 @@ Hand rows, in mm, each split by where the estimate came from (clip `hand_source`
   W, WA     world-frame error over 100-frame segments (world_metrics.py), rigid fit.
             The fit uses only the frames of the row being scored
   W-sim, WA-sim   the same with a scale factor allowed (the published convention [est])
+  fill      on frames the candidate did not see: world error after a rigid fit on the
+            frames it did see, per 100-frame segment (empty on the from-image rows)
   acc       acceleration error, mm/frame^2: jitter. Frames are treated as evenly spaced
 
 Coverage rows: of the frames where the ground-truth hand is in view (at least half
@@ -98,6 +100,8 @@ def score_sequence(seq_dir, clip_name):
     rows["px"] = px
     depth = pred_cam[..., 0, 2] - gt_cam[..., 0, 2]          # wrist depth error, signed, mm
     rows["dz"] = depth * 1000
+    rows["fill"] = np.stack([world_metrics.fill_errors(gt["hand_joints_world"][k], a["hand_joints"][k],
+                                                       src[k] >= clipdata.OBSERVED_FROM) for k in range(2)])
     inside = (uv[..., 0] >= 0) & (uv[..., 0] < w) & (uv[..., 1] >= 0) & (uv[..., 1] < h) & (gt_cam[..., 2] > 0)
     in_view = inside.sum(axis=2) >= 11
     # Ground-truth wrist speed, mm/frame, for the fast-motion rows.
@@ -191,7 +195,7 @@ def main():
         sys.exit("no sequence has a %s clip" % args.clip)
 
     names = list(GROUPS)
-    cols = ["PA", "PA-16", "px", "cam", "dz", "W", "WA", "W-sim", "WA-sim", "acc"]
+    cols = ["PA", "PA-16", "px", "cam", "dz", "W", "WA", "W-sim", "WA-sim", "acc", "fill"]
     result = {"clip": args.clip, "skipped": skipped, "sequences": {}}
     print("%-24s %-13s %7s | %s" % ("sequence", "estimate", "frames", " ".join("%6s" % c for c in cols)))
     base_cols = [c for c in cols if c not in dict((n, k) for k, n in WORLD)]
