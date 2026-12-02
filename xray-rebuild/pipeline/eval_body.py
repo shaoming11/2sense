@@ -50,6 +50,8 @@ def main():
     ap.add_argument("--cond", required=True)
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--out")
+    ap.add_argument("--fill_clips", nargs="*", default=[],
+                    help="clip folder names whose wrist joint is scored on the frames where the wrist was not given")
     args = ap.parse_args()
 
     fixed = np.nanmedian(gt_cam(os.path.join(args.work, REFERENCE)), axis=0)        # (22, 3)
@@ -85,6 +87,16 @@ def main():
             row[gname + ", wrist given"] = e[valid[:, None] & vis]
             row[gname + ", wrist not given"] = e[valid[:, None] & ~vis]
             row[gname + ", wrist not given | fixed pose"] = base[:, idx][valid[:, None] & ~vis]
+        for fc in args.fill_clips:
+            if not os.path.exists(os.path.join(seq_dir, fc, "clip.npz")):
+                continue
+            _, fa = clipdata.load(os.path.join(seq_dir, fc))
+            fT = np.linalg.inv(fa["cam_T_world_cam"])
+            fw = to_cam(fT, np.stack([fa["hand_joints"][0][:, 0], fa["hand_joints"][1][:, 0]], axis=1))
+            fe = np.linalg.norm(fw - g[:, [20, 21]], axis=2) * 1000
+            m = valid[:, None] & ~vis & np.isfinite(fe)
+            row["wrists, wrist not given | " + fc] = fe[m]
+            row["wrists, wrist not given | candidate, same frames as " + fc] = err[:, [20, 21]][m]
         per_seq[name] = {k: float(np.mean(v)) if np.size(v) else None for k, v in row.items()}
         for k, v in row.items():
             tot.setdefault(k, []).append(np.ravel(v))

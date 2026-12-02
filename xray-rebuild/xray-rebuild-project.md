@@ -237,6 +237,43 @@ Each stage: what goes in, what comes out, how it is built, how it is checked, wh
   - Everybody Tracking Every Body (multi-person, Aria)
   - EgoWholeView (six-camera rig)
 - **Check:** elbow and wrist error on a dataset with body ground truth (EgoBody or Ego-Exo4D). Wrist from the body solve must match the wrist from the hand solve.
+
+#### First body candidate run: OmniEgoCap on OakInk2 (Proposed, 2 Dec 2026). Protocol written before the pooled numbers
+
+- **Why OakInk2:** its annotation carries a full SMPL-X body fit (`raw_smplx`) beside the hands, so elbows and shoulders can be scored on the clips already in use. This was not known when the Check line above was written. The body fit's wrists sit 4 to 16 mm from the hand ground truth's wrists on all 24 sequences [bench].
+- **Candidate:** OmniEgoCap at commit fdcbd4a, its released checkpoint (CC BY-NC 4.0), defaults (optimisation on, guidance 30, seed 42). Image: `box/components/omniegocap/`. About 30 s per 1,000-frame clip on the A100 [bench].
+- **Inputs, three conditions** (`pipeline/body_inputs.py`):
+  - **oracle:** ground-truth camera path, the body fit's own wrist joints on frames where the hand is in view, this recording's own camera-to-head transform, floor from the body's feet. The ceiling.
+  - **oracle, shared calibration:** the same with the camera-to-head transform measured on one other recording (`scene_03__A004`). The headset is re-seated between recordings: the transform moves 2 to 16 degrees and 11 to 43 mm between them, and 1 to 6 degrees within one [bench].
+  - **ours:** HaWoR's camera path and wrists after stage 6 (rotation = MANO global orient, position = wrist joint, given only on frames estimated from the image), gravity from `gravity_tracks.py`, the shared calibration. **The floor height is still taken from ground truth**, because a tabletop clip does not show the floor; so this condition is not yet fully ours.
+- **Score** (`pipeline/eval_body.py`): error in the camera frame, no alignment, for head, shoulders, elbows and wrists; elbows and wrists split by whether that wrist was given on that frame.
+- **Baseline, "fixed pose":** every joint frozen at its median camera-frame position from `scene_03__A004`. That sequence is left out of every reported row, since the baseline and the shared calibration both come from it.
+- **What counts as useful (chosen here):**
+  1. Elbows: mean error at least 20% below the fixed pose, in the "ours" condition.
+  2. Wrists on frames where the wrist was NOT given: mean error below the best trivial fill from stage 5 on the same frames (wrist joint, camera frame).
+- **Results on the 23 sequences other than the reference one** [bench]. Mean error in mm, camera frame, no alignment (median in brackets):
+
+  | | Oracle inputs | Oracle, shared calibration | Ours (HaWoR + stage 6, floor from ground truth) | Fixed pose |
+  |---|---|---|---|---|
+  | Head | 8 | 26 | 26 | 26 |
+  | Shoulders | 66 | 72 | 83 | 112 |
+  | Elbows, all frames | 128 (105) | 132 (110) | 140 (105) | 215 (199) |
+  | Elbows, wrist given | 83 | 89 | 90 | |
+  | Elbows, wrist not given | 207 | 208 | 222 | 285 to 297 |
+  | Wrists, wrist given | 21 | 20 | 98 | |
+  | Wrists, wrist not given | 313 (266) | 292 (245) | 363 (312) | 442 to 458 |
+
+  Unseen wrists against the stage 5 trivial fills, same 13,230 hand-frames, our inputs: body candidate 363 (312); blend from last seen to next seen 515 (374); last seen hand frozen in the world 585 (430).
+- **Against the two rules:**
+  1. **Elbows: passed.** 140 mm against 215 mm, 35% below the fixed pose (bar: 20%).
+  2. **Unseen wrists: passed.** Below both trivial fills on mean and median. On the first 7 sequences alone the blend had the better median (174 against 270 mm); that did not hold on 23.
+- **What it shows:**
+  - **Our inputs cost little for elbows** (140 against 128 mm). The body model is the limit there, not HaWoR's camera path or wrists.
+  - **One camera-to-head calibration for every recording is enough** (elbows 132 against 128 mm), even though the headset shifts 2 to 16 degrees between recordings.
+  - **The body is the best fill so far and still not good.** With perfect inputs an unseen wrist is about 30 cm off. A fixed pose is itself better than both hand-only fills here (442 against 515 and 585), which says how little the last seen hand tells you once it leaves view.
+  - **"Wrist given" at 98 mm is HaWoR's depth error passing straight through**: the candidate keeps the wrists it is given.
+- **Limits:** floor height from ground truth in every condition; everyone in OakInk2 stands at a table, so walking, sitting and reaching far are untested; one seed; the fixed-pose baseline and the calibration come from one recording.
+- **Known weakness of the ground truth:** the body fit's wrist ROTATION differs from HaWoR's hand rotation by a steady 20 to 24 degrees per recording and hand, about a different axis each time, with only 5 to 7 degrees left once that constant is removed [bench, two sequences]. The hands were fitted separately from the body, so the body fit's wrist twist is probably the loose one [est]. Positions are scored, not rotations.
 - **Risk:** EgoAllo expects Aria-quality SLAM, and only loads Aria files as released. Our trajectories will be noisier and may have wrong scale. The legs are a guess from head motion and should be treated that way.
 
 ### Stage 4: objects and scene
