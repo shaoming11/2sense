@@ -669,6 +669,14 @@ The pilot sample was grown from 8 to 24 sequences with the same rule (six per sc
 - **Stage 5 fill row** (world error on unseen frames after a fit on the seen ones), each candidate's own unseen frames: HaWoR's infiller 374, hand frozen in the world 373, riding with the camera 384, blend 309. MINT's own 466, frozen 320, with the camera 339, blend 315. Still no fill from a hand candidate that beats the trivial ones.
 - **Gravity from feature tracks, HaWoR's path, 23 untuned sequences:** median 2.5 degrees. 14 are within the 3 degree tolerance, 5 are between 3 and 5, and 4 are worse (7.8, 8.3, 16.2, 27.5). The plane's inlier share does not separate the failures from the rest (0.33 to 0.58 against a minimum of 0.42 among the good ones), so there is still no way to flag a bad fit.
 
+#### ARCTIC as a second dataset (protocol written 2 Dec 2026, before any number)
+
+- **Why:** everything above is OakInk2, where settings were also chosen. ARCTIC is a different lab, camera, subjects and objects (two-handed manipulation of articulated objects), so it shows whether the OakInk2 conclusions carry over.
+- **Sample:** every 20th of the 338 cropped-image zips in ARCTIC's own URL list, in sorted order: 17 sequences. Two belong to subject s03, whose ground truth ARCTIC withholds, so 15 are scored. Chosen from the list's order alone.
+- **Loader:** `box/datasets/arctic/make_gt.py`. The head camera's frames are the full image at 0.3 scale (840x600) and are **undistorted** with the dataset's own 8-coefficient lens model before any candidate sees them. Hands, body and camera path come from the released ground truth; the body fit's wrists sit 15 to 24 mm from the hand fit's wrists on all 15 [bench]. World up is +z (from the body: feet to head).
+- **Frozen from OakInk2, nothing re-tuned:** HaWoR given the true focal length; MINT as released then `refocus_clip.py`; stage 6 settings; the fills; the metrics and the 100-frame segments.
+- **Reported:** the same rows as the 24-sequence block above. No tolerance is set: there is no published number for this protocol. The question is only whether each OakInk2 conclusion holds: (1) HaWoR and MINT level where the hand is seen; (2) both too far in depth; (3) stage 6 removes jitter and does not fix depth; (4) no hand-only fill beats the trivial ones.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

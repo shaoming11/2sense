@@ -29,23 +29,25 @@ esac
 XRAY_HOME="${XRAY_HOME:-$HOME/xray}"
 [ -f "$XRAY_HOME/env.sh" ] && . "$XRAY_HOME/env.sh"
 RUN="$XRAY_HOME/box/components/mint/run.sh"
-WORK="$XRAY_HOME/scratch/oakink2"
+SET="${XRAY_SET:-oakink2}"          # folder under ~/xray/scratch; XRAY_SET=arctic for the ARCTIC sample
+WORK="$XRAY_HOME/scratch/$SET"
 failed=0
-for d in "$WORK"/scene_*; do
+for d in "$WORK"/*/; do
+  d="${d%/}"; [ -f "$d/gt.npz" ] || continue
   s="$(basename "$d")"
   if [ -f "$d/clip_mint$SUF/clip.npz" ] && [ -f "$d/mint$SUF/prediction.mp4" ]; then echo "have  $s"; continue; fi
   echo "== $s $VARIANT ($(date -u +%H:%M:%S))"
   start=$SECONDS
   if [ -n "$VF" ] && [ ! -f "$d/video$SUF.mp4" ]; then
     # The scratch folder holds root-owned files from the containers, so ffmpeg runs in one too.
-    "$RUN" ffmpeg -v error -y -i "/work/oakink2/$s/video.mp4" -vf "$VF" -c:v libx264 -crf 12 -pix_fmt yuv420p \
-        "/work/oakink2/$s/video$SUF.mp4"
+    "$RUN" ffmpeg -v error -y -i "/work/$SET/$s/video.mp4" -vf "$VF" -c:v libx264 -crf 12 -pix_fmt yuv420p \
+        "/work/$SET/$s/video$SUF.mp4"
   fi
-  if "$RUN" python -m mint infer --input "/work/oakink2/$s/video$SUF.mp4" --checkpoint checkpoints/model.safetensors \
-        --output "/work/oakink2/$s/mint$SUF" --max-frames 100000 --target-fps 30 --hand-mode hard 2>&1 | grep -v '^$' | tail -3 \
-     && "$RUN" python /xray/mint/to_clip.py --pred "/work/oakink2/$s/mint$SUF/prediction.npz" \
-        --video "/work/oakink2/$s/video$SUF.mp4" --orig_size 848 480 --offset $OFF \
-        --out "/work/oakink2/$s/clip_mint$SUF" 2>&1 | grep -E 'hand frames|ERROR|frames at' ; then
+  if "$RUN" python -m mint infer --input "/work/$SET/$s/video$SUF.mp4" --checkpoint checkpoints/model.safetensors \
+        --output "/work/$SET/$s/mint$SUF" --max-frames 100000 --target-fps 30 --hand-mode hard 2>&1 | grep -v '^$' | tail -3 \
+     && "$RUN" python /xray/mint/to_clip.py --pred "/work/$SET/$s/mint$SUF/prediction.npz" \
+        --video "/work/$SET/$s/video$SUF.mp4" --orig_size ${XRAY_SIZE:-848 480} --offset $OFF \
+        --out "/work/$SET/$s/clip_mint$SUF" 2>&1 | grep -E 'hand frames|ERROR|frames at' ; then
     echo "done  $s in $((SECONDS - start)) s"
   else
     echo "FAILED $s after $((SECONDS - start)) s"
