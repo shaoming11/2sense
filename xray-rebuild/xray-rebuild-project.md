@@ -629,6 +629,36 @@ Candidates for stage 8, with two separate questions: does it avoid Isaac, and do
 - **Published number to compare against:** DewHand reports rigid-aligned world-space error of 28.4 mm on HOT3D and 36.2 mm on ARCTIC **[src: search summary of arXiv 2610.29936, not checked against the PDF]**.
 - One command runs a named pipeline configuration on a named dataset split and appends a row to a results table. Every change to any stage gets a row.
 
+#### All of the above on 24 OakInk2 sequences (2 Dec 2026)
+
+The pilot sample was grown from 8 to 24 sequences with the same rule (six per scene nearest that scene's 25th-percentile tarball size; `box/datasets/oakink2/make_sample.py`, which reproduces the first 8 with two per scene). HaWoR and MINT ran on all 24 with no failures. Nothing was re-tuned. The full printout is `outputs/oakink2-pilot/tables.txt` (gitignored). Numbers [bench]; "untuned" leaves out `scene_03__A004`.
+
+- **HaWoR against MINT, same frames** (MINT through `refocus_clip.py`):
+
+  | 22,519 in-view hand-frames, both from the image | PA | px median | cam | wrist depth | W | WA |
+  |---|---|---|---|---|---|---|
+  | HaWoR | 7.9 | 20.2 | 83 | +61 | 48 | 24 |
+  | MINT | 7.3 | 27.0 | 81 | +59 | 52 | 25 |
+
+  | 11,922 out-of-view hand-frames, both give an estimate | W | WA |
+  |---|---|---|
+  | HaWoR (its infiller) | 332 | 162 |
+  | MINT | 230 | 101 |
+
+  The two are level where the hand is seen. Both place the wrist about 6 cm too far. Coverage of in-view hands: HaWoR 92.1% from the image, MINT 99.5%.
+- **Stage 6, 23 untuned sequences, frames from the image:**
+
+  | | PA | cam | wrist depth | W | WA | acceleration error | W, fastest 10% |
+  |---|---|---|---|---|---|---|---|
+  | HaWoR | 8.2 | 113 | +86 | 83 | 38 | 16.9 | 110 |
+  | HaWoR + stage 6 | 8.0 | 112 | +90 | 76 | 34 | 1.2 | 93 |
+  | MINT | 7.5 | 95 | +69 | 61 | 30 | 9.5 | 98 |
+  | MINT + stage 6 | 7.4 | 96 | +77 | 57 | 29 | 1.1 | 90 |
+
+  Same picture as on 8: jitter down more than eightfold, world error a little better, fast frames not hurt, depth not fixed (slightly worse for both).
+- **Stage 5 fill row** (world error on unseen frames after a fit on the seen ones), each candidate's own unseen frames: HaWoR's infiller 374, hand frozen in the world 373, riding with the camera 384, blend 309. MINT's own 466, frozen 320, with the camera 339, blend 315. Still no fill from a hand candidate that beats the trivial ones.
+- **Gravity from feature tracks, HaWoR's path, 23 untuned sequences:** median 2.5 degrees. 14 are within the 3 degree tolerance, 5 are between 3 and 5, and 4 are worse (7.8, 8.3, 16.2, 27.5). The plane's inlier share does not separate the failures from the rest (0.33 to 0.58 against a minimum of 0.42 among the good ones), so there is still no way to flag a bad fit.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
