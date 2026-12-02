@@ -16,6 +16,8 @@ Conditions:
                      An upper bound: what the candidate does with perfect inputs.
   oracle_sharedcal   the same, but the camera-to-head transform comes from --calib (measured on
                      another recording). Shows what a once-per-mount calibration costs.
+  hawor_gtup         as "hawor" but with the TRUE up direction in place of the gravity fit. Separates
+                     "gravity was wrong" from "the camera path or wrists were wrong".
   hawor              the candidate's own evidence: --clip's camera path and wrists (rotation = MANO
                      global_orient, position = wrist joint, visible = estimated from the image),
                      gravity from gravity_tracks.py, --calib for the head. The floor is NOT known
@@ -78,7 +80,7 @@ def in_view(gt, w, h):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seq", required=True)
-    ap.add_argument("--cond", required=True, choices=["oracle", "oracle_sharedcal", "hawor"])
+    ap.add_argument("--cond", required=True, choices=["oracle", "oracle_sharedcal", "hawor", "hawor_gtup"])
     ap.add_argument("--out", required=True)
     ap.add_argument("--clip", default="clip_hawor_s6")
     ap.add_argument("--calib")
@@ -110,10 +112,19 @@ def main():
         import regravity_clip
         clip = os.path.join(args.seq, args.clip)
         meta, a = clipdata.load(clip)
-        r, info = gravity_tracks.estimate(os.path.join(args.seq, "video.mp4"), clip)
-        if r is None:
-            sys.exit("gravity fit failed: %s" % info)
-        M = regravity_clip.frame_from_plane(r["up_world_fused"], r["plane_d_world"], a["cam_T_world_cam"][0])
+        if args.cond == "hawor_gtup":
+            # The true up direction, carried into the clip's world through the cameras (frame by
+            # frame: true up in the true camera, then out through the clip's camera), averaged.
+            up_gt = np.asarray(gt["up_axis"], dtype=float) if "up_axis" in gt.files else np.array([0, 1.0, 0])
+            up_cam = np.einsum("tij,j->ti", gt["cam_T_cam_world"][:, :3, :3], up_gt)
+            up = np.einsum("tij,tj->ti", a["cam_T_world_cam"][:, :3, :3], up_cam)
+            up = np.nanmean(up, axis=0)
+            M = regravity_clip.frame_from_plane(up / np.linalg.norm(up), 0.0, a["cam_T_world_cam"][0])
+        else:
+            r, info = gravity_tracks.estimate(os.path.join(args.seq, "video.mp4"), clip)
+            if r is None:
+                sys.exit("gravity fit failed: %s" % info)
+            M = regravity_clip.frame_from_plane(r["up_world_fused"], r["plane_d_world"], a["cam_T_world_cam"][0])
         Twc = a["cam_T_world_cam"]
         # Floor: the true height of the first camera above the true floor (an oracle; see the docstring).
         true_height = (U @ gt_Twc[0])[2, 3] - floor
