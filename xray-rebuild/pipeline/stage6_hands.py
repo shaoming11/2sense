@@ -219,6 +219,12 @@ def run(clip_in, kp2d_path, mano_dir, clip_out, cfg, iters=200, holdout=0, log=p
     meta["stage6_hands"] = {"version": 0, "settings": cfg, "holdout_every": holdout,
                             "frames_with_2d": {clipdata.HAND_ORDER[h]: int((fit_weight[h] > 0).sum()) for h in (0, 1)},
                             "note": "one shape per hand per clip; hand size in metres is the candidate's, not measured"}
+    # The 2D evidence goes into the clip too (every assigned detection, held-out ones included).
+    out["hand_kp2d"], out["hand_kp2d_conf"] = target, weight
+    src = str(kp2d["producer"]) if "producer" in kp2d.files else "unknown detector"
+    meta["fields"]["hand_kp2d"] = {"stage": 2, "producer": src + "; given to left or right by stage6_hands.py",
+                                   "status": "estimated"}
+    meta["fields"]["hand_kp2d_conf"] = {"stage": 2, "producer": src, "status": "estimated"}
     clipdata.save(clip_out, meta, out)
     errors, _ = clipdata.validate(clip_out)
     for e in errors:

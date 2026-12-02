@@ -70,6 +70,9 @@ FIELDS = {
     "hand_joints": ((2, "T", 21, 3), "f"),   # HAND_JOINTS order; joint 0 is the wrist
     "hand_source": ((2, "T"), "u"),          # SOURCE_* per hand per frame
     "hand_observed": ((2, "T"), "b"),        # hand_source >= OBSERVED_FROM
+    # 2D evidence from a keypoint detector, in the image. Independent of the 3D estimate.
+    "hand_kp2d": ((2, "T", 21, 2), "f"),     # pixels, HAND_JOINTS order; NaN where no detection
+    "hand_kp2d_conf": ((2, "T"), "f"),       # the detector's score for that hand, 0 where none
 }
 HAND_FLOAT_FIELDS = ["hand_global_orient", "hand_pose", "hand_betas", "hand_transl", "hand_joints"]
 

@@ -168,6 +168,23 @@ Each stage: what goes in, what comes out, how it is built, how it is checked, wh
     - **The last column was added after the protocol was written**: HaWoR's SLAM keyframe depth (multi-view geometry, 6 to 14 keyframes per clip) instead of Metric3D. It is within 3 degrees on 5 of the 7 untuned sequences and fails badly on one (17.8 degrees, 17% inliers). It is the better lead, with too few keyframes to be reliable.
     - **A single-image gravity model does not work on this view.** GeoCalib (commit 1dedb29, pinhole weights, true focal given) is a median 80 degrees off on scene_03 A004: it answers as if the camera were level, and these cameras look straight down. Its own uncertainty (0.11 rad) does not flag it [bench]. Dropped for head-mounted tabletop footage.
     - **Camera height above the plane** agrees between HaWoR's path and the ground-truth path to within 9 cm on all 8 (for example 0.64 against 0.64 m, 0.49 against 0.40 m) [bench]. The plane is the table, so this is not floor height.
+  - **Second method, added the same day: feature tracks (`pipeline/gravity_tracks.py`).** Corner features are tracked through the video, features on the hands are dropped, each track is triangulated with the candidate's camera path, and the plane is fitted to those points. No depth model. Settings were its first defaults; nothing was tuned. About 9 s per clip on the Mac. Median angle to +y, degrees (triangulated points) [bench]:
+
+    | Sequence | Ground-truth camera path | HaWoR's path | MINT's path |
+    |---|---|---|---|
+    | scene_01 A004 | 19.4 (955) | 16.2 (2,745) | too few points (2) |
+    | scene_01 O001 | 3.0 (455) | 3.5 (3,792) | too few (14) |
+    | scene_02 A005 | 3.3 (253) | 3.6 (3,175) | too few (11) |
+    | scene_02 A007 | 3.4 (417) | 2.6 (1,117) | 17.8 (146) |
+    | scene_03 A004 | 3.5 (2,114) | 2.5 (3,546) | too few (8) |
+    | scene_03 A007 | 1.3 (2,307) | 2.7 (5,900) | too few (26) |
+    | scene_04 A004 | 10.2 (1,305) | 1.7 (2,898) | too few (29) |
+    | scene_04 A005 | 3.2 (1,097) | 1.2 (3,810) | too few (5) |
+
+    - **Still a miss by the rule, but close on most:** with HaWoR's path, 4 of the 7 non-tuning sequences are within 3 degrees, two are at 3.5 and 3.6, and one fails outright (16.2).
+    - **scene_01 A004 fails with every method** (16 to 19 degrees here, 17.8 with SLAM depth). The largest flat surface the camera sees in that clip is evidently not level. "The dominant plane is horizontal" is an assumption, and this is the clip where it breaks; nothing in the method detects that yet.
+    - **MINT's camera path cannot triangulate.** Almost no track agrees with it to 1.5 px. Its path was estimated with its own, wrong, focal length, so it is not consistent with the real image motion. A candidate's camera has to pass this before anything multi-view can be built on it.
+    - **HaWoR's path triangulates more points than the ground-truth path does** (for example 3,792 against 455). So the dataset's camera poses fit the images less tightly than HaWoR's SLAM, which fits with the few-pixel offset seen in stage 6. It also means the "ground-truth path" column is not a clean test of the up axis.
   - **Built anyway:** `pipeline/regravity_clip.py` moves a whole clip rigidly into the fitted frame (up = +z, plane at z = 0) and names it `gravity_plane`, a new world-frame name that the validator still reports as not the spec's `gravity_floor`. Every hand and camera metric is unchanged to the last digit after the move, and the hands re-check against MANO to 0.0000 mm [bench].
   - **What would fix it (Proposed, not built):** fit the plane to dense multi-view depth (more keyframes, or a camera candidate that saves per-frame depth), and mask hands and objects out of the fit. An IMU, where the capture device has one, settles gravity outright.
 - **Check:** camera trajectory error on ARCTIC, whose egocentric camera carries mocap markers [src: research/occlusion-datasets.md]. OakInk2 and TACO also record an egocentric camera beside mocap; whether OakInk2 ships its camera pose is not confirmed. HOT3D later (see stage E).
