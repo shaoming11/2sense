@@ -293,16 +293,17 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
   |---|---|---|---|---|---|---|---|
   | HaWoR, 6,313 hand-frames | 8.0 | 47.2 | 99.2 | +70.4 | 68.9 | 37.1 | 14.5 |
   | HaWoR + stage 6 | 7.8 | 45.4 | 94.2 | +71.2 | 62.9 | 34.6 | 1.2 |
-  | MINT, true focal applied, 7,562 hand-frames | 7.5 | 71.1 | 71.3 | +1.9 | 57.0 | 27.8 | 8.5 |
-  | MINT + stage 6 | 7.5 | 48.9 | 74.2 | +38.1 | 58.8 | 29.3 | 1.1 |
+  | MINT through `refocus_clip.py`, 7,562 hand-frames | 7.5 | 45.3 | 84.0 | +60.7 | 58.0 | 28.7 | 9.3 |
+  | MINT + stage 6 | 7.5 | 36.7 | 83.4 | +66.3 | 55.4 | 27.0 | 1.1 |
 
   - These rows are each candidate's own frames, so they are not the same-frame comparison in Stage E and the two candidates should not be ranked from them.
   - On the tuning sequence, with every 5th frame's keypoints hidden from the fit, the 2D error on those hidden frames went from 12.4 to 7.3 px (HaWoR) [bench].
 - **What it shows:**
   - **Jitter drops about tenfold for both.** This row cannot show over-smoothing, though: the ground truth's own acceleration averages 0.84 mm/frame^2 on these sequences, so a trajectory with no acceleration at all would score 0.84, better than the fit's 1.1 to 1.2 [bench]. The evidence that real motion was not flattened is only indirect: PA, W and WA did not get worse for HaWoR. Fast motion needs its own row.
   - **The overlay fits better for both.** Median distance to the detector's keypoints, all 8 sequences: HaWoR 14.7 to 8.3 px, MINT 47.5 to 8.5 px [bench]. This is the quantity the fit minimises, so it shows the fit ran, not that it is right; the held-out number above is the fairer one.
-  - **The MINT rows start from my rough focal adapter, not from MINT as released.** The adapter moves each hand along the camera's z axis with one focal length, but MINT's two focal lengths disagree (790 and 595 px on the tuning sequence), so it knocks the hands off their pixels: 27.3 px median as released, 47.5 px after the adapter [bench]. So the large px gain on MINT is mostly stage 6 undoing the adapter.
-  - **It does not fix where the hand is in metres, and on the adapted MINT clips it makes depth worse** (wrist depth error +2 to +38 mm). One camera cannot tell a big hand far away from a small one close up. MINT's hand is about 6% too long on the one sequence checked (wrist to middle fingertip 184 mm against 172 mm ground truth; HaWoR 177 mm) [bench], so matching the 2D keypoints with that hand pushes it away. The fix has to come from outside: a depth term, or a measured hand size.
+  - **The fastest 10% of frames do not get worse** (ground-truth wrist faster than 8.8 mm/frame, same 7 sequences) [bench]. HaWoR: PA 8.7 to 8.3, W 116 to 88, WA 64 to 48. MINT: PA 6.8 to 6.8, W 79 to 75, WA 37 to 35. So there is no sign of real motion being flattened at these settings.
+  - **The MINT rows use the second focal adapter** (`refocus_clip.py`; see Stage E for why the first was dropped). An earlier run on the first adapter showed stage 6 worsening MINT's depth by 36 mm; most of that was the adapter.
+  - **It does not fix where the hand is in metres** (wrist depth error stays at +60 to +70 mm for both).
 - **Limits:**
   - 8 short sequences; settings chosen on one of them.
   - OakInk2's frames are unevenly spaced and the smoothness term treats them as even.
@@ -493,6 +494,7 @@ Candidates for stage 8, with two separate questions: does it avoid Isaac, and do
       - Giving MINT frames in its own shape fixes the disagreement between its two focal lengths, so that part was caused by how it was fed. It does not fix the estimate: with correctly shaped frames it is still anywhere from 0.72 to 1.46 times the true value across these 8 sequences.
       - With the true focal length applied afterwards, MINT's hands sit closer to the right depth than HaWoR's (67 against 82 mm in the camera frame). Its world error stays a little worse (50 against 41 mm), because its camera trajectory is not corrected by that rescale.
       - The rescale is an approximation written tonight, not a property of MINT: it moves each hand along the viewing axis and leaves rotation, finger pose and the camera path alone.
+      - **Corrected 2 Dec:** that adapter is not sound, and the 67 mm should not be read as "MINT beats HaWoR on depth". It moved hands along the camera's z axis using one of MINT's two disagreeing focal lengths, which pushed them off their pixels (px 48 as released, 71 after, on each candidate's own frames). A replacement that keeps each wrist on its pixel and scales depth by the mean of the two focal lengths (`pipeline/refocus_clip.py`, Proposed) gives 85 mm camera-frame error and +59 mm wrist depth on all 8 sequences [bench]. So MINT's depth with a known focal length is somewhere between 67 and 85 mm depending on which of its focal lengths is trusted, about level with HaWoR, not clearly better.
     - **HaWoR's camera is closer to metric than MINT's**, for the same reason in part: HaWoR was given the true focal length. MINT's own README says its released trajectories are scale-enlarged.
     - **A hand that is out of view is placed about 25 cm wrong in the world by both** (W-MPJPE 272 and 245 mm), with HaWoR's infiller and with MINT's always-on output. This is the occlusion claim's baseline: neither candidate's own fill is usable as it stands, which is what stage 5 is for.
     - **HaWoR's detector misses hands that are in view.** It estimated only 89% of in-view hand-frames from the image. In one sequence it detected the right hand in 188 of 699 frames.

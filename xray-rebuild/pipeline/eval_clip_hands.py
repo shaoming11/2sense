@@ -100,8 +100,12 @@ def score_sequence(seq_dir, clip_name):
     rows["dz"] = depth * 1000
     inside = (uv[..., 0] >= 0) & (uv[..., 0] < w) & (uv[..., 1] >= 0) & (uv[..., 1] < h) & (gt_cam[..., 2] > 0)
     in_view = inside.sum(axis=2) >= 11
+    # Ground-truth wrist speed, mm/frame, for the fast-motion rows.
+    wrist = gt["hand_joints_world"][:, :, 0]
+    speed = np.full(wrist.shape[:2], np.nan)
+    speed[:, 1:] = np.linalg.norm(np.diff(wrist, axis=1), axis=2) * 1000
     return {
-        "frames": T, "rows": rows, "source": src, "in_view": in_view,
+        "frames": T, "rows": rows, "source": src, "in_view": in_view, "speed": speed,
         "gt_world": gt["hand_joints_world"], "pred_world": a["hand_joints"],
         "camera": world_metrics.camera_rows(np.linalg.inv(gt_T_cam_world), a["cam_T_world_cam"]),
     }
@@ -125,9 +129,23 @@ def world_rows(s, mask):
     return {name: np.stack([per_hand[k][key] for k in range(2)]) for key, name in WORLD}
 
 
-def summarise(rows, world, src, in_view):
+FAST_SHARE = 0.10
+
+
+def summarise(rows, world, src, in_view, speed=None):
     """rows: per-frame arrays (2, T). world: {group: {name: (2, T)}}, fitted per group."""
     out = {}
+    if speed is not None:
+        # The fastest 10% of from-image frames by ground-truth wrist speed. A fit that
+        # flattens real motion gets worse here even if the averages look fine.
+        m = GROUPS["from image"](src) & np.isfinite(speed)
+        if m.sum() >= 20:
+            cut = np.quantile(speed[m], 1 - FAST_SHARE)
+            fast = m & (speed >= cut)
+            out["fast"] = {"frames": int(fast.sum()), "min_speed_mm_per_frame": float(cut)}
+            for name, v in list(rows.items()) + list(world["from image"].items()):
+                vals = v[fast & np.isfinite(v)]
+                out["fast"][name] = float(vals.mean()) if len(vals) else None
     for g, pick in GROUPS.items():
         m = pick(src)
         out[g] = {"frames": int(m.sum())}
@@ -179,7 +197,7 @@ def main():
     base_cols = [c for c in cols if c not in dict((n, k) for k, n in WORLD)]
     pooled_rows = {c: [] for c in base_cols}
     pooled_world = {g: {n: [] for _, n in WORLD} for g in names}
-    pooled_src, pooled_view = [], []
+    pooled_src, pooled_view, pooled_speed = [], [], []
     for name, s in per_seq.items():
         world = {g: world_rows(s, GROUPS[g](s["source"])) for g in names}
         summ = summarise(s["rows"], world, s["source"], s["in_view"])
@@ -194,14 +212,19 @@ def main():
                 pooled_world[g][n].append(world[g][n])
         pooled_src.append(s["source"])
         pooled_view.append(s["in_view"])
+        pooled_speed.append(s["speed"])
     rows = {c: np.concatenate(v, axis=1) for c, v in pooled_rows.items()}
     src, view = np.concatenate(pooled_src, axis=1), np.concatenate(pooled_view, axis=1)
     world = {g: {n: np.concatenate(v, axis=1) for n, v in pooled_world[g].items()} for g in names}
-    pooled = summarise(rows, world, src, view)
+    pooled = summarise(rows, world, src, view, np.concatenate(pooled_speed, axis=1))
     result["pooled"] = pooled
     for g in names:
         print("%-24s %-13s %7d | %s" % ("ALL" if g == names[0] else "", g, pooled[g]["frames"],
                                         " ".join(fmt(pooled[g][c]) for c in cols)))
+    if "fast" in pooled:
+        f = pooled["fast"]
+        print("%-24s %-13s %7d | %s   (from image, wrist faster than %.1f mm/frame)" % (
+            "", "fastest 10%", f["frames"], " ".join(fmt(f[c]) for c in cols), f["min_speed_mm_per_frame"]))
     c = pooled["coverage"]
     print("\ncoverage (hand-frames): ground truth in view %d: estimated from the image %.1f%%, infilled only %.1f%%, "
           "nothing %.1f%% | out of view %d: has an estimate anyway %.1f%%" % (
