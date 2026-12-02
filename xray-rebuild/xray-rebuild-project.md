@@ -266,13 +266,15 @@ Each stage: what goes in, what comes out, how it is built, how it is checked, wh
   Unseen wrists against the stage 5 trivial fills, same 13,230 hand-frames, our inputs: body candidate 363 (312); blend from last seen to next seen 515 (374); last seen hand frozen in the world 585 (430).
 - **Against the two rules:**
   1. **Elbows: passed.** 140 mm against 215 mm, 35% below the fixed pose (bar: 20%).
-  2. **Unseen wrists: passed.** Below both trivial fills on mean and median. On the first 7 sequences alone the blend had the better median (174 against 270 mm); that did not hold on 23.
+  2. **Unseen wrists: passed as written, but the rule was too easy.** Below both trivial fills on mean and median. On the first 7 sequences alone the blend had the better median (174 against 270 mm); that did not hold on 23.
+  3. **A fairer baseline, added afterwards, beats the candidate.** "Resting pose": per side, the median true position in the camera frame over the not-given frames of every OTHER recording. It scores **270 mm on unseen wrists and 145 mm on their elbows**, against the candidate's 363 and 222 mm with our inputs, and 313 and 207 mm with perfect inputs [bench]. So for an arm that has left view, the candidate is worse than assuming the arm hangs where arms usually hang in this dataset.
 - **What it shows:**
   - **Our inputs cost little for elbows** (140 against 128 mm). The body model is the limit there, not HaWoR's camera path or wrists.
   - **One camera-to-head calibration for every recording is enough** (elbows 132 against 128 mm), even though the headset shifts 2 to 16 degrees between recordings.
-  - **The body is the best fill so far and still not good.** With perfect inputs an unseen wrist is about 30 cm off. A fixed pose is itself better than both hand-only fills here (442 against 515 and 585), which says how little the last seen hand tells you once it leaves view.
+  - **For unseen arms the body candidate is not the answer here.** It beats every fill that starts from the last seen hand, and loses to a constant resting position. The resting position is learned from the same dataset (people standing at a table), so it is an in-domain prior and the candidate is zero-shot; on other footage the constant would be different and probably worse. But it sets the bar: a fill has to beat 270 mm on these frames.
+  - **The last seen hand tells you little once it leaves view**: both hand-only fills (515 and 585 mm) are worse than even the table-pose constant (442).
   - **"Wrist given" at 98 mm is HaWoR's depth error passing straight through**: the candidate keeps the wrists it is given.
-- **Limits:** floor height from ground truth in every condition; everyone in OakInk2 stands at a table, so walking, sitting and reaching far are untested; one seed; the fixed-pose baseline and the calibration come from one recording.
+- **Limits:** floor height from ground truth in every condition; everyone in OakInk2 stands at a table, so walking, sitting and reaching far are untested; the fixed-pose baseline and the calibration come from one recording; the candidate is fed frames as an even 30 fps although OakInk2's video frames are unevenly spaced.
 - **Known weakness of the ground truth:** the body fit's wrist ROTATION differs from HaWoR's hand rotation by a steady 20 to 24 degrees per recording and hand, about a different axis each time, with only 5 to 7 degrees left once that constant is removed [bench, two sequences]. The hands were fitted separately from the body, so the body fit's wrist twist is probably the loose one [est]. Positions are scored, not rotations.
 - **Risk:** EgoAllo expects Aria-quality SLAM, and only loads Aria files as released. Our trajectories will be noisier and may have wrong scale. The legs are a guess from head motion and should be treated that way.
 
@@ -355,6 +357,7 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
   - **Neither candidate's fill beats doing nothing.** HaWoR's infiller is level with freezing the hand and worse than a straight blend. MINT's out-of-view predictions are clearly worse than freezing.
   - **Freezing cannot be the answer either.** Even with a perfect last-seen hand it is 20 to 30 cm off on average, because the hands really do travel that far while unseen. HaWoR's gaps are mostly short (median 2 frames, 90% under 50); MINT's are long (median 62).
   - **So the missing information has to come from outside the hand track**: the arm and body (stage 3), or the object being held (stage 4). The grasp-lock candidates need object poses, which do not exist yet.
+- **Later the same day, with the body candidate (stage 3) and on 23 sequences**, unseen wrists in the camera frame on the same 13,230 hand-frames [bench]: a constant resting position 270 mm; the body candidate 363; blend 515; frozen hand 585. So the order is: resting constant, then body, then anything built from the last seen hand. Details under Stage 3.
 - **Limits:** 8 short tabletop sequences. "Unseen" is each candidate's own flag, so the two columns are different frames and are not a ranking. Hands hidden but still in view (task I11c) are not separated out.
 
 ### Stage 6: global solve

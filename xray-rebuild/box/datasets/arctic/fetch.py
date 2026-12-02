@@ -1,7 +1,7 @@
 """Download part of ARCTIC to the box's root disk, with the user's own ARCTIC login.
 
     set -a; . ~/xray/.env; set +a
-    python3 fetch.py --repo ~/xray/src/arctic --out ~/xray/datasets/arctic --every 20
+    ~/xray/envs/geocalib/bin/python fetch.py --repo ~/xray/src/arctic --out ~/xray/datasets/arctic --every 20
 
 Uses the URL lists that ship in the ARCTIC repo (bash/assets/urls/). Always fetched:
 misc.txt (camera and object metadata) and mocap.txt (raw ground-truth sequences).
@@ -14,9 +14,13 @@ Differences from ARCTIC's own scripts_data/download_data.py, on purpose:
   * The response is streamed to disk, not held in memory.
   * The login is read from the environment inside this process. It is never printed,
     logged or put on a command line.
-Standard library only.
+Needs `requests`. A first version used urllib and the site answered every request with its
+sign-in page even though the login was right [bench: 2 Dec 2026]; with requests, the client
+ARCTIC's own script uses, the same login works. Do not read a sign-in page as a wrong password.
 """
-import argparse, os, sys, urllib.parse, urllib.request
+import argparse, os, sys
+
+import requests
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--repo", required=True); ap.add_argument("--out", required=True)
@@ -26,7 +30,7 @@ a = ap.parse_args()
 user, pw = os.environ.get("ARCTIC_USERNAME"), os.environ.get("ARCTIC_PASSWORD")
 if not user or not pw:
     sys.exit("ARCTIC_USERNAME / ARCTIC_PASSWORD are not set in the environment")
-body = urllib.parse.urlencode({"username": user, "password": pw}).encode()
+body = {"username": user, "password": pw}
 
 def urls(name):
     with open(os.path.join(os.path.expanduser(a.repo), "bash/assets/urls", name + ".txt")) as f:
@@ -46,18 +50,16 @@ for url, dest in jobs:
         print("have ", os.path.relpath(dest, os.path.expanduser(a.out)), flush=True); continue
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=120) as r, open(dest + ".part", "wb") as f:
+        with requests.post(url, data=body, stream=True, allow_redirects=True, timeout=120) as r, open(dest + ".part", "wb") as f:
             ctype = r.headers.get("Content-Type", "")
             n = 0
-            while True:
-                chunk = r.read(1 << 20)
-                if not chunk: break
+            for chunk in r.iter_content(1 << 20):
                 f.write(chunk); n += len(chunk)
     except Exception as e:                       # never echo the request: it holds the login
-        sys.exit("FAILED %s: %s" % (os.path.basename(dest), type(e).__name__ + " " + str(getattr(e, "code", getattr(e, "reason", "")))))
+        sys.exit("FAILED %s: %s" % (os.path.basename(dest), type(e).__name__))
     if "text/html" in ctype or n < 1000:
         os.remove(dest + ".part")
-        sys.exit("FAILED %s: got a %d-byte %s reply, not a file (login refused, or terms not accepted on the site?)" % (os.path.basename(dest), n, ctype))
+        sys.exit("FAILED %s: got a %d-byte %s reply, not a file (the site sent a page instead: login refused, terms not accepted, or it rejected this client)" % (os.path.basename(dest), n, ctype))
     os.rename(dest + ".part", dest)
     print("got   %s  %.1f MB" % (os.path.relpath(dest, os.path.expanduser(a.out)), n / 1e6), flush=True)
 print("ALL DONE")

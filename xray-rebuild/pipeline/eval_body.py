@@ -17,6 +17,11 @@ also split by whether that side's wrist was given to the candidate on that frame
 Baseline ("fixed pose"): each joint at its median camera-frame position over ONE
 reference sequence, used for every frame of every other sequence. A body model that
 does not beat a fixed arm has learned nothing from the inputs.
+
+Baseline ("resting pose"), for frames where a wrist was not given: that side's median
+camera-frame position over the not-given frames of every OTHER recording. The fixed
+pose comes from frames where the hands are mostly at the table, so it is the wrong
+constant for an arm that has left view; this one is the right constant.
 """
 import argparse
 import glob
@@ -57,6 +62,7 @@ def main():
     fixed = np.nanmedian(gt_cam(os.path.join(args.work, REFERENCE)), axis=0)        # (22, 3)
     tot = {}
     per_seq = {}
+    stash = {}
     for d in sorted(glob.glob(os.path.join(args.body, "*", args.cond, "joints.npz"))):
         name = os.path.basename(os.path.dirname(os.path.dirname(d)))
         if args.only and name not in args.only:
@@ -97,11 +103,25 @@ def main():
             m = valid[:, None] & ~vis & np.isfinite(fe)
             row["wrists, wrist not given | " + fc] = fe[m]
             row["wrists, wrist not given | candidate, same frames as " + fc] = err[:, [20, 21]][m]
+        stash[name] = (g, vis, valid, err)
         per_seq[name] = {k: float(np.mean(v)) if np.size(v) else None for k, v in row.items()}
         for k, v in row.items():
             tot.setdefault(k, []).append(np.ravel(v))
     if not tot:
         sys.exit("no results for condition %s" % args.cond)
+    # "Resting pose": where an unseen arm usually is. Per side, the median ground-truth position in
+    # the camera frame over frames where that wrist was not given, taken from every OTHER recording.
+    for name, (g, vis, valid, err) in stash.items():
+        for gname, idx in (("elbows", [18, 19]), ("wrists", [20, 21])):
+            for side in (0, 1):
+                pool = [og[ovalid & ~ovis[:, side], idx[side]] for other, (og, ovis, ovalid, _) in stash.items() if other != name]
+                pool = np.concatenate(pool) if pool else np.zeros((0, 3))
+                m = valid & ~vis[:, side]
+                if len(pool) == 0 or not m.any():
+                    continue
+                rest = np.median(pool, axis=0)
+                tot.setdefault(gname + ", wrist not given | resting pose", []).append(
+                    np.linalg.norm(g[m, idx[side]] - rest, axis=1) * 1000)
     print("%s, %d sequences" % (args.cond, len(per_seq)))
     summary = {}
     for k, v in tot.items():
