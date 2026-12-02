@@ -1,0 +1,12 @@
+# One-off measurements
+
+Scripts that produced numbers quoted in `xray-rebuild-project.md`, kept so the numbers can be
+re-derived. Each is run from `xray-rebuild/` and reads `outputs/oakink2-pilot/` (gitignored;
+rebuilt by the box scripts and `pipeline/run_pilot_tables.sh`). They are not part of the pipeline.
+
+| Script | What it measures |
+|---|---|
+| `depth_at_hand.py` | Metric3D depth at the true hand joints' pixels against their true depth |
+| `gravity_table.py` | Every depth-based gravity estimate per sequence, in the ground-truth world |
+| `grasp_lock_oracle.py` | Upper bound for a grasp-lock fill: true object poses and the true last-seen hand |
+| `grasp_lock_hawor.py` | The same with HaWoR's last-seen hand, and rules for deciding a hand is holding |

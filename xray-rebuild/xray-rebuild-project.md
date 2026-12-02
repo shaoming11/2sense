@@ -374,12 +374,27 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
   - **Freezing cannot be the answer either.** Even with a perfect last-seen hand it is 20 to 30 cm off on average, because the hands really do travel that far while unseen. HaWoR's gaps are mostly short (median 2 frames, 90% under 50); MINT's are long (median 62).
   - **So the missing information has to come from outside the hand track**: the arm and body (stage 3), or the object being held (stage 4). The grasp-lock candidates need object poses, which do not exist yet.
 - **Later the same day, with the body candidate (stage 3) and on 23 sequences**, unseen wrists in the camera frame on the same 13,230 hand-frames [bench]: a constant resting position 270 mm; the body candidate 363; blend 515; frozen hand 585. So on OakInk2 the order is: resting constant, then body, then anything built from the last seen hand. **On ARCTIC the first two swap** when the body candidate has good inputs (276 against 354 mm with perfect inputs, 336 against 371 with HaWoR's path and true gravity), so which is better depends on the dataset. Details under Stage 3.
-- **Oracle test of a grasp lock, before building stage 4** (`outputs/oakink2-pilot/grasp_lock_oracle.py`; OakInk2 ships true object poses and scans, extracted by `box/datasets/oakink2/make_obj_gt.py`). On the same 13,230 unseen hand-frames, with the true hand at the last seen frame carried rigidly on the true pose of the object it was touching (any joint within 3 cm of the scan's surface) [bench]:
+- **Oracle test of a grasp lock, before building stage 4** (`pipeline/analysis/grasp_lock_oracle.py`; OakInk2 ships true object poses and scans, extracted by `box/datasets/oakink2/make_obj_gt.py`). On the same 13,230 unseen hand-frames, with the true hand at the last seen frame carried rigidly on the true pose of the object it was touching (any joint within 3 cm of the scan's surface) [bench]:
   - **Where it applies it is nearly exact:** 28 mm mean, 4 mm median, against 195 mm for the body candidate and 246 mm for the resting constant on those frames.
   - **It applies to 13.3% of unseen hand-frames** (1,754). The true hand is touching an object on 14.7% of unseen frames; the rest are empty hands out of view.
   - **Over all unseen frames**, lock where it applies and the resting constant elsewhere gives 242 mm, against 270 for the constant alone.
   - **Reading:** a held object pins the hand almost exactly, so stage 4 is worth building for the frames that matter most to the product (a hand hidden while it holds something). It does not help an empty hand that has left view; nothing tried so far does better than a constant there.
   - **This is an upper bound twice over:** true object poses and the true last-seen hand. An estimated object pose and HaWoR's last-seen hand (about 8 cm off in the camera frame) will both cost.
+- **The same lock with HaWoR's own last-seen hand, still with true object poses** (`pipeline/analysis/grasp_lock_hawor.py`; camera frame; contact decided from HaWoR's hand with a tolerance, since that hand is several cm off) [bench]:
+
+  | Rule for "this hand is holding that object" | Applies to | Truly touching then | Lock | Body candidate, same frames | Resting constant |
+  |---|---|---|---|---|---|
+  | HaWoR hand within 30 mm of the object | 13.0% | 40% | 389 | 304 | 266 |
+  | within 60 mm | 19.5% | 39% | 345 | 294 | 282 |
+  | within 100 mm | 27.1% | 40% | 341 | 296 | 290 |
+  | within 100 mm, and the object has since moved 30 mm | 5.0% | 65% | 256 | 275 | 241 |
+  | within 100 mm, and the object has since moved 100 mm | 3.0% | 55% | 296 | 260 | 228 |
+
+  - **The lock stops working.** With an estimated hand it is worse than the resting constant under every rule tried, and worse than the body candidate under all but one.
+  - **The main loss is the holding decision, not the object pose.** Only about 40% of the frames these rules pick are true contacts: a hand near an object is usually just near it, and the object then stays on the table while the hand leaves. Requiring the object to move helps a little but an object can be moved by the other hand.
+  - **The second loss is the last-seen hand itself.** Even on true contacts the lock is 120 to 170 mm off, against 28 mm with the true hand, because the hand it starts from is about 8 cm off in the camera frame.
+  - **So true object poses alone would not give the fill.** Stage 4's 6D pose is necessary for it and not sufficient: it also needs a reliable per-hand "is holding" signal (contact from the image, or the tactile glove this repo is building) and a better hand at the moment it was last seen.
+  - These rules were tried on the 23 evaluation sequences themselves, five in all, so they are a diagnosis, not a tuned method.
 - **Limits:** 8 short tabletop sequences. "Unseen" is each candidate's own flag, so the two columns are different frames and are not a ranking. Hands hidden but still in view (task I11c) are not separated out.
 
 ### Stage 6: global solve
@@ -434,7 +449,7 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
   - OakInk2's frames are unevenly spaced and the smoothness term treats them as even.
   - The detector's keypoints sit a few pixels from the projected ground truth in a consistent way: 6 to 11 px lower in all 8 sequences, and sideways by about -7 px for left hands and +7 px for right [bench]. HaWoR's projection shows the same offset on the sequence checked. Not explained yet. The sideways part flips with the hand, which points to a difference in where each source puts a joint; the downward part does not, which could be that or the camera calibration. It caps how low the px column can go and is worth roughly 9 mm of camera-frame error [calc].
   - Frames with no detection (hands out of view) get only the smoothness and anchor terms. Infilled hands are still about 25 cm wrong.
-- **Depth term: measured, not built.** Before writing it, Metric3D's depth was read at the ground-truth joints' pixels (`outputs/oakink2-pilot/depth_at_hand.py`, 8,924 in-view hand-frames, 5x5 patch median) [bench]:
+- **Depth term: measured, not built.** Before writing it, Metric3D's depth was read at the ground-truth joints' pixels (`pipeline/analysis/depth_at_hand.py`, 8,924 in-view hand-frames, 5x5 patch median) [bench]:
   - Its error at the hand is +60 mm mean, +45 mm median, with a 109 mm interquartile range. Per sequence the bias runs from 0 to +134 mm.
   - The candidates' own wrist depth error is +60 to +70 mm. So Metric3D is not clearly better, and its error changes from clip to clip. A depth term fed by it would swap one bias for another, so it was not added.
   - Part of the bias is expected: the joint sits about 1 cm under the skin, which would make the reading too near, not too far, so the model's true overshoot is a little larger than these numbers [est].
