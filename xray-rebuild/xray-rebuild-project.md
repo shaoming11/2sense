@@ -358,6 +358,12 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
   - **Freezing cannot be the answer either.** Even with a perfect last-seen hand it is 20 to 30 cm off on average, because the hands really do travel that far while unseen. HaWoR's gaps are mostly short (median 2 frames, 90% under 50); MINT's are long (median 62).
   - **So the missing information has to come from outside the hand track**: the arm and body (stage 3), or the object being held (stage 4). The grasp-lock candidates need object poses, which do not exist yet.
 - **Later the same day, with the body candidate (stage 3) and on 23 sequences**, unseen wrists in the camera frame on the same 13,230 hand-frames [bench]: a constant resting position 270 mm; the body candidate 363; blend 515; frozen hand 585. So the order is: resting constant, then body, then anything built from the last seen hand. Details under Stage 3.
+- **Oracle test of a grasp lock, before building stage 4** (`outputs/oakink2-pilot/grasp_lock_oracle.py`; OakInk2 ships true object poses and scans, extracted by `box/datasets/oakink2/make_obj_gt.py`). On the same 13,230 unseen hand-frames, with the true hand at the last seen frame carried rigidly on the true pose of the object it was touching (any joint within 3 cm of the scan's surface) [bench]:
+  - **Where it applies it is nearly exact:** 28 mm mean, 4 mm median, against 195 mm for the body candidate and 246 mm for the resting constant on those frames.
+  - **It applies to 13.3% of unseen hand-frames** (1,754). The true hand is touching an object on 14.7% of unseen frames; the rest are empty hands out of view.
+  - **Over all unseen frames**, lock where it applies and the resting constant elsewhere gives 242 mm, against 270 for the constant alone.
+  - **Reading:** a held object pins the hand almost exactly, so stage 4 is worth building for the frames that matter most to the product (a hand hidden while it holds something). It does not help an empty hand that has left view; nothing tried so far does better than a constant there.
+  - **This is an upper bound twice over:** true object poses and the true last-seen hand. An estimated object pose and HaWoR's last-seen hand (about 8 cm off in the camera frame) will both cost.
 - **Limits:** 8 short tabletop sequences. "Unseen" is each candidate's own flag, so the two columns are different frames and are not a ranking. Hands hidden but still in view (task I11c) are not separated out.
 
 ### Stage 6: global solve

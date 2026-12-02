@@ -403,6 +403,24 @@ Same box as section 10, left running overnight with the user's agreement. Figure
 - **MINT's README leaves out `chumpy`,** which loading the official MANO files needs. Added to its image.
 - **A 30-pixel "offset", only partly explained.** HaWoR's hands on OakInk2 first looked shifted against the ground truth. One real mistake was found: projecting a prediction through the ground-truth intrinsics instead of its own. The rest was put down that night to HaWoR's fingers being shorter. **That part was wrong** (corrected 2 Dec): HaWoR's hand measures slightly longer than the ground truth on the one sequence checked (177 mm wrist to middle fingertip against 172 mm), and an independent 2D detector sits the same few pixels from the projected ground truth as HaWoR does. See the project doc, Stage 6, limits.
 
+## 12. 2 Dec 2026, daytime: what was added to the box
+
+- **New on the box's own disk (lost if the instance is terminated; all re-creatable):**
+  - `~/xray/licensed_local/`: SMPL-H (`smplh/`) and SMPL-X (`models/smplx/`), uploaded from the Mac's `~/Downloads/xray-models/`. Kept off the shared filesystem on purpose. Re-upload is about 2 GB and took about 10 minutes from the home connection [bench].
+  - `~/xray/envs/geocalib/`: a uv environment with GeoCalib and `requests`. It is also what runs the ARCTIC downloader.
+  - `~/xray/datasets/arctic/`: metadata, raw ground-truth sequences and mocap (807 MB), plus every 20th cropped-image zip (17 sequences).
+  - `~/xray/datasets/oakink2/`: now 24 sequences, the object scans (`_x_object_raw`, `_x_object_repair`) and the task annotations (`_x_program`).
+  - `~/xray/scratch/oakink2/<sequence>/`: `body_gt.npz` and `obj_gt.npz` beside `gt.npz`; `~/xray/scratch/body_in/`: the body candidate's inputs and outputs.
+- **New on the shared filesystem:** `images/xray-omniegocap-fdcbd4a.tar.zst`, `weights/omniegocap/omniegocap.pt`, per-frame depth and the small results for the pilot sequences under `outputs/oakink2-pilot/`.
+- **Third image:** `box/components/omniegocap/` (CUDA 11.8 devel base, torch 2.7.1+cu118, theseus from source). Built in 12 minutes [bench]. The first attempt failed because the deadsnakes PPA returned 503; Python 3.11 now comes from uv's standalone build.
+- **Things that went wrong and what they taught:**
+  - **The ARCTIC download looked like a wrong password and was not.** A downloader written with `urllib` got the site's sign-in page back at status 200 for a correct login; the same login works through `requests`, the client ARCTIC's own script uses. The user was told their password was wrong on that evidence. A control (the MANO and SMPL-X logins from the same file, through the same code) is what showed the fault was the client. **Check the tool against a known-good case before blaming the input.**
+  - **ARCTIC's own script sends the password with certificate checking off** (`verify=False`). `box/datasets/arctic/fetch.py` keeps it on.
+  - **A plane fit took minutes instead of seconds** because `np.linalg.svd` on an (N, 3) matrix builds an N by N matrix unless `full_matrices=False`.
+  - **`grep` in a pipe hides a job's progress** until it exits; the depth job looked stalled for five minutes and was fine.
+  - **Files written from inside a container belong to root**, so a later job run as `ubuntu` cannot write beside them. Write to a separate folder or use `sudo`.
+- **Measured times on the A100** [bench]: Metric3D depth about 2 frames a second when the GPU is shared; HaWoR 4 to 5 minutes per 700 to 1,100-frame clip this time (9 minutes on the first night, when it also rendered its overlay at full length); OmniEgoCap about 30 s per clip alone, several minutes when sharing the GPU with depth.
+
 ## Sources
 
 - Claude Code docs, read 1 Dec 2026: [authentication](https://code.claude.com/docs/en/authentication.md), [remote-control](https://code.claude.com/docs/en/remote-control.md), [permission-modes](https://code.claude.com/docs/en/permission-modes.md), [headless](https://code.claude.com/docs/en/headless.md), [troubleshoot-install](https://code.claude.com/docs/en/troubleshoot-install.md).
