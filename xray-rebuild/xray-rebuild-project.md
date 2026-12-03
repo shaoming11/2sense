@@ -552,6 +552,34 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
   - These rules were tried on the 23 evaluation sequences themselves, five in all, so they are a diagnosis, not a tuned method.
 - **Limits:** 8 short tabletop sequences. "Unseen" is each candidate's own flag, so the two columns are different frames and are not a ranking. Hands hidden but still in view (task I11c) are not separated out.
 
+#### The "is holding" signal: protocol (Proposed, 3 Dec 2026). Written before any number from it
+
+**Why this first.** Of what stage 5 lacks (a holding signal, a learned prior, contact labels, scoring of hands hidden but in view), the holding signal is the one the measurements above point at: with true object poses the lock is 28 mm when the holding decision and the last-seen hand are true, and worse than a constant when they come from HaWoR.
+
+**The decision.** A *departure* is a hand and a frame t0: HaWoR saw the hand at t0 and not on the next frame. At each departure the fill has to decide: is this hand holding an object, and which one. The lock is then applied to every unseen frame until the hand is seen again.
+
+**True label.** At t0 the true hand has a joint within 30 mm of the object's true surface (the rule the oracle used, which gave 28 mm). A second label is reported beside it: the true wrist, expressed in the object's frame, stays within 50 mm of where it was at t0 over the unseen stretch ("carried"). The second is what the lock actually needs.
+
+**Rows.** All with true object poses, since video-only object poses are not usable yet (stage 4), and all in the camera frame. Sequences and unseen frames are the ones the tables above use (23 OakInk2 sequences, HaWoR after stage 6).
+
+| Row | Holding decision | Last-seen hand |
+|---|---|---|
+| Oracle | true | true |
+| Ceiling for any signal | true | HaWoR |
+| Ceiling with a contact snap | true | HaWoR, slid along its viewing ray until it touches the object |
+| Nearness (the rules already tried) | HaWoR hand within a tolerance | HaWoR |
+| Moving together | over the frames before t0, the object moved and the hand kept its place relative to it | HaWoR, with and without the snap |
+| Hand shape | fingers closed | HaWoR |
+| Combined | a logistic model on the features above | HaWoR, with and without the snap |
+
+**No tuning on the test sequences.** Every threshold and the logistic model are fitted on three of the four scenes and applied to the fourth, in turn. The earlier nearness rules were tried on all sequences at once and are kept only as the diagnosis they were.
+
+**Metrics.** Per departure: of the departures a rule calls holding, the share that truly are (precision), and of the true ones, the share it finds (recall), with the right object required. Per unseen hand-frame: wrist error of the lock where the rule applies, beside the resting constant and the body candidate on the same frames; and over all unseen frames, lock where it applies and the resting constant elsewhere.
+
+**Bar.** Over all unseen frames the resting constant alone is 270 mm and the oracle is 242 mm. A signal is worth keeping if its all-frames number is below 270 on held-out scenes; how close it gets to 242 says how much is left for an image-based contact detector or the tactile glove.
+
+**Not in this step.** A contact detector run on the image (candidates to list: the 100DOH hand-object detector, Hands23, EgoHOS), which needs the box; the tactile glove, which is the direct measurement of this signal and does not exist as data yet.
+
 ### Stage 6: global solve
 
 - **In:** everything above. **Out:** one smooth, consistent trajectory for hands, body, camera and objects.
