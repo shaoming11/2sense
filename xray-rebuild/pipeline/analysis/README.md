@@ -9,4 +9,5 @@ rebuilt by the box scripts and `pipeline/run_pilot_tables.sh`). They are not par
 | `depth_at_hand.py` | Metric3D depth at the true hand joints' pixels against their true depth |
 | `gravity_table.py` | Every depth-based gravity estimate per sequence, in the ground-truth world |
 | `grasp_lock_oracle.py` | Upper bound for a grasp-lock fill: true object poses and the true last-seen hand |
+| `grasp_lock_oracle.py obj_pose_fp_<cond>.npz` | The same with estimated object poses from stage 4 (placed in the world with the true camera) |
 | `grasp_lock_hawor.py` | The same with HaWoR's last-seen hand, and rules for deciding a hand is holding |

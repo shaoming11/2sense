@@ -422,6 +422,17 @@ Same box as section 10, left running overnight with the user's agreement. Figure
   - **Files written from inside a container belong to root**, so a later job run as `ubuntu` cannot write beside them. Write to a separate folder or use `sudo`.
 - **Measured times on the A100** [bench]: Metric3D depth about 2 frames a second when the GPU is shared; HaWoR 4 to 5 minutes per 700 to 1,100-frame clip this time (about 9 minutes on the first night; the difference is not explained); OmniEgoCap about 30 s per clip alone, several minutes when sharing the GPU with depth.
 
+## 13. Night of 2 to 3 Dec 2026: the object-pose image
+
+- **Fourth image:** `box/components/foundationpose/` (FoundationPose a1b694b on the authors' image `wenbowen123/foundationpose`; only `mycpp` is compiled). 32 GB on disk [bench]. It is on the box's own disk only, not saved to the shared filesystem; `build.sh` rebuilds it.
+- **Weights:** `$XRAY_FS/weights/foundationpose/weights` (refiner `2023-10-28-18-33-37`, scorer `2024-01-11-20-02-45`), fetched from the Google Drive folder the README links with `~/.local/bin/gdown --folder`. The uv environments on the box have no `pip`; `gdown` was installed for the `ubuntu` user.
+- **New on the box's own disk:** `~/xray/scratch/<set>/<sequence>/obj_pose_fp_<depth>[_reinit].npz` (root-owned, see below), `~/xray/scratch/arctic_meshes/` (each ARCTIC object split into its two halves, in metres), `obj_gt.npz` and `depth_metric3d.npz` for the ARCTIC sample. Pose files are copied to `outputs/<set>-pilot/` on the shared filesystem.
+- **Things that went wrong and what they taught:**
+  - **Docker needs `sudo` on this box**, so everything the container writes is root-owned. Remove or replace it with `sudo`; a plain `rm` fails and a batch that skips existing outputs will then keep a truncated test file.
+  - **trimesh 4.2 loaded ARCTIC's textured mesh with a blank 2 by 2 texture.** The split script sets the image from `material.jpg` by hand and checks its size after export. A pose network fed a blank texture would have run without error.
+  - **A long wait over one `ssh` call died** (exit 255) while the jobs on the box carried on in tmux. Check the box before assuming a job failed.
+- **Measured times on the A100** [bench]: six FoundationPose runs sharing the GPU took about 2 h 45 min for 24 OakInk2 sequences (about 70,000 object-frames each); one run alone tracks a 640-frame, 4-object sequence in about 2 minutes.
+
 ## Sources
 
 - Claude Code docs, read 1 Dec 2026: [authentication](https://code.claude.com/docs/en/authentication.md), [remote-control](https://code.claude.com/docs/en/remote-control.md), [permission-modes](https://code.claude.com/docs/en/permission-modes.md), [headless](https://code.claude.com/docs/en/headless.md), [troubleshoot-install](https://code.claude.com/docs/en/troubleshoot-install.md).

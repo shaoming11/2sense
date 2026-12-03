@@ -327,7 +327,7 @@ The user wants two stock FlexiTac pads on an SO-101 gripper, read by the STM32 t
 - Wants a recommendation, and will order on it. So say "do not order yet" when that is true, and say what is unverified.
 - Treats nothing as fixed. Propose better options even when they overturn earlier choices, and mark them Proposed until agreed.
 
-## A second project in this repo: `xray-rebuild/` (state 2026-12-02)
+## A second project in this repo: `xray-rebuild/` (state 2026-12-03)
 
 Separate from the glove hardware. Start from `xray-rebuild/README.md`; this is only a pointer.
 
@@ -337,7 +337,8 @@ Separate from the glove hardware. Start from `xray-rebuild/README.md`; this is o
 - **Also built 2 Dec, each with a measured result in the project doc:** stage 1 gravity fit and a gravity-aligned frame (misses its 3 degree tolerance); stage 5 trivial fills and a fill metric (no candidate's fill beats freezing the hand); per-frame Metric3D depth for the 8 pilot sequences (not good enough at the hand for a stage 6 depth term).
 - **Stage 3 has a first candidate (2 Dec):** OmniEgoCap, image in `xray-rebuild/box/components/omniegocap/`, inputs from `pipeline/body_inputs.py`, scored by `pipeline/eval_body.py` against OakInk2's body fit. The SMPL-H and SMPL-X files were already in `~/Downloads/xray-models/` and are on the box at `~/xray/licensed_local` (its own disk, not the shared filesystem). The OakInk2 sample is now 24 sequences.
 - **ARCTIC works (2 Dec):** the login in the env file was right all along; the first downloader was at fault. `box/datasets/arctic/fetch.py` and `make_gt.py` give 15 scored sequences; HaWoR and MINT are scored on them (project doc, end of Stage E). Results on the Mac under `xray-rebuild/outputs/arctic-pilot/`.
-- **Open, in the order I would take them:** a per-hand "is holding" signal (the grasp lock fails without it even with true object poses; see Stage 5); stage 4 (object masks and 6D pose, known-mesh case first); a way to flag a bad gravity plane; floor height without ground truth. Proposed for capture (stage 0): record an IMU, because gravity is what failed on ARCTIC.
+- **Stage 4 has a first object-pose candidate (3 Dec):** FoundationPose with known meshes, image in `xray-rebuild/box/components/foundationpose/`, scored by `pipeline/eval_obj_pose.py`. Good with true depth (median 5 mm), not usable with Metric3D depth (159 mm) or no depth (178 mm) on OakInk2. Results and what to test next: project doc, "First object-pose run: results". Masks and meshes are still ground truth there; no segmenter or reconstruction has been run.
+- **Open, in the order I would take them:** a per-hand "is holding" signal (the grasp lock fails without it even with true object poses; see Stage 5); stage 4's depth problem (a depth that is right at the object: a sensor on the rig, or Metric3D rescaled per clip; then MegaPose as an RGB-only candidate; then masks from SAM 2 in place of true masks); a way to flag a bad gravity plane; floor height without ground truth. Proposed for capture (stage 0): record an IMU, because gravity is what failed on ARCTIC, and consider a depth sensor, because object pose failed without one.
 - **Blocked on the user, not worked around:** HOT3D access, pushing `main`, and stage 0 capture.
 - **Committed to `main` on 2 Dec 2026, not pushed.** Scripts are under `xray-rebuild/box/` and `xray-rebuild/pipeline/`; results under `xray-rebuild/outputs/` are gitignored and live only on the Mac and the Lambda filesystem.
 - **The box bills until the user terminates it** in the Lambda dashboard. Everything worth keeping is on the Lambda filesystem `shao` (weights, built images, results, logs); datasets on the box's own disk are re-downloadable.

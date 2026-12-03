@@ -307,6 +307,85 @@ Each stage: what goes in, what comes out, how it is built, how it is checked, wh
 - **Check:** object pose error on ARCTIC, OakInk2 and DexYCB, which have ground-truth object poses and meshes. Run once with ground-truth meshes and once with reconstructed ones, to separate pose error from mesh error.
 - **Risk:** this is the weakest link for deliverable B. A mesh that is 10% too large or a pose that is a centimetre off still looks right in an overlay, and makes a simulated grasp fail. Articulated objects (drawers, scissors, lids), deformables (cloth, food) and liquids are not covered by rigid 6D pose at all. FoundationPose was built for sensor depth. Running it on estimated depth means depth error goes straight into the pose. SAM 3 and SAM 3D Objects are under the SAM License, not Apache like SAM 2.
 
+#### First object-pose run: known meshes (Proposed, 2 Dec 2026). Protocol written before the pooled numbers
+
+This tests step 4 of the build alone: given the true mesh, how well is the object's pose recovered from the head camera? Mask tracking (step 2) and mesh reconstruction (step 3) are not built, so the true mask is used where a mask is needed. Every number here is therefore an upper bound on a real run.
+
+What had been seen before this was written: the first 300 frames of the tuning sequence `scene_03__A004_da60be61` under three conditions. Nothing was tuned on them; the thresholds below were set before that run.
+
+- **Candidate:** FoundationPose (commit a1b694b), model-based: `register` once, then `track_one` per frame. Licence: NVIDIA Source Code License, research or evaluation only [src: LICENSE].
+- **Conditions, by where depth comes from:**
+  - **True depth.** The true objects and hands drawn into a depth image. This checks the adapter (mesh units, camera, pose convention). It has to come out at a few mm before the other rows mean anything.
+  - **Metric3D depth.** The same per-frame depth estimate stage 1 uses.
+  - **No depth.** FoundationPose has no RGB-only path [src: `estimater.py`]. RGBTrack (commit 23e43f8), a fork, adds one: guess a depth, register with an all-zero depth image, and bisect the guess until the drawn outline has the mask's area; then track with a zero depth image [src: `tools.py` `binary_search_depth`, `run_demo_without_depth.py`]. We copied that scheme onto the stock FoundationPose networks. It is our copy, not RGBTrack's code, and RGBTrack's mask tracker and Kalman filter are left out.
+- **What comes from the ground truth** (the same in every condition):
+  - The mask on the frame where an object is registered: the object at its true pose, minus any true object or hand in front. Hands are drawn as 9 mm tubes along the true joints.
+  - When to register: the first frame with at least 300 visible pixels and at least 60% of the outline unoccluded.
+  - The pose is never initialised from the true pose.
+- **Two policies, reported separately:**
+  - **Once:** register one time, track to the end.
+  - **Re-register:** register again each time the object comes back after 15 frames with fewer than 50 visible pixels. The number of registrations is reported, because each one uses a true mask.
+- **Objects:** every object in the annotation. Results are split into moving (true world position ranges over more than 3 cm) and static.
+- **ARCTIC:** its objects are hinged, so a rigid pose applies to each half. The textured mesh is split into bottom and top by the dataset's own part labels and each half is posed and scored as its own object [src: ARCTIC `common/object_tensors.py`].
+- **Scored frames:** object truly in view (at least 300 visible pixels) and a pose reported. In the camera frame.
+- **Metrics:** origin distance (mm), signed depth error dz, rotation angle, ADD, and ADD-S (nearest-point distance, the one to read for symmetric objects such as pens). Also the share of frames with ADD-S under 10% of the object's size, and with origin error under 20 mm.
+- **The bar:** the grasp lock with true object poses was 28 mm. An object pose much worse than about 2 cm cannot support it.
+- **Not tested:** masks from a segmenter, reconstructed meshes, objects not in the annotation, sequences other than these 24 and 15.
+
+#### First object-pose run: results (3 Dec 2026)
+
+Scripts: `box/components/foundationpose/run_pose.py`, `pipeline/eval_obj_pose.py`. All numbers [bench].
+
+**OakInk2, 24 sequences, 84 objects (80 ever in view), 58,765 scored object-frames.** Errors in mm, mean (median). The means are pulled by a few objects that are lost outright, so read the medians and the last two columns.
+
+| Depth | Policy | Origin error | ADD-S | ADD-S under 10% of size | Origin under 20 mm | Objects with median under 20 mm |
+|---|---|---|---|---|---|---|
+| True | Once | 321 (5) | 307 (5) | 72% | 69% | 53 of 80 |
+| True | Re-register | 110 (5) | 99 (4) | 77% | 73% | 56 of 80 |
+| Metric3D | Once | 250 (163) | 212 (114) | 15% | 7% | 4 of 80 |
+| Metric3D | Re-register | 279 (159) | 242 (109) | 15% | 7% | 4 of 80 |
+| None | Once | 1,091 (206) | 1,058 (159) | 29% | 24% | not computed |
+| None | Re-register | 797 (178) | 765 (137) | 29% | 24% | 18 of 80 |
+
+Moving against static objects, re-register policy, origin error median and share under 20 mm:
+
+| Depth | Moving (43 objects) | Static (41 objects) |
+|---|---|---|
+| True | 6 mm, 69% | 5 mm, 77% |
+| Metric3D | 167 mm, 5% | 149 mm, 9% |
+| None | 235 mm, 16% | 98 mm, 33% |
+
+What the numbers say:
+
+- **The adapter is right.** With true depth the median is 5 mm and the along-ray error is 0 mm median. Mesh units, camera and pose convention are correct.
+- **With true depth it still fails on about a quarter of the objects.** 24 of 80 have a median error over 20 mm. The failures are made at registration, not by drift: 37% of the 118 registrations start more than 20 mm out, and the error 10, 60 and 240 frames later is the same (medians 5, 6, 5 mm). Small objects are worst: 8 of the 14 objects under 100 mm across fail, against 1 of the 22 over 200 mm.
+- **"Register once" runs away.** When an object leaves view the tracker's estimate keeps moving at a steady rate and ends metres behind the camera. It never comes back. This is the whole gap between the two true-depth rows (22 objects over 200 mm mean error, against 7). A pose behind the camera can be caught without ground truth, so a real pipeline needs a "lost" test and a way to register again.
+- **Metric3D depth does not work as the depth input.** Median error 159 mm, and 4 of 80 objects under 20 mm. Objects are placed 18% too far (median distance ratio 1.18; along-ray error +89 mm median), and the error sideways is also large (36 mm median), so it is not only a scale error. It is wrong from the registration frame on (150 mm median there). This matches the stage 6 reading that Metric3D's depth at the hand is off by an amount that changes from clip to clip.
+- **No depth is not better overall, but is better for large objects.** Median 178 mm. Objects over 200 mm across have a 42 mm median and 7 of 22 are under 20 mm; under 200 mm, 11 of 58. The area-matching trick finds distance without bias (ratio 1.05) but with a large spread (131 mm median along the ray).
+- **Rotation is poor on these meshes in every condition.** With true depth, 28 of 80 objects have a median rotation error over 30 degrees while ADD-S stays under 10 mm: the shape sits in the right place, turned. The set has many pens, caps and bottles, which are symmetric or nearly so, and the scans are about 1,000 vertices with vertex colour only. The objects were not sorted into "truly symmetric" and "wrong", so this is not evidence either way about textured asymmetric objects.
+
+**The grasp lock, rerun with estimated object poses** (`pipeline/analysis/grasp_lock_oracle.py <pose file>`; contact and the last-seen hand still true; 1,754 hidden hand-frames):
+
+| Object poses from | Error, mm, mean (median) |
+|---|---|
+| Ground truth | 28 (4) |
+| FoundationPose, true depth, re-register | 89 (19) |
+| FoundationPose, true depth, once | 99 (33) |
+| FoundationPose, Metric3D depth, re-register | 155 (57) |
+| FoundationPose, no depth, re-register | 597 (103) |
+| Body candidate, for scale | 195 (161) |
+| Resting pose, for scale | 246 (272) |
+
+- With true depth the lock is still well ahead of the body candidate and the resting pose, but it is 3 times worse than with true poses. The lost objects set the mean.
+- With Metric3D depth the median (57 mm) still beats the body candidate (161 mm), because the lock needs the object's motion, not its position, and a steady bias cancels. The mean does not hold up.
+- With no depth the lock is worse than doing nothing.
+
+**Where this leaves stage 4 (Proposed):**
+
+1. Head-camera video alone does not give object poses good enough for the grasp lock with this candidate. The missing piece is depth at the object, not the pose network.
+2. The cheapest next tests, in order: (a) a depth that is right at the object: a depth sensor on the head rig (stage 0 is still open, so this is a capture decision), or Metric3D rescaled per clip against something metric such as the hand's known size; (b) MegaPose, which was built for RGB and does not lean on depth; (c) a "lost" test and automatic re-registration from a segmenter's mask, which every option needs.
+3. Rotation needs a second look on textured, asymmetric objects before it is trusted. ARCTIC's objects are textured; see below.
+
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 
 Checked 29 Nov 2026 from each repo's README, install docs, requirements and setup files. Nothing has been run. None of the repos uses Isaac. Most need NVIDIA anyway, because they compile CUDA kernels at install or need large VRAM. Sources are in [research/bibliography.md](research/bibliography.md) under "Perception repos: platforms".

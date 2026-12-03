@@ -80,10 +80,13 @@ The stage is a chain: mask track (SAM 2 or 3, as in 0b), then mesh, then pose.
 | Candidate | Gives as released | Gap | Extra layer | Practical | Fit |
 |---|---|---|---|---|---|
 | SAM 3D Objects (mesh) | One RGB image plus a mask in. Out: a Gaussian splat (.ply), a .glb mesh with vertex colour, and a layout as `rotation`, `translation`, `scale`. An optional pointmap input, with a depth model used to compute one [src: `notebook/inference.py`, `inference_pipeline.py`] | **No metric scale in the repo.** `scale` is a model output, and nothing converts it to metres [src]. The project doc's "scaled using metric depth" is our plan, not something the repo does | Pick the clearest frame. Scale the mesh by matching its rendered depth to stage 1's metric depth inside the mask. Test whether passing our own pointmap fixes scale. Convex-decompose and give it mass for MuJoCo (I11) | SAM License. Weights gated. Linux, **32 GB VRAM** [src: `doc/setup.md`] | Adapter |
-| FoundationPose (pose) | `register(K, rgb, depth, mask)` on the first frame, then `track_one(rgb, depth, K)` per frame. Out: a 4x4 object-in-camera pose per frame [src: `estimater.py`, `run_demo.py`] | **Needs depth on every frame**, and there is no RGB-only path in the code [src]. We have no depth sensor. Mesh units must match depth units (inferred). Pose is in the camera frame, not the world | Feed it stage 1's estimated metric depth in place of sensor depth: its error goes straight into the pose. Put mesh and depth in the same units. Multiply by the stage 1 camera-to-world pose. Re-register after a full occlusion | NVIDIA licence; commercial terms not confirmed. Weights on Google Drive. CUDA builds (nvdiffrast, PyTorch3D) [src] | Adapter. Depth quality is the open risk |
+| FoundationPose (pose) | `register(K, rgb, depth, mask)` on the first frame, then `track_one(rgb, depth, K)` per frame. Out: a 4x4 object-in-camera pose per frame [src: `estimater.py`, `run_demo.py`] | **Needs depth on every frame**, and there is no RGB-only path in the code [src]. We have no depth sensor. Mesh units must match depth units (inferred). Pose is in the camera frame, not the world | Feed it stage 1's estimated metric depth in place of sensor depth: its error goes straight into the pose. Put mesh and depth in the same units. Multiply by the stage 1 camera-to-world pose. Re-register after a full occlusion | NVIDIA Source Code License: non-commercial, "research or evaluation purposes only" [src: LICENSE, read 2 Dec 2026]. Weights on Google Drive, not gated. The authors' Docker image has the environment; only `mycpp` needs building [bench: 2 Dec 2026] | Adapter. Depth quality is the open risk |
+| RGBTrack (pose, no depth) | A FoundationPose fork. `run_demo_without_depth.py`: first-frame mask and an accurate-scale mesh in, no depth; registers by bisecting a depth guess until the drawn outline matches the mask area, then calls `track_one` with a zero depth image. Also ships XMem mask tracking and a Kalman filter for lost tracks [src: repo at 23e43f8, read 2 Dec 2026] | Depth comes only from apparent size, so a mask or mesh-size error becomes a depth error. Same networks as FoundationPose, which were trained with depth | Run on 2 Dec 2026 as our own copy of the scheme on stock FoundationPose (see project doc, stage 4) | LICENSE file is NVIDIA's (first line read only) | Adapter |
+| MegaPose (pose, RGB) | Coarse then refine from RGB, K, a box and a mesh. `run_inference_pipeline(..., coarse_estimates=...)` lets a prior pose skip the coarse stage. Mesh units are millimetres [src: research agent's read of the repo, 2 Dec 2026; not re-read by me] | No tracker; the per-frame loop is ours. BOP AR 0.547 against FoundationPose's 0.734 [src: BOP leaderboard, via the same read] | Not run | Apache-2.0; weights from an Inria server, not gated | Adapter |
+| WAPR (pose, depth) | RGB-D, K, metric mesh, mask or box. BOP AR 0.845 (v2) and 0.806 at 0.72 s (v2.1) [src: same read] | Needs depth. No Docker; builds TensorRT parts | Not run | Code LGPL-2.1, weights CC BY-ND 4.0 | Adapter |
 | Support surfaces | None. Plane fit on stage 1's depth (I7) | — | Write it | — | Written here |
 
-**Check against the doc:** the project doc's stage 4 text says SAM 3D's mesh comes out at metric size and does not say FoundationPose needs depth. Both need correcting there.
+**Check against the doc:** both points (SAM 3D has no metric scale; FoundationPose needs depth) are now in the project doc's stage 4 text.
 
 ## Stage 5: motion prior
 
@@ -155,7 +158,7 @@ Each layer once, with who needs it and the integration task it belongs to (proje
 | Skeleton → SMPL-X fit | ReViV | I8 | Medium |
 | Elbows by forward kinematics | EgoAllo, OmniEgoCap | I9 | Small |
 | Metric scale for the object mesh | SAM 3D Objects | I10 | Medium, and the accuracy matters for grasps |
-| Estimated depth in place of sensor depth | FoundationPose | I10 | Small to write. Its error is the open risk |
+| Estimated depth in place of sensor depth | FoundationPose | I10 | Written and measured 3 Dec 2026: Metric3D depth gives a 159 mm median object error on OakInk2 against 5 mm with true depth [bench]. Not usable as is; see the project doc, stage 4 results |
 | Unfreeze fingers, map MANO onto the humanoid's finger joints | SMPLSim, ProtoMotions | I14 | Small |
 | Port or retrain the physics tracker in MuJoCo | Omnigrasp, PHC (Isaac Gym). ProtoMotions trains on Newton (MuJoCo Warp) | I17, U10 | **Large** |
 | **Contact labels and object-guided fill** | No candidate does it | U8, U9 | Research |
@@ -202,7 +205,7 @@ These reads contradicted what [xray-rebuild-project.md](xray-rebuild-project.md)
   - UniEgoMotion's code is released and outputs SMPL-X with hands, but needs Ego-Exo4D-derived inputs.
   - OmniEgoCap's flat-ground limitation was not found.
   - ReViV's weights licence and optional intrinsics are not confirmed.
-- **Stage 4:** SAM 3D Objects does not output metric size. FoundationPose needs depth on every frame. SAM 3 and SAM 3D are under the SAM License, not Apache.
+- **Stage 4:** SAM 3D Objects does not output metric size. FoundationPose needs depth on every frame, and Metric3D's depth is not good enough for it (measured 3 Dec 2026, project doc stage 4). SAM 3 and SAM 3D are under the SAM License, not Apache.
 - **Stage 5:** ACE has no fill step to use as a candidate as-is. HaWoR's infiller triggers on any missing detection, not only out-of-view.
 - **Stage 7:** SMPL-H → SMPL-X goes through mesh fitting; parameters cannot be copied. SMPLSim's `freeze_hand` defaults to True.
 - **Stage 8:**
