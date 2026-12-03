@@ -1,6 +1,9 @@
 """Which hand is holding which object when it goes out of view? Rules scored against the truth.
 
-    python pipeline/analysis/holding_signal.py            (from xray-rebuild/, on the Mac)
+    python pipeline/analysis/holding_signal.py [obj_pose_fp_<cond>.npz]      (from xray-rebuild/, on the Mac)
+
+With a pose file, the object poses the method uses (which object, the slide, the lock's motion) are
+stage 4's estimates from that file; the truth labels still come from the true poses.
 
 Protocol: project doc, stage 5, "The 'is holding' signal". True object poses throughout; HaWoR's
 hand after stage 6; camera frame; the unseen hand-frames of eval_body's HaWoR condition.
@@ -26,6 +29,7 @@ from fill_baselines import neighbours
 
 W = 'outputs/oakink2-pilot'; BODY = W + '/body'; REF = 'scene_03__A004_da60be61'
 CONTACT, CARRIED, WIN = 0.03, 0.05, 15
+POSE = sys.argv[1] if len(sys.argv) > 1 else ''
 SCALES = np.exp(np.linspace(np.log(0.6), np.log(1.6), 50))
 TIPS, MCP = [4, 8, 12, 16, 20], 9
 FEATS = ['d3', 'dsnap', 'slide', 'move', 'rel', 'close', 'other', 'after', 'dnext']
@@ -63,8 +67,16 @@ for d in sorted(glob.glob(W + '/scene_*')):
     hg = np.stack([to_cam(Tcw, np.nan_to_num(gt['hand_joints_world'][h])) for h in (0, 1)])
     hw_ok = np.isfinite(a['hand_joints']).all((2, 3)); hg_ok = np.isfinite(gt['hand_joints_world']).all((2, 3))
     oT = obj['obj_T_world']; T_co = np.einsum('tij,otjk->otik', Tcw, oT); pts = obj['obj_points']; O = len(oT)
-    o_ok = np.isfinite(T_co).all((2, 3))
-    centre = np.stack([np.einsum('tij,j->ti', oT[o, :, :3, :3], pts[o].mean(0)) + oT[o, :, :3, 3] for o in range(O)])   # world
+    ok_true = np.isfinite(T_co).all((2, 3))
+    if POSE:
+        if not os.path.exists(d + '/' + POSE): continue
+        po = np.load(d + '/' + POSE); assert [str(x) for x in po['obj_ids']] == [str(x) for x in obj['obj_ids']]
+        T_u = np.full_like(T_co, np.nan); T_u[:, :po['T_cam_obj'].shape[1]] = po['T_cam_obj']
+    else:
+        T_u = T_co
+    o_ok = np.isfinite(T_u).all((2, 3))
+    Twc = np.linalg.inv(Tcw)
+    centre = np.stack([np.einsum('tij,tj->ti', Twc[:, :3, :3], np.nan_to_num(T_u[o, :, :3, :3] @ pts[o].mean(0) + T_u[o, :, :3, 3])) + Twc[:, :3, 3] for o in range(O)])   # world
     valid = res['frame_valid'] & np.isfinite(g).all((1, 2)); vis = wr['visible']; T = len(valid)
     S[s] = (g, valid, vis)
     for h in (0, 1):
@@ -78,43 +90,45 @@ for d in sorted(glob.glob(W + '/scene_*')):
             fi = [i for i in range(len(frames) - len(un), len(frames)) if last[frames[i]['t']] == t0]
             cand = [o for o in range(O) if o_ok[o, t0]]
             if not cand: continue
-            P = {o: obj_cam(T_co[o, t0], pts[o]) for o in cand}
+            P = {o: obj_cam(T_u[o, t0], pts[o]) for o in cand}
+            Pt = {o: obj_cam(T_co[o, t0], pts[o]) for o in range(O) if ok_true[o, t0]}
             sn = {o: snap(hw[h, t0], P[o]) for o in cand}
             o = min(cand, key=lambda k: sn[k][0])
             f = dict(d3=mind(hw[h, t0], P[o]), dsnap=sn[o][0], slide=abs(np.log(sn[o][1])))
             w = [t for t in range(max(0, t0 - WIN), t0 + 1) if vis[t, h] and hw_ok[h, t] and o_ok[o, t]]
-            rel = np.array([np.linalg.inv(T_co[o, t])[:3, :3] @ hw[h, t, 0] + np.linalg.inv(T_co[o, t])[:3, 3] for t in w])
+            rel = np.array([np.linalg.inv(T_u[o, t])[:3, :3] @ hw[h, t, 0] + np.linalg.inv(T_u[o, t])[:3, 3] for t in w])
             f['move'] = float(np.linalg.norm(centre[o, w[-1]] - centre[o, w[0]])); f['rel'] = float(np.sqrt(((rel - rel[-1]) ** 2).sum(1).mean()))
             j = hw[h, t0]; f['close'] = float(np.linalg.norm(j[TIPS] - j[0], axis=1).mean() / (np.linalg.norm(j[MCP] - j[0]) + 1e-9))
             f['other'] = snap(hw[1 - h, t0], P[o])[0] if vis[t0, 1 - h] and hw_ok[1 - h, t0] else 1.0
             ts = [frames[i]['t'] for i in fi]; ok_after = [t for t in ts if o_ok[o, t]]
             f['after'] = float(max([np.linalg.norm(centre[o, t] - centre[o, t0]) for t in ok_after], default=0.0))
             t1 = nxt[ts[-1]]
-            f['dnext'] = snap(hw[h, t1], obj_cam(T_co[o, t1], pts[o]))[0] if t1 >= 0 and hw_ok[h, t1] and o_ok[o, t1] else 1.0
+            f['dnext'] = snap(hw[h, t1], obj_cam(T_u[o, t1], pts[o]))[0] if t1 >= 0 and hw_ok[h, t1] and o_ok[o, t1] else 1.0
             # truth
             touch_o, o_true, carried = False, -1, False
             if hg_ok[h, t0]:
-                dt = {k: mind(hg[h, t0], P[k]) for k in cand}; o_true = min(cand, key=lambda k: dt[k])
-                if dt[o_true] >= CONTACT: o_true = -1
+                dt = {k: mind(hg[h, t0], Pt[k]) for k in Pt}; o_true = min(dt, key=lambda k: dt[k]) if dt else -1
+                if o_true >= 0 and dt[o_true] >= CONTACT: o_true = -1
                 touch_o = o_true == o
                 if o_true >= 0:
                     Ti = np.linalg.inv(T_co[o_true, t0]); r0 = Ti[:3, :3] @ g[t0, 20 + h] + Ti[:3, 3]
-                    dev = [np.linalg.norm(np.linalg.inv(T_co[o_true, t])[:3, :3] @ g[t, 20 + h] + np.linalg.inv(T_co[o_true, t])[:3, 3] - r0) for t in ts if o_ok[o_true, t]]
+                    dev = [np.linalg.norm(np.linalg.inv(T_co[o_true, t])[:3, :3] @ g[t, 20 + h] + np.linalg.inv(T_co[o_true, t])[:3, 3] - r0) for t in ts if ok_true[o_true, t]]
                     carried = bool(dev) and max(dev) < CARRIED
             # the lock's wrist on every unseen frame of this departure, for each choice of object and starting hand
             starts = {'hawor': hw[h, t0, 0], 'snap': hw[h, t0, 0] * sn[o][1], 'true': g[t0, 20 + h] if hg_ok[h, t0] and np.isfinite(g[t0]).all() else None}   # the true wrist the errors are measured on
-            if o_true >= 0: starts['snap_true_obj'] = hw[h, t0, 0] * snap(hw[h, t0], P[o_true])[1]
+            if o_true >= 0 and o_true in P: starts['snap_true_obj'] = hw[h, t0, 0] * snap(hw[h, t0], P[o_true])[1]
             for i in fi:
                 t = frames[i]['t']; frames[i]['dep'] = len(deps)
                 for name, w0 in starts.items():
                     oo = o_true if name in ('true', 'snap_true_obj') else o
-                    if w0 is None or oo < 0 or not o_ok[oo, t]: continue
-                    M = T_co[oo, t] @ np.linalg.inv(T_co[oo, t0])
+                    TT = T_co if name == 'true' else T_u          # the oracle row keeps true poses; every other row moves with the poses in use
+                    if w0 is None or oo < 0 or not np.isfinite(TT[oo, t]).all() or not np.isfinite(TT[oo, t0]).all(): continue
+                    M = TT[oo, t] @ np.linalg.inv(TT[oo, t0])
                     frames[i]['lock_' + name] = float(np.linalg.norm(M[:3, :3] @ w0 + M[:3, 3] - g[t, 20 + h]) * 1000)
-                if o_true >= 0 and o_ok[o_true, t]:
-                    M = T_co[o_true, t] @ np.linalg.inv(T_co[o_true, t0])
+                if o_true >= 0 and o_ok[o_true, t] and o_ok[o_true, t0]:
+                    M = T_u[o_true, t] @ np.linalg.inv(T_u[o_true, t0])
                     frames[i]['lock_hawor_true_obj'] = float(np.linalg.norm(M[:3, :3] @ hw[h, t0, 0] + M[:3, 3] - g[t, 20 + h]) * 1000)
-            deps.append(dict(s=s, scene=s[:8], h=h, t0=t0, n=len(fi), touch=touch_o, any_touch=o_true >= 0, carried=carried, **f))
+            deps.append(dict(s=s, scene=s[:8], h=h, t0=t0, n=len(fi), touch=touch_o, any_touch=o_true >= 0, carried=carried, nwin=len(w), **f))
 
 # resting constant: the median true unseen wrist of the other sequences
 rest = {}
@@ -124,9 +138,11 @@ for s, (g, valid, vis) in S.items():
 for f in frames:
     f['rest'] = float(np.linalg.norm(f['gw'] - rest[(f['s'], f['h'])]) * 1000)
 R = np.array([f['rest'] for f in frames]); B = np.array([f['body'] for f in frames]); D = np.array([f['dep'] for f in frames])
+FQ = np.array([f['s'] for f in frames]); FS = np.array([f['s'][:8] for f in frames])
 X = np.array([[d[k] for k in FEATS] for d in deps]); y = np.array([d['touch'] for d in deps]); anyt = np.array([d['any_touch'] for d in deps])
 car = np.array([d['carried'] for d in deps]); scene = np.array([d['scene'] for d in deps]); nfr = np.array([d['n'] for d in deps])
 lockcol = lambda name: np.array([f.get('lock_' + name, np.nan) for f in frames])  # noqa: E731
+print('object poses in use:', POSE or 'true')
 print('%d sequences, %d unseen hand-frames, resting constant alone %.0f mm (median %.0f), body candidate %.0f' % (len(S), len(frames), R.mean(), np.median(R), B.mean()))
 print('%d departures; the true hand is touching an object at %d of them (%.0f%% of unseen frames follow those); HaWoR\'s nearest object is that object at %d; carried through the gap at %d' % (
     len(deps), anyt.sum(), 100 * nfr[anyt].sum() / len(frames), y.sum(), car.sum()))
@@ -134,7 +150,14 @@ print('unseen frames per departure: median %d, 90%% under %d; frames in gaps of 
 print('gaps of 30 frames or more: %d departures, of which truly holding %d; they carry %.0f%% of the frames that follow a true hold' % ((nfr >= 30).sum(), (anyt & (nfr >= 30)).sum(), 100 * nfr[anyt & (nfr >= 30)].sum() / max(nfr[anyt].sum(), 1)))
 
 
-def score(use, col, label, truth=None):
+def bootstrap(v, m, n=2000):
+    """95% interval of the mean of v over frames in m, resampling whole sequences."""
+    rng = np.random.default_rng(0); names = sorted(set(FQ)); sums = np.array([v[(FQ == q) & m].sum() for q in names]); cnt = np.array([((FQ == q) & m).sum() for q in names])
+    k = rng.integers(0, len(names), (n, len(names))); means = sums[k].sum(1) / np.maximum(cnt[k].sum(1), 1)
+    return np.percentile(means, 2.5), np.percentile(means, 97.5)
+
+
+def score(use, col, label, truth=None, boot=False):
     """use: bool per departure. col: lock error per frame for the chosen start. Prints one row; returns the all-frames mean."""
     truth = y if truth is None else truth
     L = lockcol(col); ap = (D >= 0) & use[np.clip(D, 0, None)] & np.isfinite(L)
@@ -145,6 +168,13 @@ def score(use, col, label, truth=None):
         label, use.sum(), 100 * prec, 100 * rec, 100 * ap.mean(), L[ap].mean() if ap.any() else np.nan, np.median(L[ap]) if ap.any() else np.nan,
         R[ap].mean() if ap.any() else np.nan, B[ap].mean() if ap.any() else np.nan, L[fp].mean() if fp.any() else np.nan, np.median(L[fp]) if fp.any() else np.nan,
         L[ap & ~fp].mean() if (ap & ~fp).any() else np.nan, allf.mean()))
+    if boot:
+        diff = allf - R; held = truth[np.clip(D, 0, None)] & (D >= 0)
+        lo, hi = bootstrap(diff, np.ones(len(diff), bool)); lo2, hi2 = bootstrap(np.where(ap, L, R) - R, held)
+        print('      against the constant, all frames: %+.1f mm (95%% interval over sequences %+.1f to %+.1f); by held-out scene %s' % (
+            diff.mean(), lo, hi, '  '.join('%s %+.1f' % (sc[-2:], diff[FS == sc].mean()) for sc in sorted(set(FS)))))
+        print('      on the frames after a true hold: rule %.0f mm, constant %.0f, difference %+.0f (95%% interval %+.0f to %+.0f)' % (
+            np.where(ap, L, R)[held].mean(), R[held].mean(), (np.where(ap, L, R) - R)[held].mean(), lo2, hi2))
     return allf.mean()
 
 
@@ -155,10 +185,12 @@ def allframes(use, col):
 
 print('\nCeilings (true holding decision, true object):')
 score(anyt, 'true', 'oracle: true decision, true hand', truth=anyt)
-score(anyt, 'hawor_true_obj', 'true decision, HaWoR hand', truth=anyt)
-score(anyt, 'snap_true_obj', 'true decision, HaWoR hand snapped', truth=anyt)
+score(anyt, 'hawor_true_obj', 'true decision, HaWoR hand', truth=anyt, boot=True)
+score(anyt, 'snap_true_obj', 'true decision, HaWoR hand snapped', truth=anyt, boot=True)
 score(anyt & car, 'hawor_true_obj', 'true decision AND carried, HaWoR hand', truth=anyt)
 score(anyt & car, 'snap_true_obj', 'true decision AND carried, HaWoR snapped', truth=anyt)
+nwin = np.array([d['nwin'] for d in deps])
+print('departures where the hand had been seen for one frame only (so move and rel are zero): %d of %d; of the true holds: %d of %d' % ((nwin == 1).sum(), len(deps), (anyt & (nwin == 1)).sum(), anyt.sum()))
 print('\nWhat each feature looks like (median): true holds | not')
 for k, name in enumerate(FEATS):
     print('  %-6s %.3f | %.3f' % (name, np.median(X[y, k]), np.median(X[~y, k])))
@@ -177,7 +209,7 @@ def cv(make_use, label, col):
     for sc in sorted(set(scene)):
         tr = scene != sc
         use[~tr] = make_use(tr)(X[~tr])
-    return score(use, col, label)
+    return score(use, col, label, boot=True)
 
 
 def thresh_rule(cols_signs):

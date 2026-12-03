@@ -576,7 +576,7 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
 
 **Metrics.** Per departure: of the departures a rule calls holding, the share that truly are (precision), and of the true ones, the share it finds (recall), with the right object required. Per unseen hand-frame: wrist error of the lock where the rule applies, beside the resting constant and the body candidate on the same frames; and over all unseen frames, lock where it applies and the resting constant elsewhere.
 
-**Bar.** Over all unseen frames the resting constant alone is 270 mm and the oracle is 242 mm. A signal is worth keeping if its all-frames number is below 270 on held-out scenes; how close it gets to 242 says how much is left for an image-based contact detector or the tactile glove.
+**Bar (as written; the results below explain why the all-frames number turned out too diluted to judge by).** Over all unseen frames the resting constant alone is 270 mm and the oracle is 242 mm. A signal is worth keeping if its all-frames number is below 270 on held-out scenes; how close it gets to 242 says how much is left for an image-based contact detector or the tactile glove.
 
 **Not in this step.** A contact detector run on the image (candidates to list: the 100DOH hand-object detector, Hands23, EgoHOS), which needs the box; the tactile glove, which is the direct measurement of this signal and does not exist as data yet.
 
@@ -608,24 +608,44 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
 | No lock at all | | | | | | 270 |
 | True decision, HaWoR hand slid (the ceiling above) | 100% | 100% | 13.3% | 118 (51) | 246 | 254 |
 
+**The same rules on the frames that follow a true hold** (1,754 hand-frames; the constant is 246 mm there), with 95% intervals from resampling whole sequences [bench]:
+
+| Rule (lock from the slid hand; constant where the rule does not call) | Error there | Against the constant | All unseen frames against the constant |
+|---|---|---|---|
+| Near, and the object moved before | 125 | -121 (-176 to -61) | -9 (-22 to +3) |
+| Near, moved before, hand kept its place | 90 | -156 (-207 to -89) | -8 (-28 to +11) |
+| Near, and near again when next seen | 110 | -136 (-186 to -72) | -11 (-27 to +5) |
+| Logistic, also looking ahead | 94 | -153 (-219 to -54) | -14 (-31 to +4) |
+| True decision, HaWoR hand slid | 118 | -128 (-213 to -19) | -17 (-33 to -2) |
+| True decision, HaWoR hand as placed | 200 | -46 (-149 to +84) | -6 (-22 to +10) |
+
+**With stage 4's object poses in place of the true ones** (the slide, the choice of object and the lock's motion all use the estimate; FoundationPose, re-registering) [bench]:
+
+| Object poses | True decision, hand as placed | True decision, hand slid | Best rule, all frames against the constant |
+|---|---|---|---|
+| True | 200 (139) | 118 (51) | -14 (-31 to +4) |
+| FoundationPose with true depth | 240 (158) | 186 (111) | -1 (-10 to +6) |
+| FoundationPose with Metric3D depth | 293 (194) | 290 (216) | +10 (-4 to +26) |
+| Resting constant on those frames | 246 | 246 | 0 |
+
 **What this says.**
 
-1. **The bar is met, narrowly.** Five rules are below 270 mm on held-out scenes, the best at 257. The whole gap between doing nothing and the oracle is 28 mm, because only 13% of unseen frames follow a true hold; the best rule recovers 13 of it, and a perfect decision with HaWoR's hand would recover 16.
-2. **Sliding the hand onto the object is the larger single gain.** With the true decision it takes the lock from 200 to 118 mm (median 139 to 51). HaWoR's direction to the hand is good and its distance is not, and a held object says what the distance is. The same rules without the slide score 259 to 275.
-3. **The decision is now mostly right, and what is left is recall.** Requiring the object to have moved before the hand left lifts precision from 67% to 82%. HaWoR's nearest object is the true one at 239 of the 294 true holds, so 81% is the most any rule here can find.
-4. **A wrong call is expensive:** about 300 mm on the frames after a false hold, against 50 mm after a true one. That is why the best rules stop at 50 to 70% recall.
-5. **Finger closure adds nothing** on top of nearness. Looking ahead (is the hand near the same object when it comes back) is the most useful single addition.
-6. **Where the lock applies it now beats both other fills** (165 mm against 251 for the constant and 220 for the body candidate, best rule), which the nearness rules did not.
+1. **On the frames after a true hold the lock is a clear gain with true object poses:** 90 to 125 mm against 246 for the constant, and the interval excludes zero for every rule in the table.
+2. **Over all unseen frames the gain is not shown.** The bar set in the protocol was an all-frames number below 270. The best rule is 257, but its interval against the constant runs from -31 to +4 mm, and it is the best of twenty rows. Only 13% of unseen frames follow a hold, so the all-frames number hardly moves whatever the rule does. From here the primary metric is the error on frames after a true hold, with precision and recall per departure; the all-frames number stays as a check that false calls are not costing more than true ones gain.
+3. **Sliding the hand onto the object is the larger gain, and it needs the object's distance to be right.** With the true decision and true poses it takes the lock from 200 to 118 mm. HaWoR's direction to the hand is good and its distance is not, and a held object says what the distance is. With FoundationPose's true-depth poses the slid lock is 186 mm, and with its Metric3D-depth poses 290 mm, worse than the constant: the slide then copies the object's depth error onto the hand.
+4. **So stage 5's fill for a held hand is waiting on stage 4**, not on a better holding rule. With true poses the best rule is within 4 mm (all frames) of a perfect decision. With estimated poses nothing beats the constant.
+5. **The decision itself:** requiring the object to have moved before the hand left lifts precision from 67% to 82% at 49% recall; adding "the hand kept its place on it" trades that for 61% precision at 72% recall. HaWoR's nearest object is the true one at 239 of the 294 true holds, so 81% is the most any rule here can find. A wrong call costs about 300 mm on the frames after it.
+6. **Finger closure adds nothing** on top of nearness. Looking ahead (is the hand near the same object when it comes back) is the most useful single addition.
 
 **What limits these numbers.**
 
-- **Few events carry the frame counts.** Half the unseen frames that follow a true hold come from 10 long gaps (30 frames or more). The frame-weighted columns could move a lot with a different sample; the per-departure precision and recall rest on 294 true holds and are steadier.
-- True object poses throughout. With stage 4's poses the lock inherits their error, and stage 4 loses the held object after a lift even with sensor depth.
-- The "true" label is a joint within 30 mm of the surface. At 290 of the 294 the wrist also stays within 50 mm of its place on the object through the gap; the other 4 are long gaps where the hand lets go, and they hold a quarter of the frames. A lock needs a release test as well as a hold test.
+- **Few events carry the frame counts.** Half the unseen frames that follow a true hold come from 10 long gaps (30 frames or more), which is why the intervals are wide. Scene 02 supplies most of the all-frames gain in every row.
 - One dataset, one hand candidate. Not run on ARCTIC.
-- The remaining 118 mm with a perfect decision is the hand's own error at the last seen frame after the slide (its sideways position and its rotation), plus releases.
+- The "true" label is a joint within 30 mm of the surface. At 290 of the 294 the wrist also stays within 50 mm of its place on the object through the gap; the other 4 are long gaps where the hand lets go, and they hold a quarter of the frames. In all-frames terms a perfect release test is worth under 1 mm.
+- 48 of the 775 departures (6 of the 294 true holds) follow a hand seen for a single frame, where "moved before" and "kept its place" are zero by construction.
+- The remaining 118 mm with a perfect decision and true poses is the hand's own error at the last seen frame after the slide (its sideways position and its rotation), plus releases.
 
-**Proposed next for stage 5, in order:** (a) a release test (the hand reappears elsewhere, or the object stops moving), since 4 departures cost a quarter of the frames; (b) an image-based contact detector on the box as a second holding signal, scored with this script's precision and recall (candidates: 100DOH, Hands23, EgoHOS); (c) the same script on ARCTIC; (d) only then a learned prior, which these numbers say would have to beat 257 mm with object input to earn its place.
+**Proposed next for stage 5, in order of what the ceilings say each is worth:** (a) the last-seen hand: 118 mm against the oracle's 28 is the largest gap left. Stage 6's outline fit (in progress in another session, see the stage 6 section) corrects the same distance error the slide does, without needing an object; rerun this script on that hand when it lands. (b) Stage 4's held-object tracking, without which none of this reaches a real clip. (c) The same script on ARCTIC. (d) An image-based contact detector (candidates: 100DOH, Hands23, EgoHOS) and a release test are worth little on these numbers and wait. (e) A learned prior would have to beat about 90 to 125 mm on held frames, with object input, to earn its place.
 
 ### Stage 6: global solve
 
