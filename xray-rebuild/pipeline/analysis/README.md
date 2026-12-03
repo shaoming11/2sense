@@ -10,4 +10,5 @@ rebuilt by the box scripts and `pipeline/run_pilot_tables.sh`). They are not par
 | `gravity_table.py` | Every depth-based gravity estimate per sequence, in the ground-truth world |
 | `grasp_lock_oracle.py` | Upper bound for a grasp-lock fill: true object poses and the true last-seen hand |
 | `grasp_lock_oracle.py obj_pose_fp_<cond>.npz` | The same with estimated object poses from stage 4 (placed in the world with the true camera) |
+| `dexycb_objpose_stats.py` | DexYCB object pose breakdowns: grasped against on-table, before and after the lift, depth given against true depth, per object class |
 | `grasp_lock_hawor.py` | The same with HaWoR's last-seen hand, and rules for deciding a hand is holding |

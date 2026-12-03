@@ -2,11 +2,14 @@
 
 Run in the FoundationPose container:
 
-    python /xray/foundationpose/run_pose.py --seq /work/oakink2/<name> \
+    python /xray/foundationpose/run_pose.py --seq /work/oakink2/<name> [more sequence folders] \
         --mesh_root /data/oakink2/_x_object_raw/object_raw/align_ds --depth true --out obj_pose_fp_true.npz
 
-Reads from --seq: video.mp4, gt.npz (cam_K, cam_T_cam_world, hand_joints_world), obj_gt.npz
+Several --seq folders run in one process (the networks load once); one that already has --out is skipped.
+Reads from each: video.mp4, gt.npz (cam_K, cam_T_cam_world, hand_joints_world), obj_gt.npz
 (obj_ids, obj_T_world), and for --depth metric3d also depth_metric3d.npz.
+Without video.mp4 it reads frames_dir.txt: the path of a folder holding color_%06d.jpg and, for
+--depth sensor, aligned_depth_to_color_%06d.png (16-bit, millimetres), which is DexYCB's layout.
 Meshes are <mesh_root>/<object id>/*.ply or *.obj, in metres, in the frame obj_T_world uses.
 
 What it uses the ground truth for (so every number from it is an upper bound on a real run):
@@ -18,16 +21,23 @@ What it uses the ground truth for (so every number from it is an upper bound on 
     LOST_FRAMES frames with fewer than LOST_PX visible pixels. The count is saved (n_register).
   * --depth true: the depth image is the true one (objects and hands only, 0 elsewhere).
     --depth metric3d: Metric3D's estimate, from depth_metric3d.npz (half size, resized).
+    --depth sensor: the dataset's own depth camera image, as recorded (holes are 0).
     --depth none: no depth at all; see register_nodepth. Tracking then gets an all-zero depth image.
 The pose itself is never initialised from the true pose.
 
 Hands are drawn as 9 mm tubes along the true joints plus a palm sheet: enough to occlude, not a
-hand mesh.
+hand mesh. Where the dataset ships a per-pixel label image (DexYCB: `seg` in labels_%06d.npz, drawn
+by its authors from the object models and the MANO hand) and obj_gt.npz has seg_ids, an object
+keeps only the pixels that image gives it, so the hand hides what a real hand would. Forearms are
+in neither, so a mask can still include arm pixels.
 
 Writes --out in --seq:
     obj_ids (N,)   T_cam_obj (N,T,4,4) NaN before the first registration
     vis_px (N,T)   true visible pixels      full_px (N,T) pixels if nothing were in front
     n_register (N,)   registered (N,T) bool: frames on which register() ran
+    depth_ratio (N,T) median of given depth / true depth over the object's true visible pixels that
+                      have a depth value; depth_hole (N,T) the fraction of those pixels with none.
+                      NaN where the object is not in view or no depth is given.
 """
 import argparse, glob, json, logging, os, sys, time
 import cv2, numpy as np, torch, trimesh
@@ -36,7 +46,9 @@ sys.path.insert(0, "/opt/FoundationPose")
 import nvdiffrast.torch as dr  # noqa: E402
 
 MIN_PX, MIN_FRAC, LOST_PX, LOST_FRAMES = 300, 0.6, 50, 15
-MIN_BRIGHT = 40  # mean pixel value; ARCTIC's videos open on a near-black frame (about 20), which is no frame to register on
+MIN_BRIGHT = 40  # default for --min_bright: mean pixel value below which a frame is not registered on. ARCTIC's videos open on
+# a near-black frame (about 20). It is a whole-image mean, so it is wrong for a lit object on a black table: half of DexYCB's
+# videos average under 40 on every frame, and that run passes --min_bright 0 (its clips have no dark lead-in).
 BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (0, 9), (9, 10), (10, 11), (11, 12),
          (0, 13), (13, 14), (14, 15), (15, 16), (0, 17), (17, 18), (18, 19), (19, 20)]
 PALM = [(0, 1, 5), (0, 5, 9), (0, 9, 13), (0, 13, 17)]
@@ -111,22 +123,73 @@ def register_nodepth(est, K, rgb, mask, free, area_of, lo=0.15, hi=2.0):
     return pose
 
 
+class Frames:
+    """Colour frames (and sensor depth) of a sequence, from video.mp4 or from the folder in frames_dir.txt."""
+
+    def __init__(self, seq):
+        self.dir = self.cap = None
+        if os.path.exists(seq + "/video.mp4"):
+            self.cap = cv2.VideoCapture(seq + "/video.mp4")
+            self.H, self.W = int(self.cap.get(4)), int(self.cap.get(3))
+        else:
+            self.dir = open(seq + "/frames_dir.txt").read().strip()
+            self.H, self.W = cv2.imread(self.dir + "/color_000000.jpg").shape[:2]
+
+    def read(self, t):
+        if self.cap is not None:
+            ok, bgr = self.cap.read()
+            assert ok, "video ended at frame %d" % t
+            return bgr
+        bgr = cv2.imread("%s/color_%06d.jpg" % (self.dir, t))
+        assert bgr is not None, "no colour frame %d in %s" % (t, self.dir)
+        return bgr
+
+    def seg(self, t):
+        f = "%s/labels_%06d.npz" % (self.dir, t) if self.dir else ""
+        if not os.path.exists(f):
+            return None
+        with np.load(f) as lab:
+            return lab["seg"].astype(np.int64)
+
+    def sensor_depth(self, t):
+        d = cv2.imread("%s/aligned_depth_to_color_%06d.png" % (self.dir, t), cv2.IMREAD_UNCHANGED)
+        assert d is not None and d.dtype == np.uint16, "no 16-bit depth for frame %d in %s" % (t, self.dir)
+        return d.astype(np.float32) / 1000.0
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--seq", required=True); ap.add_argument("--mesh_root", required=True)
-    ap.add_argument("--depth", choices=["true", "metric3d", "none"], required=True)
+    ap.add_argument("--seq", required=True, nargs="+"); ap.add_argument("--mesh_root", required=True)
+    ap.add_argument("--depth", choices=["true", "sensor", "metric3d", "none"], required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--reinit", action="store_true")
     ap.add_argument("--only", default="", help="comma-separated object ids")
     ap.add_argument("--max_frames", type=int, default=0)
+    ap.add_argument("--min_bright", type=float, default=MIN_BRIGHT)
     ap.add_argument("--debug_dir", default="")
     a = ap.parse_args()
 
-    from estimater import FoundationPose, ScorePredictor, PoseRefinePredictor, set_seed
+    from estimater import ScorePredictor, PoseRefinePredictor
     logging.getLogger().setLevel(logging.WARNING)
+    glctx = dr.RasterizeCudaContext()
+    scorer, refiner = ScorePredictor(), PoseRefinePredictor()
+    for seq in a.seq:
+        seq = seq.rstrip("/")
+        if os.path.exists(os.path.join(seq, a.out)):
+            print("have", os.path.basename(seq), flush=True)
+            continue
+        try:
+            run_one(a, seq, glctx, scorer, refiner)
+        except Exception as e:  # one bad sequence must not stop the rest
+            print("Error in %s: %r" % (os.path.basename(seq), e), flush=True)
+        torch.cuda.empty_cache()
+
+
+def run_one(a, seq, glctx, scorer, refiner):
+    from estimater import FoundationPose, set_seed
     set_seed(0)
     dev = "cuda"
-    gt, og = np.load(a.seq + "/gt.npz"), np.load(a.seq + "/obj_gt.npz")
+    gt, og = np.load(seq + "/gt.npz"), np.load(seq + "/obj_gt.npz")
     T = len(gt["frame_ids"]) if not a.max_frames else min(a.max_frames, len(gt["frame_ids"]))
     ids = [str(x) for x in og["obj_ids"]]
     cam_obj = np.einsum("tij,ntjk->ntik", gt["cam_T_cam_world"][:T], og["obj_T_world"][:, :T])   # (N,T,4,4)
@@ -140,22 +203,20 @@ def main():
     mv = [torch.as_tensor(np.asarray(m.vertices), dtype=torch.float32, device=dev) for m in meshes]
     mf = [torch.as_tensor(np.asarray(m.faces), dtype=torch.int32, device=dev) for m in meshes]
 
-    cap = cv2.VideoCapture(a.seq + "/video.mp4")
-    H, W = int(cap.get(4)), int(cap.get(3))
-    m3d = np.load(a.seq + "/depth_metric3d.npz")["depth"] if a.depth == "metric3d" else None
-    glctx = dr.RasterizeCudaContext()
-    scorer, refiner = ScorePredictor(), PoseRefinePredictor()
+    frames = Frames(seq)
+    H, W = frames.H, frames.W
+    m3d = np.load(seq + "/depth_metric3d.npz")["depth"] if a.depth == "metric3d" else None
     want = [i for i, o in enumerate(ids) if not a.only or o in a.only.split(",")]
     est = {i: FoundationPose(model_pts=meshes[i].vertices, model_normals=meshes[i].vertex_normals, mesh=meshes[i],
                              scorer=scorer, refiner=refiner, glctx=glctx, debug=0, debug_dir="/tmp/fp_debug") for i in want}
 
     N = len(ids)
     out = np.full((N, T, 4, 4), np.nan); vis = np.zeros((N, T), int); full = np.zeros((N, T), int)
+    ratio = np.full((N, T), np.nan); hole = np.full((N, T), np.nan)
     reg = np.zeros((N, T), bool); live = {i: False for i in want}; gone = {i: 0 for i in want}
     t0 = time.time()
     for t in range(T):
-        ok, bgr = cap.read()
-        assert ok, "video ended at frame %d of %d" % (t, T)
+        bgr = frames.read(t)
         rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
         K = gt["cam_K"][t]; Kt = torch.as_tensor(K, dtype=torch.float32, device=dev)
         # everything true in one z-buffer: objects, then hands
@@ -181,20 +242,37 @@ def main():
             own = torch.where(tri >= 0, torch.cat(owner)[tri.clamp(min=0)], torch.full_like(tri, -2))
         else:
             dtrue = torch.zeros((H, W), device=dev); own = torch.full((H, W), -2, device=dev)
+        seg = frames.seg(t) if "seg_ids" in og.files else None
+        if seg is not None:
+            lut = torch.as_tensor(og["seg_ids"].astype(np.int64), device=dev)
+            hidden = (own >= 0) & (torch.as_tensor(seg, device=dev) != lut[own.clamp(min=0)])
+            own = torch.where(hidden, torch.full_like(own, -1), own)
+            dtrue = torch.where(hidden, torch.zeros_like(dtrue), dtrue)   # something real is in front; its depth is unknown
         for i in range(N):
             vis[i, t] = int((own == i).sum())
         if a.depth == "none":
             depth = np.zeros((H, W), np.float32)
+        elif a.depth == "sensor":
+            depth = frames.sensor_depth(t)
         else:
             depth = dtrue.cpu().numpy() if m3d is None else cv2.resize(m3d[t].astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
         depth = np.ascontiguousarray(depth, dtype=np.float32)
+        if a.depth in ("sensor", "metric3d"):
+            dt_np, own_np = dtrue.cpu().numpy(), own.cpu().numpy()
+            for i in range(N):
+                m = own_np == i
+                if m.sum() >= LOST_PX:
+                    got = depth[m] > 0.001
+                    hole[i, t] = 1 - got.mean()
+                    if got.any():
+                        ratio[i, t] = np.median(depth[m][got] / dt_np[m][got])
 
         def area_of(pose, free, i=None):
             Tt = torch.as_tensor(pose, dtype=torch.float32, device=dev)
             _, tr = rasterize(glctx, mv[cur] @ Tt[:3, :3].T + Tt[:3, 3], mf[cur], Kt, H, W)
             return int(((tr >= 0) & free).sum())
         for i in want:
-            good = vis[i, t] >= MIN_PX and vis[i, t] >= MIN_FRAC * max(full[i, t], 1) and rgb.mean() >= MIN_BRIGHT
+            good = vis[i, t] >= MIN_PX and vis[i, t] >= MIN_FRAC * max(full[i, t], 1) and rgb.mean() >= a.min_bright
             gone[i] = gone[i] + 1 if vis[i, t] < LOST_PX else 0
             if live[i] and a.reinit and gone[i] >= LOST_FRAMES:
                 live[i] = False
@@ -223,12 +301,12 @@ def main():
             cv2.imwrite("%s/%05d.jpg" % (a.debug_dir, t), img)
         if t % 200 == 0:
             print("  frame %d/%d  %.0f s" % (t, T, time.time() - t0), flush=True)
-    np.savez_compressed(os.path.join(a.seq, a.out), obj_ids=np.array(ids), T_cam_obj=out, vis_px=vis, full_px=full,
-                        registered=reg, n_register=reg.sum(1),
+    np.savez_compressed(os.path.join(seq, a.out), obj_ids=np.array(ids), T_cam_obj=out, vis_px=vis, full_px=full,
+                        registered=reg, n_register=reg.sum(1), depth_ratio=ratio, depth_hole=hole,
                         meta=json.dumps({"producer": "FoundationPose a1b694b, model-based, register + track_one",
                                          "depth": a.depth, "reinit": bool(a.reinit), "mask": "true, at registration only",
-                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": MIN_BRIGHT, "lost_px": LOST_PX, "lost_frames": LOST_FRAMES}))
-    print("%s: %d objects, %d frames, %.0f s, registrations %s" % (os.path.basename(a.seq), len(want), T, time.time() - t0,
+                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": a.min_bright, "lost_px": LOST_PX, "lost_frames": LOST_FRAMES}))
+    print("%s: %d objects, %d frames, %.0f s, registrations %s" % (os.path.basename(seq), len(want), T, time.time() - t0,
                                                                   reg.sum(1)[want].tolist()), flush=True)
 
 

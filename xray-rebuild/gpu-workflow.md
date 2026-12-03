@@ -436,6 +436,16 @@ Same box as section 10, left running overnight with the user's agreement. Figure
   - **A long wait over one `ssh` call died** (exit 255) while the jobs on the box carried on in tmux. Check the box before assuming a job failed.
 - **Measured times on the A100** [bench]: six FoundationPose runs sharing the GPU took about 2 h 45 min for 24 OakInk2 sequences (about 70,000 object-frames each); one run alone tracks a 640-frame, 4-object sequence in about 2 minutes.
 
+## 14. 3 Dec 2026: DexYCB sensor depth
+
+- **Depth images added for subjects 03 and 04** with `box/datasets/dexycb/fetch_depth.sh 03 04` (`fetch.sh` leaves depth out). Each subject's archive is 12 GB and downloads again in full; about 58,000 depth images per subject [bench]. Drive did not hit its quota.
+- **New on the box's own disk:** `~/xray/scratch/dexycb_obj/<subject>__<sequence>__<serial>/` (ground truth, `depth_metric3d.npz`, `obj_pose_fp_<depth>.npz`; 320 folders) and `~/xray/scratch/dexycb_meshes/`. Not copied to the filesystem or the Mac.
+- **Things that went wrong and what they taught:**
+  - **`run_pose.py` given many videos in one process grows by about 0.8 GB of RAM per video** and the kernel killed workers at about 57 GB (`sudo dmesg | grep -i "killed process"`). The filtered log shows nothing when that happens: the count of outputs was the only sign. `run_objpose.sh` now starts a fresh process every 16 videos. The leak itself is not found.
+  - **The brightness rule from ARCTIC rejected half of DexYCB**, whose black table puts the whole-image mean under the threshold. A first test registered nothing. It is now `--min_bright`, set to 0 for DexYCB.
+  - **The dataset's hand occludes more than our drawn tubes.** DexYCB's label image is used for which object pixels are visible.
+- **Measured times on the A100** [bench]: four pose workers sharing the GPU with two Metric3D processes took about 3 h for 320 videos with sensor depth; no-depth took about 2 h 50 min; Metric3D depth for 320 videos (about 23,000 frames) about 5 h 30 min alongside.
+
 ## Sources
 
 - Claude Code docs, read 1 Dec 2026: [authentication](https://code.claude.com/docs/en/authentication.md), [remote-control](https://code.claude.com/docs/en/remote-control.md), [permission-modes](https://code.claude.com/docs/en/permission-modes.md), [headless](https://code.claude.com/docs/en/headless.md), [troubleshoot-install](https://code.claude.com/docs/en/troubleshoot-install.md).

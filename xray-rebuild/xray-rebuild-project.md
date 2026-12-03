@@ -409,8 +409,57 @@ How it was found: the true-depth row missed its bar ("a few mm before the other 
 **Where this leaves stage 4 (Proposed):**
 
 1. Head-camera video alone does not give object poses good enough for the grasp lock with this candidate. The missing piece is depth at the object, not the pose network.
-2. The cheapest next tests, in order: (a) a depth that is right at the object: a depth sensor on the head rig (stage 0 is still open, so this is a capture decision), or Metric3D rescaled per clip against something metric such as the hand's known size. The true-depth row here is drawn from the meshes with no noise or holes, so it is the best a sensor could do, not a forecast of one. DexYCB has real sensor depth and is on the box; running this on it is the test that would say what a sensor gives; (b) MegaPose, which was built for RGB and does not lean on depth; (c) a "lost" test and automatic re-registration from a segmenter's mask, which every option needs.
+2. The cheapest next tests, in order: (a) a depth that is right at the object: a depth sensor on the head rig (stage 0 is still open, so this is a capture decision), or Metric3D rescaled per clip against something metric such as the hand's known size. The true-depth row here is drawn from the meshes with no noise or holes, so it is the best a sensor could do, not a forecast of one. Real sensor depth has since been run on DexYCB: see "Object pose with real sensor depth" below, which replaces this list; (b) MegaPose, which was built for RGB and does not lean on depth; (c) a "lost" test and automatic re-registration from a segmenter's mask, which every option needs.
 3. Rotation is fine on ARCTIC's textured objects with true depth and poor on OakInk2's scans, so mesh quality matters as much as the pose network. Hinged objects seen closed need one pose plus a hinge angle, not two rigid halves of which one is hidden.
+
+#### Object pose with real sensor depth: DexYCB (3 Dec 2026)
+
+**The question.** The true-depth rows above use depth drawn from the meshes, with no noise and no holes. Does depth from a real sensor do as well? DexYCB records one: eight RealSense D415 cameras at 640 by 480, with the depth image aligned to the colour image [src: DexYCB paper, section 2.1].
+
+**What was run.** Same candidate and protocol as above (FoundationPose, true meshes, the true mask on the frame an object is registered), one registration per object and no re-registration, because the clips are about 72 frames from a fixed camera. The subset was fixed before any result: subjects 03 and 04, the 20 s0-test sequences of each, all 8 cameras, so 320 videos, 1,210 object tracks with scored frames, 84,928 scored object-frames [bench]. Four depth conditions on the same videos: true (drawn from the meshes), sensor (the recorded depth image, untouched), Metric3D, none. Scripts: `box/datasets/dexycb/{fetch_depth.sh, make_obj_gt.py, draw_obj_gt.py, run_depth.sh, run_objpose.sh}`, breakdowns from `pipeline/analysis/dexycb_objpose_stats.py`.
+
+**Checks before the run.** The meshes drawn at the true poses sit on the objects in the images, with their textures (three videos looked at). The sensor depth at the objects' true pixels is 1.005 times the drawn depth (median; 5th to 95th percentile 0.988 to 1.018), with 4.1% of those pixels holding no depth [bench]. So the units are right and the sensor is within about 1 to 2% at this range (0.5 to 1 m).
+
+**Results** [bench]. Centre error is the distance between the estimated and true centre of the object.
+
+| Depth given | Centre error, median | Frames under 20 mm | Tracks with median under 20 mm | of the 320 grasped objects | of the 890 left on the table |
+|---|---|---|---|---|---|
+| True (drawn) | 4 mm | 94% | 1,131 of 1,210 | 269 | 862 |
+| Sensor (D415) | 9 mm | 88% | 1,062 of 1,210 | 224 | 838 |
+| Metric3D | 98 mm | 10% | 38 of 1,210 | 10 | 28 |
+| None | 26 mm | 42% | 484 of 1,210 | 76 | 408 |
+
+The grasped object, split at the frame it has moved 2 cm from where it started:
+
+| Depth given | Before it is lifted: median (frames under 20 mm) | After: median (frames under 20 mm) | Tracks good before the lift that are bad over the last 10 frames |
+|---|---|---|---|
+| True (drawn) | 3 mm (98%) | 8 mm (69%) | 108 of 297 |
+| Sensor (D415) | 9 mm (96%) | 33 mm (41%) | 169 of 289 |
+| Metric3D | 82 mm (12%) | 285 mm (5%) | 19 of 19 |
+| None | 24 mm (43%) | 164 mm (14%) | 104 of 131 |
+
+**What this says.**
+
+1. **Sensor depth fixes the depth problem for objects that are sitting still.** 838 of 890 table objects are within 20 mm, against 862 with perfect depth and 28 with Metric3D depth. The cost of real sensor noise and holes is about 5 mm of median error.
+2. **The object in the hand is where it fails, and that is the object the grasp lock needs.** Once the hand lifts the object, sensor-depth tracking holds 41% of frames within 20 mm; over half of the tracks that started well have lost the object by the end of the clip (169 of 289). In the overlays the estimate stays on the table while the hand carries the object away. Perfect depth loses fewer but still loses 108 of 297, so part of this is the tracker under a hand, not the sensor. Of the 148 sensor-depth tracks that fail overall, 96 are grasped objects and 65 also fail with perfect depth.
+3. **Metric3D is wrong here in a different way than on OakInk2.** There it was 23% too far at the objects on average. Here its median is right (1.010) but it varies from clip to clip (0.80 to 1.32), a typical track being 9.5% off, and the pose depth error follows it (correlation 0.73). So one fixed correction would not repair it; a scale per clip might.
+4. **No depth beats Metric3D depth on this set** (26 mm against 98 mm median). A wrong depth image is worse than none. No depth is still far from usable: 76 of 320 grasped objects.
+5. **Rotation is unreadable for the symmetric objects** (cans, bowl, wood block, clamp, marker, foam brick: medians of 15 to 178 degrees even with perfect depth). For the others it is 2 to 8 degrees with either true or sensor depth.
+
+**What limits these numbers.**
+
+- **The ground truth is not independent of the sensor.** DexYCB's object poses were fitted to the point cloud merged from these same eight depth cameras, plus hand-labelled keypoints [src: DexYCB paper, section 2.3]. That favours the sensor condition, and it means the 4 to 9 mm figures are close to what the labels themselves can resolve. The paper gives no accuracy for the object poses in millimetres.
+- **This is the easy case for a sensor, not a head rig.** Fixed cameras on tripods at 0.5 to 1 m, a matte black table, textured YCB objects with good meshes. A head-worn sensor sees the object at arm's length or closer, moves, and looks past the hands. I have not checked whether YCB objects were in FoundationPose's training data.
+- **Masks are still true ones**, and they do not know about forearms (neither the dataset's label image nor our drawn hand includes one), so a registration mask can include arm pixels.
+- **One registration, no "lost" test.** Nothing here tries to notice the object has been dropped and register again, which is the obvious repair for item 2 and is untested.
+- **Frame brightness rule switched off** for this run. It is a whole-image mean, and half of DexYCB's videos average under the threshold on every frame because of the black table. The clips have no dark lead-in frames (first frame against frame 30: brightness ratio 0.64 to 1.10 over 80 videos).
+- The grasp lock was not rerun here: DexYCB clips have no long stretch with the hand out of view.
+
+**Where this leaves stage 4 (Proposed), replacing item 2 above:**
+
+1. A depth sensor answers the depth question for objects on a surface. It does not by itself keep hold of an object in the hand, and neither does perfect depth with this tracker.
+2. Next tests, in order: (a) a "lost" test (for example: the drawn object no longer overlaps the mask, or the depth residual jumps) with re-registration from the current mask, scored on these same DexYCB tracks after the lift; (b) carrying the object on the hand while it is held, the reverse of the grasp lock, which needs the "is holding" signal that stage 5 also needs; (c) Metric3D rescaled per clip, since its error here is a per-clip scale; (d) MegaPose as an RGB-only candidate.
+3. For capture (stage 0): a depth sensor on the head rig is worth having on this evidence, with the caveat that the evidence is from fixed cameras at table range.
 
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 

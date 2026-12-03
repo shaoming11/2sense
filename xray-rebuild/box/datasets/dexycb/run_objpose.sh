@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Object 6D pose (FoundationPose, YCB meshes) on the DexYCB videos under ~/xray/scratch/dexycb_obj.
+#
+#   run_objpose.sh <true|sensor|metric3d|none> [workers]
+#
+# The videos are dealt out to `workers` processes (default 4), each loading the networks once.
+# Writes <video folder>/obj_pose_fp_<depth>.npz. One registration per object, no re-registration:
+# the clips are 72 frames from a fixed camera.
+set -uo pipefail
+XRAY_HOME="${XRAY_HOME:-$HOME/xray}"; . "$XRAY_HOME/env.sh"
+DEPTH="$1"; N="${2:-4}"
+cd "$XRAY_HOME/scratch/dexycb_obj"
+for w in $(seq 0 $((N - 1))); do
+  # 16 videos per process: run_pose.py grows by about 0.8 GB of RAM per video (a leak not yet found),
+  # and four processes of 80 videos each were killed by the kernel for it.
+  ( ls -d */ | awk -v n="$N" -v w="$w" 'NR % n == w {print "/work/dexycb_obj/" $1}' | xargs -n 16 \
+      "$XRAY_HOME/box/components/foundationpose/run.sh" python /xray/foundationpose/run_pose.py \
+      --mesh_root /work/dexycb_meshes --depth "$DEPTH" --min_bright 0 --out "obj_pose_fp_${DEPTH}.npz" --seq 2>&1 \
+     | grep -E "registrations|Error|Traceback|assert" >> "$XRAY_HOME/scratch/dexycb_objpose_${DEPTH}_$w.log" ) &
+  sleep 25   # six starting together ran one out of GPU memory on ARCTIC
+done
+wait
+echo "DEXYCB $DEPTH DONE: $(ls */obj_pose_fp_${DEPTH}.npz 2>/dev/null | wc -l) of $(ls -d */ | wc -l) videos"

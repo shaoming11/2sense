@@ -158,7 +158,7 @@ Each layer once, with who needs it and the integration task it belongs to (proje
 | Skeleton → SMPL-X fit | ReViV | I8 | Medium |
 | Elbows by forward kinematics | EgoAllo, OmniEgoCap | I9 | Small |
 | Metric scale for the object mesh | SAM 3D Objects | I10 | Medium, and the accuracy matters for grasps |
-| Estimated depth in place of sensor depth | FoundationPose | I10 | Written and measured 2 Dec 2026: Metric3D depth gives a 159 mm median object error on OakInk2 against 5 mm with true depth [bench]. Not usable as is; see the project doc, stage 4 results |
+| Estimated depth in place of sensor depth | FoundationPose | I10 | Written and measured 2 Dec 2026: Metric3D depth gives a 159 mm median object error on OakInk2 against 5 mm with true depth [bench]. Not usable as is; see the project doc, stage 4 results. On DexYCB (3 Dec 2026) Metric3D depth gives 98 mm, worse than no depth (26 mm), and real sensor depth gives 9 mm [bench] |
 | Unfreeze fingers, map MANO onto the humanoid's finger joints | SMPLSim, ProtoMotions | I14 | Small |
 | Port or retrain the physics tracker in MuJoCo | Omnigrasp, PHC (Isaac Gym). ProtoMotions trains on Newton (MuJoCo Warp) | I17, U10 | **Large** |
 | **Contact labels and object-guided fill** | No candidate does it | U8, U9 | Research |
@@ -170,7 +170,7 @@ Each layer once, with who needs it and the integration task it belongs to (proje
 | 1 | ViPE | Fisheye, masking and gravity estimate built in. Its gravity is not saved and depth is "near-metric" |
 | 2 | HaWoR | A one-line patch keeps the observed mask. MINT and ACE close behind |
 | 3 | OmniEgoCap | Takes our trajectory and wrists directly. EgoAllo needs a new loader |
-| 4 | — | One chain: SAM 2 or 3, SAM 3D Objects, FoundationPose. Metric scale is open. Depth is measured (2 Dec 2026): FoundationPose works with true depth and not with Metric3D depth or none, so a second pose candidate (MegaPose) or a better depth is needed |
+| 4 | — | One chain: SAM 2 or 3, SAM 3D Objects, FoundationPose. Metric scale is open. Depth is measured (2 Dec 2026): FoundationPose works with true depth and not with Metric3D depth or none, so a second pose candidate (MegaPose) or a better depth is needed. Real sensor depth (DexYCB, 3 Dec 2026) works for objects on a table (9 mm median) and loses the object in the hand after it is lifted |
 | 5 | — | Nothing released uses objects or gives contact. HaWoR's infiller and ACE's discarded predictions are fallbacks |
 | 7 | SMPLSim or ProtoMotions | Both have finger joints. SMPLSim regenerates per body shape |
 | 8 | ProtoMotions on Newton, or MuJoCo MPC on the Mac | Nothing pretrained with fingers in MuJoCo |
@@ -205,7 +205,7 @@ These reads contradicted what [xray-rebuild-project.md](xray-rebuild-project.md)
   - UniEgoMotion's code is released and outputs SMPL-X with hands, but needs Ego-Exo4D-derived inputs.
   - OmniEgoCap's flat-ground limitation was not found.
   - ReViV's weights licence and optional intrinsics are not confirmed.
-- **Stage 4:** SAM 3D Objects does not output metric size. FoundationPose needs depth on every frame, and Metric3D's depth is not good enough for it (measured 2 Dec 2026, project doc stage 4). SAM 3 and SAM 3D are under the SAM License, not Apache.
+- **Stage 4:** SAM 3D Objects does not output metric size. FoundationPose needs depth on every frame, and Metric3D's depth is not good enough for it (measured 2 Dec 2026, project doc stage 4); a RealSense's is, for objects at rest (measured 3 Dec 2026 on DexYCB). SAM 3 and SAM 3D are under the SAM License, not Apache.
 - **Stage 5:** ACE has no fill step to use as a candidate as-is. HaWoR's infiller triggers on any missing detection, not only out-of-view.
 - **Stage 7:** SMPL-H → SMPL-X goes through mesh fitting; parameters cannot be copied. SMPLSim's `freeze_hand` defaults to True.
 - **Stage 8:**

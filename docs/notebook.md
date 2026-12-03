@@ -4,6 +4,60 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-03: X-Ray rebuild. Object 6D pose works when the depth is right; a real depth sensor is right enough for objects at rest, and nothing tested keeps hold of the object in the hand
+
+This entry is about `xray-rebuild/`, not the glove. It covers 2 and 3 Dec. Numbers are **[bench]** (measured here) unless tagged otherwise. Full tables are in `xray-rebuild/xray-rebuild-project.md`, stage 4.
+
+**What was wanted.** Stage 4 of the pipeline: where each handled object is, as a position and rotation per frame (a "6D pose"). An earlier test had shown that if the object's pose is known exactly, a hidden hand can be carried along on the object it holds to within 28 mm (median 4). The question was how much of that survives when the object pose is estimated.
+
+**What was built.**
+
+- A fourth image on the rented box for FoundationPose (commit a1b694b), which takes a mesh of the object, a mask on one frame and a depth image per frame: `box/components/foundationpose/`.
+- A runner, `run_pose.py`, that registers each object once it is clearly in view and then tracks it, and a scorer, `pipeline/eval_obj_pose.py`.
+- Object ground truth for three datasets: OakInk2 (24 head-camera sequences), ARCTIC (15, hinged objects split into two halves) and DexYCB (320 fixed-camera videos with a real depth sensor).
+- Meshes and masks are the true ones throughout. Only the depth changes: true depth drawn from the meshes, Metric3D's estimate from the video, none at all (RGBTrack's scheme of guessing a distance until the outline's area matches), and on DexYCB the RealSense D415's recorded depth.
+
+**What came of it.** Median object error:
+
+| Depth given | OakInk2, 80 objects | ARCTIC, 30 halves | DexYCB, 1,210 tracks |
+|---|---|---|---|
+| True, drawn from the meshes | 5 mm | 5 mm | 4 mm |
+| Real sensor (D415) | not recorded | not recorded | 9 mm |
+| Metric3D estimate | 159 mm | 194 mm | 98 mm |
+| None | 178 mm | 296 mm | 26 mm |
+
+The hidden-hand test on OakInk2, rerun with estimated object poses (same 1,754 hand-frames, mean and median): true poses 28 (4) mm; poses from true depth 89 (19); from Metric3D depth 155 (57); from no depth 597 (103).
+
+1. **The pose network is not the weak part; the depth is.** On OakInk2 Metric3D put the objects 23% too far, and the pose error followed it (correlation 0.94). On DexYCB its median was right but it was off by a different amount on each clip (0.80 to 1.32), so a single correction factor would not fix it.
+2. **A real depth sensor is good enough for objects that are sitting still.** On DexYCB, 838 of 890 objects left on the table were within 20 mm, against 862 with perfect depth. The sensor read within 1 to 2% of the true depth, with 4% of object pixels empty.
+3. **The object in the hand is lost.** After the hand lifts it, sensor-depth tracking holds 41% of frames within 20 mm, and 169 of 289 tracks that started well have lost the object by the end of the clip. Perfect depth still loses 108 of 297. So part of this is the tracker under a hand, not the sensor.
+4. **A wrong depth image is worse than none.** On DexYCB, no depth (26 mm) beat Metric3D depth (98 mm).
+5. **Tracking from one registration runs away when the object leaves view** (OakInk2: mean error 321 mm against 110 mm when it is registered again on return). A real pipeline needs a test for "lost" and a way to register again.
+6. **Rotation depends on the mesh.** 2 degrees on ARCTIC's textured objects, poor on OakInk2's low-detail scans (28 of 80 objects in the right place but turned), and meaningless for cans, bowls and blocks.
+
+Top row: perfect depth, frames 0, 30 and 60. Bottom row: sensor depth. The green dots are the estimated poses. With sensor depth the box's estimate stays on the table while the hand carries the box away. Frames are from DexYCB (CC BY-NC 4.0).
+
+![DexYCB, estimated object poses with perfect depth (top) and sensor depth (bottom)](notebook-img/2026-12-03-xray-dexycb-true-vs-sensor-depth.jpg)
+
+**Mistakes of mine, and how each was caught.**
+
+- **ARCTIC, black first frame.** 14 of 15 videos open on a near-black frame and objects were being registered on it. Caught because the true-depth row, which should have been near perfect, was not. Fixed with a brightness rule.
+- **ARCTIC, wrong half swinging.** My ground-truth script read the dataset's part labels the wrong way round, so the microwave's body swung and its door stayed still. Boxes and notebooks looked fine either way. Caught by drawing the ground truth over the video. The first ARCTIC table had already been committed; it was flagged, then replaced by a third run.
+- **The brightness rule then broke DexYCB.** Half its videos are dim on every frame because the table is black, and a first test registered nothing. The rule is now a setting, off for DexYCB.
+- **A memory leak killed workers silently.** Running many videos in one process grew by about 0.8 GB each; the kernel killed the workers and the filtered logs showed nothing. Only the count of output files gave it away. Runs now restart every 16 videos; the leak itself is not found.
+- **An early write-up line said estimated depth was "worse than doing nothing"** when the medians did not show that on OakInk2. Reworded after review. (On DexYCB it did turn out to be true.)
+
+**What these numbers cannot say.**
+
+- "True depth" is drawn from the meshes with no noise or holes. It is a best case, not a sensor.
+- DexYCB is the easy case for a sensor: fixed cameras at 0.5 to 1 m, a matte black table, textured objects. A head-worn sensor sees objects closer, while moving, past the hands.
+- DexYCB's ground truth was fitted to the same depth cameras **[src: DexYCB paper, section 2.3]**, which favours the sensor row.
+- No segmenter and no reconstructed mesh has been run. Every mask and mesh was the true one.
+
+**Proposed next.** A "lost" test with re-registration, scored on the DexYCB tracks after the lift; carrying the object on the hand while it is held, which needs the same "is holding" signal the hidden-hand fill needs; Metric3D rescaled per clip; MegaPose, which was built for colour images alone. For capture: a depth sensor on the head rig looks worth having, on evidence that comes from fixed cameras.
+
+---
+
 ## 2026-11-25: Priced the sensor FPCs at JLCPCB. Far too expensive for one glove
 
 **What was wanted.** The flexible printed circuits (FPCs) for one hand: the thin copper-on-plastic sheets that carry the drive and sense stripes of each pad. One hand is six pads, and each pad is two sheets (top and bottom), so twelve sheets. They come from four pad designs (long finger, used three times; short finger; thumb; palm), so there are eight different sheet files **[src: `hardware/fpc/designs/`, parts list section 3]**.
