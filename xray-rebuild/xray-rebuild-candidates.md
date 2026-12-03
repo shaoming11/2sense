@@ -170,7 +170,7 @@ Each layer once, with who needs it and the integration task it belongs to (proje
 | 1 | ViPE | Fisheye, masking and gravity estimate built in. Its gravity is not saved and depth is "near-metric" |
 | 2 | HaWoR | A one-line patch keeps the observed mask. MINT and ACE close behind |
 | 3 | OmniEgoCap | Takes our trajectory and wrists directly. EgoAllo needs a new loader |
-| 4 | — | One chain: SAM 2 or 3, SAM 3D Objects, FoundationPose. Both metric scale and depth are open |
+| 4 | — | One chain: SAM 2 or 3, SAM 3D Objects, FoundationPose. Metric scale is open. Depth is measured (2 Dec 2026): FoundationPose works with true depth and not with Metric3D depth or none, so a second pose candidate (MegaPose) or a better depth is needed |
 | 5 | — | Nothing released uses objects or gives contact. HaWoR's infiller and ACE's discarded predictions are fallbacks |
 | 7 | SMPLSim or ProtoMotions | Both have finger joints. SMPLSim regenerates per body shape |
 | 8 | ProtoMotions on Newton, or MuJoCo MPC on the Mac | Nothing pretrained with fingers in MuJoCo |

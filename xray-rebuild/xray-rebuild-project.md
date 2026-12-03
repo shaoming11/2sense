@@ -301,7 +301,7 @@ Each stage: what goes in, what comes out, how it is built, how it is checked, wh
   1. Find which objects are handled: objects whose mask moves while a hand is near.
   2. Track masks with SAM 2 or 3.
   3. Mesh from the clearest unoccluded frame with SAM 3D Objects. It outputs a relative `scale`, not metres, so we scale the mesh ourselves by matching its rendered depth to stage 1's metric depth inside the mask. Also test whether passing our own pointmap fixes scale [src: candidates doc, read 30 Nov 2026].
-  4. 6D pose per frame with FoundationPose from that mesh. It needs depth on every frame, with no RGB-only path in its code, so it runs on stage 1's estimated metric depth. Mesh and depth units must match. Its pose is object-in-camera, so multiply by the stage 1 camera pose [src: candidates doc, read 30 Nov 2026].
+  4. 6D pose per frame with FoundationPose from that mesh. It needs depth on every frame, with no RGB-only path in its code, so the plan was to run it on stage 1's estimated metric depth. **Measured 2 Dec 2026: that does not work** (159 mm median object error on OakInk2 against 5 mm with true depth; see "First object-pose run: results" below), so where the depth comes from is open again. Mesh and depth units must match. Its pose is object-in-camera, so multiply by the stage 1 camera pose [src: candidates doc, read 30 Nov 2026].
   5. Support surfaces by plane fitting on the depth.
   6. Simplify each mesh into convex pieces for simulation; assign mass from volume and a default density.
 - **Check:** object pose error on ARCTIC, OakInk2 and DexYCB, which have ground-truth object poses and meshes. Run once with ground-truth meshes and once with reconstructed ones, to separate pose error from mesh error.
@@ -382,31 +382,35 @@ What the numbers say:
 - With no depth the median (103 mm) is still under the body candidate's (161 mm), but the mean (597 mm) is three times the body candidate's (195 mm): when it is wrong it is wrong by metres.
 - All rows are on the same 1,754 frames: every condition reported a pose for the object at both the last-seen and the hidden frame.
 
-> **Do not use the ARCTIC table below.** It was scored against object ground truth that swung the wrong half of each hinged object (3 Dec 2026: found by drawing the halves over a microwave frame). The ground truth is fixed and the runs are being redone.
+**ARCTIC, 15 sequences, 30 parts (each object's bottom and top), 20,662 scored part-frames (3 Dec 2026).** ARCTIC's part origins sit far from the part, so a half-turn of a symmetric box moves the origin by 20 to 30 cm while the shape stays put. The column to read is the centre error (distance between the estimated and true centre of the part's surface points, added to `eval_obj_pose.py` for this), with ADD-S. On OakInk2 the centre error and the origin error agree (5 mm median both, true depth).
 
-**ARCTIC, 15 sequences, 30 parts (each object's bottom and top), 19,894 scored part-frames.** ARCTIC's part origins sit far from the part, so a half-turn of a symmetric box moves the origin by 20 to 30 cm while the shape stays put. The column to read is the centre error (distance between the estimated and true centre of the part's surface points, added to `eval_obj_pose.py` for this), with ADD-S. On OakInk2 the centre error and the origin error agree (5 mm median both, true depth).
+| Depth | Policy | Centre error, median | ADD-S, median | Rotation, median | Centre under 20 mm | Parts with median centre error under 20 mm |
+|---|---|---|---|---|---|---|
+| True | Once | 5 | 5 | 2 | 67% | 20 of 30 |
+| True | Re-register | 5 | 5 | 2 | 66% | 19 of 30 |
+| Metric3D | Once | 202 | 145 | 120 | 3% | 0 of 30 |
+| Metric3D | Re-register | 194 | 140 | 127 | 3% | 0 of 30 |
+| None | Once | 434 | 369 | 116 | 11% | 1 of 30 |
+| None | Re-register | 296 | 233 | 123 | 10% | 1 of 30 |
 
-| Depth | Policy | Centre error, median | ADD-S, median | Centre under 20 mm | Parts with median centre error under 20 mm |
-|---|---|---|---|---|---|
-| True | Once | 22 | 15 | 48% | 14 of 30 |
-| True | Re-register | 31 | 17 | 46% | 14 of 30 |
-| Metric3D | Once | 206 | 149 | 3% | not computed |
-| Metric3D | Re-register | 203 | 143 | 3% | 0 of 30 |
-| None | Once | 330 | 266 | 9% | not computed |
-| None | Re-register | 290 | 228 | 10% | 2 of 30 |
-
-- **The first ARCTIC run was thrown away.** 14 of the 15 videos open on a near-black frame (mean pixel value 20, against 100 to 140 after frame 10), and 19 of the 30 parts were registered on it. The rule "do not register on a frame with mean pixel value under 40" was added to `run_pose.py` and all six conditions rerun. It uses no ground truth and changes nothing on OakInk2 (first frames 99 to 120). The first run's files are kept on the box under `scratch/arctic_darkstart/`. It moved the true-depth median centre error only from 31 to 22 mm (once), so the dark frame was not the main problem.
-- **The ground truth is right.** The two halves were drawn over frames with the hinge wide open and land on the lid and the base (checked by eye on a notebook, a box and a microwave). Twelve parts have a median rotation error under 10 degrees with true depth, several of them within a few mm.
-- **But true depth only gets half the parts**, so on ARCTIC the adapter check is passed for the geometry and not for the method. What was seen, not separated into causes: flat lids and slabs that fit equally well turned around; halves that hide each other; objects scanned closed, so the mesh has no picture of the inside that the camera sees once it is open (the notebook's pages). The remaining ARCTIC rows should be read with that in mind.
-- **Estimated depth and no depth fail here as on OakInk2**, by a wider margin: no part is within 20 mm with Metric3D depth, 2 of 30 with none.
+- **Same conclusion as OakInk2.** True depth works (5 mm, 2 degrees). Metric3D depth and no depth do not: one part in 30 at best.
+- **Rotation is good here with true depth** (17 of 30 parts under 10 degrees median, 2 degrees pooled), which OakInk2's low-detail, mostly symmetric scans could not show. So the pose network does recover rotation on textured objects when the depth is right.
+- **What still fails with true depth** (re-register run, 11 parts): 6 are the bottom of a box, a laptop or a mixer, turned 154 to 180 degrees. Five of those six are in "grab" sequences, where the object stays closed and the bottom is mostly hidden under the top. The flip phone fails on both halves (123 mm across, held in the hand). The other three are a notebook top, a microwave door and a waffle iron bottom.
 - 28 of the 30 parts count as moving, so there is no moving against static split here.
 - The grasp lock was not rerun on ARCTIC (the analysis script reads OakInk2 only).
+
+**This table is the third ARCTIC run. The first two were wrong, and both errors were ours:**
+
+1. **Dark first frame.** 14 of the 15 videos open on a near-black frame (mean pixel value 20, against 100 to 140 after frame 10), and 19 of the 30 parts were registered on it. Fixed with a rule that uses no ground truth: no registration on a frame with mean pixel value under 40. OakInk2's first frames are 99 to 120, so its runs did not meet this rule there.
+2. **The wrong half swung.** The ground-truth script read `parts.json` as "1 = top". ARCTIC's code adds 1 to those values and then takes 1 as the top, so the entries that turn are the zeros [src: `common/object_tensors.py`]. With the labels swapped, a box or a notebook still looked right when drawn over the image, and the true-depth run could not catch it, because its depth was drawn from the same wrong poses. A microwave gave it away: its body swung and its door stayed. With the wrong labels true depth got 14 of 30 parts; with the right ones, 20.
+
+How it was found: the true-depth row missed its bar ("a few mm before the other rows mean anything"), and the halves were then drawn over frames with the hinge open, first as points and then as textured renders through FoundationPose's own renderer. After the fix, a microwave, a flip phone, a notebook and a capsule machine all line up, texture included. The notebook's mesh has its cover where the camera sees open pages: it was scanned closed.
 
 **Where this leaves stage 4 (Proposed):**
 
 1. Head-camera video alone does not give object poses good enough for the grasp lock with this candidate. The missing piece is depth at the object, not the pose network.
 2. The cheapest next tests, in order: (a) a depth that is right at the object: a depth sensor on the head rig (stage 0 is still open, so this is a capture decision), or Metric3D rescaled per clip against something metric such as the hand's known size. The true-depth row here is drawn from the meshes with no noise or holes, so it is the best a sensor could do, not a forecast of one. DexYCB has real sensor depth and is on the box; running this on it is the test that would say what a sensor gives; (b) MegaPose, which was built for RGB and does not lean on depth; (c) a "lost" test and automatic re-registration from a segmenter's mask, which every option needs.
-3. Rotation is not settled by ARCTIC either: its objects are textured, and 18 of 30 parts still have a median rotation error over 10 degrees with true depth, for the reasons listed above. Hinged objects need their own treatment (one pose plus a hinge angle, not two rigid halves that hide each other).
+3. Rotation is fine on ARCTIC's textured objects with true depth and poor on OakInk2's scans, so mesh quality matters as much as the pose network. Hinged objects seen closed need one pose plus a hinge angle, not two rigid halves of which one is hidden.
 
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 
@@ -945,7 +949,8 @@ The autonomous loop builds I1 to I21 and reports a results table plus rendered s
 ## 7. Risks, largest first
 
 1. **Stage 8 does not reach 100 of 100.** Likely at first. The post must state how many of the 100 are physics-driven.
-2. **Reconstructed objects are not graspable in sim.** Fallback inside the same design: use ground-truth-mesh datasets for some of the 100 while the reconstruction improves.
+2. **Object poses from head-camera video are not good enough.** Measured 2 Dec 2026 with true meshes and true masks: fine with true depth, unusable with estimated depth or none (stage 4 results). Until a depth that is right at the object is found, deliverable B's objects have no source on the user's own clips.
+2a. **Reconstructed objects are not graspable in sim.** Fallback inside the same design: use ground-truth-mesh datasets for some of the 100 while the reconstruction improves.
 3. **Scale or floor wrong on in-the-wild clips.** Shows up as a body at the wrong height. Quality flags catch it; fixing it is U7.
 4. **EgoAllo does not accept non-Aria trajectories well.** As released it only loads Aria files, so this needs a new loader before it can even be tested. OmniEgoCap takes our inputs directly. Then the forearm comes from 2D elbow detection plus arm inverse kinematics from shoulder and wrist, and the body in sim is weaker.
 5. **Licences.** Several are still unstated: MINT's checkpoint, EgoHandWorld, ViDiHand2, UniEgoMotion, Omnigrasp. HaWoR is CC BY-NC-ND, ManipTrans GPL-3.0, SAM 3 and SAM 3D under the SAM License. Several components are still unchecked. Any that forbid even non-commercial redistribution of outputs would affect the post.
