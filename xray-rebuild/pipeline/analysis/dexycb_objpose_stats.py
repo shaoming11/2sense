@@ -70,3 +70,26 @@ for o in sorted({x["obj"] for x in rows["true"]}):
     L = {c: [x for x in rows[c] if x["obj"] == o] for c in conds}
     print("  %-22s %4d   %5.1f | %5.1f | %5.1f | %5.1f     %5.1f | %5.1f" % (
         o, len(L["true"]), *[med(np.concatenate([x["c"] for x in L[c]])) for c in conds], *[med(np.concatenate([x["rot"] for x in L[c]])) for c in ("true", "sensor")]))
+print("grasped tracks good before the lift: median centre error over the last 10 frames, by size")
+for c in ("true", "sensor"):
+    g = [x for x in rows[c] if x["grasped"] and len(x["before"]) and med(x["before"]) < 20]
+    last = np.array([med(x["c"][-10:]) for x in g])
+    print("  %-7s n %d   under 20: %d   20-50: %d   50-100: %d   over 100: %d" % (c, len(g), (last < 20).sum(), ((last >= 20) & (last < 50)).sum(), ((last >= 50) & (last < 100)).sum(), (last >= 100).sum()))
+print("depth given / true depth at the grasped object, before | after the lift (medians over frames), and hidden share, holes")
+for c in ("sensor", "metric3d"):
+    g = [x for x in rows[c] if x["grasped"]]
+    def part(key, after):
+        v = np.concatenate([x[key][len(x["before"]):] if after else x[key][:len(x["before"])] for x in g]); v = v[np.isfinite(v)]
+        return v
+    print("  %-9s ratio %.3f | %.3f   (5-95%%: %.3f-%.3f | %.3f-%.3f)   hidden %.2f | %.2f   holes %.2f | %.2f" % (
+        c, np.median(part("ratio", 0)), np.median(part("ratio", 1)), *np.percentile(part("ratio", 0), [5, 95]), *np.percentile(part("ratio", 1), [5, 95]),
+        part("occl", 0).mean(), part("occl", 1).mean(), part("hole", 0).mean(), part("hole", 1).mean()))
+print("Metric3D: is the depth ratio one number per video? spread of per-track median ratios within a video against across videos")
+r = rows["metric3d"]; byv = {}
+for x in r:
+    v = x["ratio"][np.isfinite(x["ratio"])]
+    if len(v):
+        byv.setdefault(x["seq"], []).append(np.median(v))
+vm = np.array([np.median(v) for v in byv.values()]); within = np.array([np.std(v) for v in byv.values() if len(v) > 1])
+print("  videos %d   per-video median ratio: 5%% %.3f  median %.3f  95%% %.3f  (std %.3f)   std of track ratios inside a video, median %.3f" % (
+    len(vm), *np.percentile(vm, [5, 50, 95]), vm.std(), np.median(within)))
