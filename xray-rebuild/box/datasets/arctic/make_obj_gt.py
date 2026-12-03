@@ -11,7 +11,10 @@ and src/arctic/preprocess_dataset.py:
   * <seq>.object.npy is (frames, 7): hinge angle (rad), rotation (axis-angle), translation (mm).
   * world point = R(rotation) @ p + translation for the bottom; the top is first turned by
     `angle` about (0, 0, -1).
-  * Templates are in millimetres. parts.json marks each vertex of mesh.obj as top (1) or bottom.
+  * Templates are in millimetres. parts.json marks each vertex of mesh.obj: 0 is the top (the part
+    that turns), 1 the bottom. ARCTIC's code adds 1 and then takes `parts_ids == 1` as the top, so
+    it is the ZERO entries that turn. Reading 1 as top swings the wrong half; a box or a notebook
+    still looks right that way, a microwave does not (its body swings and the door stays).
 Meshes: mesh_tex.obj (textured) is split by giving each of its vertices the part of the nearest
 mesh.obj vertex, and written in METRES to <meshes>/<object>_<part>/mesh.obj. Faces that straddle
 the two parts are dropped.
@@ -42,7 +45,7 @@ def part_meshes(name):
         assert len(parts) == len(base.vertices)
         lab = parts[cKDTree(np.asarray(base.vertices)).query(np.asarray(tex.vertices))[1]]
         fl = lab[tex.faces]
-        for p, v in (("bottom", 0), ("top", 1)):
+        for p, v in (("bottom", 1), ("top", 0)):
             m = tex.submesh([np.where((fl == v).all(1))[0]], append=True)
             m.apply_scale(0.001)
             os.makedirs("%s/%s_%s" % (a.meshes, name, p), exist_ok=True)

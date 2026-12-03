@@ -382,6 +382,8 @@ What the numbers say:
 - With no depth the median (103 mm) is still under the body candidate's (161 mm), but the mean (597 mm) is three times the body candidate's (195 mm): when it is wrong it is wrong by metres.
 - All rows are on the same 1,754 frames: every condition reported a pose for the object at both the last-seen and the hidden frame.
 
+> **Do not use the ARCTIC table below.** It was scored against object ground truth that swung the wrong half of each hinged object (3 Dec 2026: found by drawing the halves over a microwave frame). The ground truth is fixed and the runs are being redone.
+
 **ARCTIC, 15 sequences, 30 parts (each object's bottom and top), 19,894 scored part-frames.** ARCTIC's part origins sit far from the part, so a half-turn of a symmetric box moves the origin by 20 to 30 cm while the shape stays put. The column to read is the centre error (distance between the estimated and true centre of the part's surface points, added to `eval_obj_pose.py` for this), with ADD-S. On OakInk2 the centre error and the origin error agree (5 mm median both, true depth).
 
 | Depth | Policy | Centre error, median | ADD-S, median | Centre under 20 mm | Parts with median centre error under 20 mm |
