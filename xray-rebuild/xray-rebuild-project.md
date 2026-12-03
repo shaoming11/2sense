@@ -322,6 +322,7 @@ What had been seen before this was written: the first 300 frames of the tuning s
   - The mask on the frame where an object is registered: the object at its true pose, minus any true object or hand in front. Hands are drawn as 9 mm tubes along the true joints.
   - When to register: the first frame with at least 300 visible pixels and at least 60% of the outline unoccluded.
   - The pose is never initialised from the true pose.
+- **Added after the first ARCTIC run:** no registration on a frame whose mean pixel value is under 40. See the ARCTIC results.
 - **Two policies, reported separately:**
   - **Once:** register one time, track to the end.
   - **Re-register:** register again each time the object comes back after 15 frames with fewer than 50 visible pixels. The number of registrations is reported, because each one uses a true mask.
@@ -381,11 +382,29 @@ What the numbers say:
 - With no depth the median (103 mm) is still under the body candidate's (161 mm), but the mean (597 mm) is three times the body candidate's (195 mm): when it is wrong it is wrong by metres.
 - All rows are on the same 1,754 frames: every condition reported a pose for the object at both the last-seen and the hidden frame.
 
+**ARCTIC, 15 sequences, 30 parts (each object's bottom and top), 19,894 scored part-frames.** ARCTIC's part origins sit far from the part, so a half-turn of a symmetric box moves the origin by 20 to 30 cm while the shape stays put. The column to read is the centre error (distance between the estimated and true centre of the part's surface points, added to `eval_obj_pose.py` for this), with ADD-S. On OakInk2 the centre error and the origin error agree (5 mm median both, true depth).
+
+| Depth | Policy | Centre error, median | ADD-S, median | Centre under 20 mm | Parts with median centre error under 20 mm |
+|---|---|---|---|---|---|
+| True | Once | 22 | 15 | 48% | 14 of 30 |
+| True | Re-register | 31 | 17 | 46% | 14 of 30 |
+| Metric3D | Once | 206 | 149 | 3% | not computed |
+| Metric3D | Re-register | 203 | 143 | 3% | 0 of 30 |
+| None | Once | 330 | 266 | 9% | not computed |
+| None | Re-register | 290 | 228 | 10% | 2 of 30 |
+
+- **The first ARCTIC run was thrown away.** 14 of the 15 videos open on a near-black frame (mean pixel value 20, against 100 to 140 after frame 10), and 20 of the 30 parts were registered on it. The rule "do not register on a frame with mean pixel value under 40" was added to `run_pose.py` and all six conditions rerun. It uses no ground truth and changes nothing on OakInk2 (first frames 99 to 120). The first run's files are kept on the box under `scratch/arctic_darkstart/`. It moved the true-depth median centre error only from 31 to 22 mm (once), so the dark frame was not the main problem.
+- **The ground truth is right.** The two halves were drawn over frames with the hinge wide open and land on the lid and the base (checked by eye on a notebook, a box and a microwave). Ten parts track to within 10 degrees and a few mm.
+- **But true depth only gets half the parts**, so on ARCTIC the adapter check is passed for the geometry and not for the method. What was seen, not separated into causes: flat lids and slabs that fit equally well turned around; halves that hide each other; objects scanned closed, so the mesh has no picture of the inside that the camera sees once it is open (the notebook's pages). The remaining ARCTIC rows should be read with that in mind.
+- **Estimated depth and no depth fail here as on OakInk2**, by a wider margin: no part is within 20 mm with Metric3D depth, 2 of 30 with none.
+- 28 of the 30 parts count as moving, so there is no moving against static split here.
+- The grasp lock was not rerun on ARCTIC (the analysis script reads OakInk2 only).
+
 **Where this leaves stage 4 (Proposed):**
 
 1. Head-camera video alone does not give object poses good enough for the grasp lock with this candidate. The missing piece is depth at the object, not the pose network.
 2. The cheapest next tests, in order: (a) a depth that is right at the object: a depth sensor on the head rig (stage 0 is still open, so this is a capture decision), or Metric3D rescaled per clip against something metric such as the hand's known size. The true-depth row here is drawn from the meshes with no noise or holes, so it is the best a sensor could do, not a forecast of one. DexYCB has real sensor depth and is on the box; running this on it is the test that would say what a sensor gives; (b) MegaPose, which was built for RGB and does not lean on depth; (c) a "lost" test and automatic re-registration from a segmenter's mask, which every option needs.
-3. Rotation needs a second look on textured, asymmetric objects before it is trusted. ARCTIC's objects are textured; see below.
+3. Rotation is not settled by ARCTIC either: its objects are textured, and 12 of 30 parts still have a median rotation error over 10 degrees with true depth, for the reasons listed above. Hinged objects need their own treatment (one pose plus a hinge angle, not two rigid halves that hide each other).
 
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 

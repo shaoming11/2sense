@@ -7,6 +7,9 @@ A frame is scored when the object is truly in view (vis_px >= --min_px) and a po
 
 Per object and frame:
     t     distance between estimated and true object origin, mm
+    c     distance between estimated and true centre of the object's surface points, mm
+          (the one to read when the mesh origin is far from the object, as for ARCTIC's halves:
+          a half-turn of a symmetric box then moves the origin but not the centre)
     dz    signed depth error of the origin (+ = too far), mm
     rot   angle between estimated and true rotation, degrees (meaningless about a symmetry axis)
     ADD   mean distance between the same surface points under the two poses, mm
@@ -29,7 +32,8 @@ def errors(T_est, T_gt, pts):
     R = T_est[:, :3, :3] @ T_gt[:, :3, :3].transpose(0, 2, 1)
     rot = np.degrees(np.arccos(np.clip((np.trace(R, axis1=1, axis2=2) - 1) / 2, -1, 1)))
     d = T_est[:, :3, 3] - T_gt[:, :3, 3]
-    return {"t": np.linalg.norm(d, axis=1) * 1000, "dz": d[:, 2] * 1000, "rot": rot, "add": add * 1000, "adds": adds * 1000}
+    c = np.linalg.norm(pe.mean(1) - pg.mean(1), axis=1)
+    return {"t": np.linalg.norm(d, axis=1) * 1000, "c": c * 1000, "dz": d[:, 2] * 1000, "rot": rot, "add": add * 1000, "adds": adds * 1000}
 
 
 def score_sequence(d, pose_name, min_px=300, sub=400):
@@ -57,8 +61,8 @@ def summarise(rows, label):
     cat = lambda k: np.concatenate([r["e"][k] for r in es])  # noqa: E731
     rel = np.concatenate([r["e"]["adds"] / r["diam_mm"] for r in es])
     inview, scored = sum(r["inview"] for r in rows), sum(r["scored"] for r in rows)
-    return "%-18s objs %3d  frames %6d  cover %3.0f%%  t %6.1f (med %5.1f)  dz %+6.1f  rot med %5.1f  ADD %6.1f  ADD-S %6.1f (med %5.1f)  ADD-S<10%%d %3.0f%%  t<20mm %3.0f%%" % (
-        label, len(rows), scored, 100 * scored / max(inview, 1), cat("t").mean(), np.median(cat("t")), cat("dz").mean(),
+    return "%-18s objs %3d  frames %6d  cover %3.0f%%  t %6.1f (med %5.1f)  c med %5.1f (<20mm %3.0f%%)  dz %+6.1f  rot med %5.1f  ADD %6.1f  ADD-S %6.1f (med %5.1f)  ADD-S<10%%d %3.0f%%  t<20mm %3.0f%%" % (
+        label, len(rows), scored, 100 * scored / max(inview, 1), cat("t").mean(), np.median(cat("t")), np.median(cat("c")), 100 * (cat("c") < 20).mean(), cat("dz").mean(),
         np.median(cat("rot")), cat("add").mean(), cat("adds").mean(), np.median(cat("adds")), 100 * (rel < 0.1).mean(), 100 * (cat("t") < 20).mean())
 
 

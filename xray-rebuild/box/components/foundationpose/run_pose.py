@@ -36,6 +36,7 @@ sys.path.insert(0, "/opt/FoundationPose")
 import nvdiffrast.torch as dr  # noqa: E402
 
 MIN_PX, MIN_FRAC, LOST_PX, LOST_FRAMES = 300, 0.6, 50, 15
+MIN_BRIGHT = 40  # mean pixel value; ARCTIC's videos open on a near-black frame (about 20), which is no frame to register on
 BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (0, 9), (9, 10), (10, 11), (11, 12),
          (0, 13), (13, 14), (14, 15), (15, 16), (0, 17), (17, 18), (18, 19), (19, 20)]
 PALM = [(0, 1, 5), (0, 5, 9), (0, 9, 13), (0, 13, 17)]
@@ -193,7 +194,7 @@ def main():
             _, tr = rasterize(glctx, mv[cur] @ Tt[:3, :3].T + Tt[:3, 3], mf[cur], Kt, H, W)
             return int(((tr >= 0) & free).sum())
         for i in want:
-            good = vis[i, t] >= MIN_PX and vis[i, t] >= MIN_FRAC * max(full[i, t], 1)
+            good = vis[i, t] >= MIN_PX and vis[i, t] >= MIN_FRAC * max(full[i, t], 1) and rgb.mean() >= MIN_BRIGHT
             gone[i] = gone[i] + 1 if vis[i, t] < LOST_PX else 0
             if live[i] and a.reinit and gone[i] >= LOST_FRAMES:
                 live[i] = False
@@ -226,7 +227,7 @@ def main():
                         registered=reg, n_register=reg.sum(1),
                         meta=json.dumps({"producer": "FoundationPose a1b694b, model-based, register + track_one",
                                          "depth": a.depth, "reinit": bool(a.reinit), "mask": "true, at registration only",
-                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "lost_px": LOST_PX, "lost_frames": LOST_FRAMES}))
+                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": MIN_BRIGHT, "lost_px": LOST_PX, "lost_frames": LOST_FRAMES}))
     print("%s: %d objects, %d frames, %.0f s, registrations %s" % (os.path.basename(a.seq), len(want), T, time.time() - t0,
                                                                   reg.sum(1)[want].tolist()), flush=True)
 

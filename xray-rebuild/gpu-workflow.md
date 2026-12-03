@@ -430,6 +430,8 @@ Same box as section 10, left running overnight with the user's agreement. Figure
 - **Things that went wrong and what they taught:**
   - **Docker needs `sudo` on this box**, so everything the container writes is root-owned. Remove or replace it with `sudo`; a plain `rm` fails and a batch that skips existing outputs will then keep a truncated test file.
   - **trimesh 4.2 loaded ARCTIC's textured mesh with a blank 2 by 2 texture.** The split script sets the image from `material.jpg` by hand and checks its size after export. A pose network fed a blank texture would have run without error.
+  - **ARCTIC's videos open on a near-black frame**, and the first object-pose run registered most objects on it. Look at the first frame of a new dataset before running anything on it. The first run's files are in `~/xray/scratch/arctic_darkstart/`.
+  - **Six runs starting at once ran one out of GPU memory** (40 GB card); it skipped one sequence without stopping. Stagger the starts and check for missing outputs afterwards.
   - **A long wait over one `ssh` call died** (exit 255) while the jobs on the box carried on in tmux. Check the box before assuming a job failed.
 - **Measured times on the A100** [bench]: six FoundationPose runs sharing the GPU took about 2 h 45 min for 24 OakInk2 sequences (about 70,000 object-frames each); one run alone tracks a 640-frame, 4-object sequence in about 2 minutes.
 
