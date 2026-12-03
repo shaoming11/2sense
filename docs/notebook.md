@@ -54,6 +54,8 @@ Top row: perfect depth, frames 0, 30 and 60. Bottom row: sensor depth. The green
 - DexYCB's ground truth was fitted to the same depth cameras **[src: DexYCB paper, section 2.3]**, which favours the sensor row.
 - No segmenter and no reconstructed mesh has been run. Every mask and mesh was the true one.
 
+**Afterwards, stage 5 (same day).** With true object poses, deciding which hand is holding which object when it leaves view: rules fitted on three scenes and tested on the fourth reach 67 to 82% precision and 49 to 72% recall, and the hidden-hand error over all unseen frames goes from 270 mm (a constant resting position) to 257 mm, where a perfect method would reach 242. The bigger gain was not the decision: sliding HaWoR's hand along its line of sight until it touches the held object cut the error on held frames from 200 to 118 mm. Half the held frames come from 10 long gaps, so these frame counts are fragile. Script: `pipeline/analysis/holding_signal.py`.
+
 **Proposed next.** A "lost" test with re-registration, scored on the DexYCB tracks after the lift; carrying the object on the hand while it is held, which needs the same "is holding" signal the hidden-hand fill needs; Metric3D rescaled per clip; MegaPose, which was built for colour images alone. For capture: a depth sensor on the head rig looks worth having, on evidence that comes from fixed cameras.
 
 ---
