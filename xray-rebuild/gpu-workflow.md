@@ -422,7 +422,7 @@ Same box as section 10, left running overnight with the user's agreement. Figure
   - **Files written from inside a container belong to root**, so a later job run as `ubuntu` cannot write beside them. Write to a separate folder or use `sudo`.
 - **Measured times on the A100** [bench]: Metric3D depth about 2 frames a second when the GPU is shared; HaWoR 4 to 5 minutes per 700 to 1,100-frame clip this time (about 9 minutes on the first night; the difference is not explained); OmniEgoCap about 30 s per clip alone, several minutes when sharing the GPU with depth.
 
-## 13. Night of 2 to 3 Dec 2026: the object-pose image
+## 13. Evening of 2 Dec 2026: the object-pose image
 
 - **Fourth image:** `box/components/foundationpose/` (FoundationPose a1b694b on the authors' image `wenbowen123/foundationpose`; only `mycpp` is compiled). 32 GB on disk [bench]. It is on the box's own disk only, not saved to the shared filesystem; `build.sh` rebuilds it.
 - **Weights:** `$XRAY_FS/weights/foundationpose/weights` (refiner `2023-10-28-18-33-37`, scorer `2024-01-11-20-02-45`), fetched from the Google Drive folder the README links with `~/.local/bin/gdown --folder`. The uv environments on the box have no `pip`; `gdown` was installed for the `ubuntu` user.

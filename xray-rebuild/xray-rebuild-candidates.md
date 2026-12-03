@@ -158,7 +158,7 @@ Each layer once, with who needs it and the integration task it belongs to (proje
 | Skeleton → SMPL-X fit | ReViV | I8 | Medium |
 | Elbows by forward kinematics | EgoAllo, OmniEgoCap | I9 | Small |
 | Metric scale for the object mesh | SAM 3D Objects | I10 | Medium, and the accuracy matters for grasps |
-| Estimated depth in place of sensor depth | FoundationPose | I10 | Written and measured 3 Dec 2026: Metric3D depth gives a 159 mm median object error on OakInk2 against 5 mm with true depth [bench]. Not usable as is; see the project doc, stage 4 results |
+| Estimated depth in place of sensor depth | FoundationPose | I10 | Written and measured 2 Dec 2026: Metric3D depth gives a 159 mm median object error on OakInk2 against 5 mm with true depth [bench]. Not usable as is; see the project doc, stage 4 results |
 | Unfreeze fingers, map MANO onto the humanoid's finger joints | SMPLSim, ProtoMotions | I14 | Small |
 | Port or retrain the physics tracker in MuJoCo | Omnigrasp, PHC (Isaac Gym). ProtoMotions trains on Newton (MuJoCo Warp) | I17, U10 | **Large** |
 | **Contact labels and object-guided fill** | No candidate does it | U8, U9 | Research |
@@ -205,7 +205,7 @@ These reads contradicted what [xray-rebuild-project.md](xray-rebuild-project.md)
   - UniEgoMotion's code is released and outputs SMPL-X with hands, but needs Ego-Exo4D-derived inputs.
   - OmniEgoCap's flat-ground limitation was not found.
   - ReViV's weights licence and optional intrinsics are not confirmed.
-- **Stage 4:** SAM 3D Objects does not output metric size. FoundationPose needs depth on every frame, and Metric3D's depth is not good enough for it (measured 3 Dec 2026, project doc stage 4). SAM 3 and SAM 3D are under the SAM License, not Apache.
+- **Stage 4:** SAM 3D Objects does not output metric size. FoundationPose needs depth on every frame, and Metric3D's depth is not good enough for it (measured 2 Dec 2026, project doc stage 4). SAM 3 and SAM 3D are under the SAM License, not Apache.
 - **Stage 5:** ACE has no fill step to use as a candidate as-is. HaWoR's infiller triggers on any missing detection, not only out-of-view.
 - **Stage 7:** SMPL-H → SMPL-X goes through mesh fitting; parameters cannot be copied. SMPLSim's `freeze_hand` defaults to True.
 - **Stage 8:**

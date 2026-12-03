@@ -332,7 +332,7 @@ What had been seen before this was written: the first 300 frames of the tuning s
 - **The bar:** the grasp lock with true object poses was 28 mm. An object pose much worse than about 2 cm cannot support it.
 - **Not tested:** masks from a segmenter, reconstructed meshes, objects not in the annotation, sequences other than these 24 and 15.
 
-#### First object-pose run: results (3 Dec 2026)
+#### First object-pose run: results (2 Dec 2026, evening)
 
 Scripts: `box/components/foundationpose/run_pose.py`, `pipeline/eval_obj_pose.py`. All numbers [bench].
 
@@ -358,9 +358,9 @@ Moving against static objects, re-register policy, origin error median and share
 What the numbers say:
 
 - **The adapter is right.** With true depth the median is 5 mm and the along-ray error is 0 mm median. Mesh units, camera and pose convention are correct.
-- **With true depth it still fails on about a quarter of the objects.** 24 of 80 have a median error over 20 mm. The failures are made at registration, not by drift: 37% of the 118 registrations start more than 20 mm out, and the error 10, 60 and 240 frames later is the same (medians 5, 6, 5 mm). Small objects are worst: 8 of the 14 objects under 100 mm across fail, against 1 of the 22 over 200 mm.
+- **With true depth it still fails on about a quarter of the objects.** 24 of 80 have a median error over 20 mm. Much of this is already there at registration: 37% of the 118 registrations start more than 20 mm out, and the pooled error 10, 60 and 240 frames later is no worse (medians 5, 6, 5 mm; these are not the same objects at each delay, so this does not rule out drift). At least one traced object did drift while still in view (23 mm at registration, 338 mm 150 frames later). Small objects are worst: 8 of the 14 objects under 100 mm across fail, against 1 of the 22 over 200 mm.
 - **"Register once" runs away.** When an object leaves view the tracker's estimate keeps moving at a steady rate and ends metres behind the camera. It never comes back. This is the whole gap between the two true-depth rows (22 objects over 200 mm mean error, against 7). A pose behind the camera can be caught without ground truth, so a real pipeline needs a "lost" test and a way to register again.
-- **Metric3D depth does not work as the depth input.** Median error 159 mm, and 4 of 80 objects under 20 mm. Objects are placed 18% too far (median distance ratio 1.18; along-ray error +89 mm median), and the error sideways is also large (36 mm median), so it is not only a scale error. It is wrong from the registration frame on (150 mm median there). This matches the stage 6 reading that Metric3D's depth at the hand is off by an amount that changes from clip to clip.
+- **Metric3D depth does not work as the depth input, and the fault is in the depth.** Median error 159 mm, and 4 of 80 objects under 20 mm. Objects are placed 18% too far over all scored frames (median distance ratio 1.18; along-ray error +89 mm median). Checked at the source: on the 79 unoccluded registration frames, Metric3D's depth at the object's own pixels is 23% too far (median ratio 1.23, 10th to 90th percentile 0.97 to 1.42; +111 mm median), the pose comes out 22% too far on the same frames, and the two ratios correlate at 0.94. Depth and pose files have the same frame counts, so it is not a frame offset. The pose follows the depth it is given. The error sideways is also large (36 mm median). A depth that is only too far cannot cause that, since it slides the object along its own line of sight; it was not traced further. A wrong rotation of a long object moves its origin sideways, which is the likely cause [est]. This matches the stage 6 reading that Metric3D's depth at the hand is off by an amount that changes from clip to clip.
 - **No depth is not better overall, but is better for large objects.** Median 178 mm. Objects over 200 mm across have a 42 mm median and 7 of 22 are under 20 mm; under 200 mm, 11 of 58. The area-matching trick finds distance without bias (ratio 1.05) but with a large spread (131 mm median along the ray).
 - **Rotation is poor on these meshes in every condition.** With true depth, 28 of 80 objects have a median rotation error over 30 degrees while ADD-S stays under 10 mm: the shape sits in the right place, turned. The set has many pens, caps and bottles, which are symmetric or nearly so, and the scans are about 1,000 vertices with vertex colour only. The objects were not sorted into "truly symmetric" and "wrong", so this is not evidence either way about textured asymmetric objects.
 
@@ -378,12 +378,13 @@ What the numbers say:
 
 - With true depth the lock is still well ahead of the body candidate and the resting pose, but it is 3 times worse than with true poses. The lost objects set the mean.
 - With Metric3D depth the median (57 mm) still beats the body candidate (161 mm), because the lock needs the object's motion, not its position, and a steady bias cancels. The mean does not hold up.
-- With no depth the lock is worse than doing nothing.
+- With no depth the median (103 mm) is still under the body candidate's (161 mm), but the mean (597 mm) is three times the body candidate's (195 mm): when it is wrong it is wrong by metres.
+- All rows are on the same 1,754 frames: every condition reported a pose for the object at both the last-seen and the hidden frame.
 
 **Where this leaves stage 4 (Proposed):**
 
 1. Head-camera video alone does not give object poses good enough for the grasp lock with this candidate. The missing piece is depth at the object, not the pose network.
-2. The cheapest next tests, in order: (a) a depth that is right at the object: a depth sensor on the head rig (stage 0 is still open, so this is a capture decision), or Metric3D rescaled per clip against something metric such as the hand's known size; (b) MegaPose, which was built for RGB and does not lean on depth; (c) a "lost" test and automatic re-registration from a segmenter's mask, which every option needs.
+2. The cheapest next tests, in order: (a) a depth that is right at the object: a depth sensor on the head rig (stage 0 is still open, so this is a capture decision), or Metric3D rescaled per clip against something metric such as the hand's known size. The true-depth row here is drawn from the meshes with no noise or holes, so it is the best a sensor could do, not a forecast of one. DexYCB has real sensor depth and is on the box; running this on it is the test that would say what a sensor gives; (b) MegaPose, which was built for RGB and does not lean on depth; (c) a "lost" test and automatic re-registration from a segmenter's mask, which every option needs.
 3. Rotation needs a second look on textured, asymmetric objects before it is trusted. ARCTIC's objects are textured; see below.
 
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
