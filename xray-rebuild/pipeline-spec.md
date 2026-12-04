@@ -32,7 +32,7 @@ Rule for candidates: screen on the subset, run the full set only for one that co
 
 | Step | Default | Alternative | Dataset | Metric and bar | Status |
 |---|---|---|---|---|---|
-| 1.1 Camera path | HaWoR's built-in SLAM | One of MegaSaM, ViPE, DROID-SLAM, VGGT behind the same interface | OakInk2, ARCTIC | Path error after rigid fit and scale against truth. Bar: path error under 30 mm and scale within 0.8 to 1.2 on every sequence | Tested, no alternative run. OakInk2: 3 to 25 mm, scale 0.82 to 1.02. ARCTIC: up to 249 mm, scale 0.10 to 2.44, so it fails there |
+| 1.1 Camera path | HaWoR's built-in SLAM | One of MegaSaM, ViPE, DROID-SLAM, VGGT behind the same interface | OakInk2, ARCTIC | Path error after rigid fit and scale against truth. Bar: path error under 30 mm and scale within 0.8 to 1.2 on every sequence | Tested, no alternative run, bar missed on both. OakInk2, 23 sequences: path error after a rigid fit 2 to 57 mm (median 12), scale 0.28 to 1.21, within 0.8 to 1.2 on 18 of 23 (the 8-sequence pilot alone gave 3 to 25 mm and 0.82 to 1.02). ARCTIC, 15: 8 to 249 mm (median 30), scale 0.10 to 2.44, within the band on 4 of 15 [bench: `scores_clip_hawor.json`] |
 | 1.2 Intrinsics | Given by the dataset or a checkerboard | Estimated by the SLAM candidate | OakInk2 | Focal length error. Bar: within 2% | Not tested as a step. MINT's own focal was wrong enough to break triangulation |
 | 1.3 Metric depth per frame | Metric3D rescaled per clip against the camera path's scale (first to run) | Metric3D as is (measured, fails); UniDepth and Depth Pro [est: named from memory, repos not read]; depth saved by the camera-path winner. A sensor is a reference row only | OakInk2, DexYCB (sensor readings as the reference) | Depth at the hand and at the object against truth. Bar: object pose from it meets step 4.4's bar | Tested, bar missed. Metric3D at the hand: +60 mm mean, bias 0 to +134 mm per sequence. At the object: pose error 98 to 159 mm against 9 mm with a sensor. Rescaled per clip not run |
 | 1.4 Scale | From the SLAM candidate | Cross-check against hand size and camera height | OakInk2, ARCTIC | Scale against truth. Bar: within 0.8 to 1.2 on every sequence (as 1.1) | Tested inside 1.1; the three-way cross-check is not built |
@@ -109,9 +109,9 @@ Step 6 of the design (convex pieces and mass for simulation) belongs to stages 7
 | Stage 3 | 4 | 2 | 1 | 1 |
 | Stage 4 (4.2 counted under 0b) | 4 | 0 | 1 | 3 |
 | Stage 5 | 6 | 2 | 2 | 2 |
-| Stage 6 | 6 | 1 | 1 | 4 |
+| Stage 6 | 6 | 2 | 0 | 4 |
 | End to end | 1 | 0 | 0 | 1 |
-| Total | 36 | 6 | 14 | 16 |
+| Total | 36 | 7 | 13 | 16 |
 
 ## What the user needs to settle before this is handed over
 
@@ -122,7 +122,7 @@ Step 6 of the design (convex pieces and mass for simulation) belongs to stages 7
 
 ## Stage 1 sweep (the user's instruction, 4 Dec; details Proposed)
 
-**Small sweep.** Four sequences, fixed before any number: from OakInk2, `scene_01__A004` (where every gravity method failed) and `scene_04__A005` (where it worked); from ARCTIC, the two sequences where HaWoR's camera scale was farthest from 1 and nearest to 1. Candidates: HaWoR's SLAM (already run), ViPE, MegaSaM, DROID-SLAM, VGGT. One container per candidate; a candidate that cannot be made to run in half a day is dropped and that is recorded.
+**Small sweep.** Four sequences, fixed before any number: from OakInk2, `scene_01__A004` (where every gravity method failed) and `scene_04__A005` (where it worked); from ARCTIC, the two sequences where HaWoR's camera scale was farthest from 1 and nearest to 1. By the saved scores those are `s08__box_use_02` (0.105) and `s02__notebook_use_01` (1.07). Candidates: HaWoR's SLAM (already run), ViPE, MegaSaM, DROID-SLAM, VGGT. One container per candidate; a candidate that cannot be made to run in half a day is dropped and that is recorded.
 
 **Scored per candidate, same four sequences:** camera path error after a rigid fit, scale against truth (1.1); gravity angle from the feature-track plane on that path (1.5); if it saves depth, depth error at the hand and at the object (1.3); seconds per 1,000 frames.
 
