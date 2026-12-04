@@ -152,6 +152,8 @@ def fit_hand(model, a, h, target, weight, T_cam_world, K, cfg, iters, log, masks
     rot0, pose0, trans0 = (tt(a[k][h][idx]) for k in ("hand_global_orient", "hand_pose", "hand_transl"))
     from_image = src[idx] >= clipdata.OBSERVED_FROM
     beta0 = tt(np.median(a["hand_betas"][h][idx][from_image] if from_image.any() else a["hand_betas"][h][idx], axis=0))
+    if cfg.get("given_betas") is not None:      # row 6.3: the wearer's measured hand shape, held fixed (see --betas)
+        beta0 = tt(cfg["given_betas"][h])
     joints0 = tt(a["hand_joints"][h][idx])
     Tcw = tt(T_cam_world[idx])
     Kt = tt(K)
@@ -221,7 +223,7 @@ def fit_hand(model, a, h, target, weight, T_cam_world, K, cfg, iters, log, masks
         if len(mid):
             acc = j[mid_t + 1] - 2 * j[mid_t] + j[mid_t - 1]
             out["smooth"] = acc.pow(2).sum(2).mean() / (cfg["sigma_acc_mm"] / 1000) ** 2 * (len(mid) / N)
-        out["shape"] = (beta - beta0).pow(2).sum() / cfg["sigma_beta"] ** 2   # not per frame: counts like N frames
+        out["shape"] = (beta - beta0).pow(2).sum() / (1e-3 if cfg.get("given_betas") is not None else cfg["sigma_beta"]) ** 2   # not per frame: counts like N frames
         return out, uv, j
 
     def stats(uv, j):
@@ -261,8 +263,9 @@ def fit_hand(model, a, h, target, weight, T_cam_world, K, cfg, iters, log, masks
     return {k: v.detach().numpy() for k, v in res.items()}, idx
 
 
-def run(clip_in, kp2d_path, mano_dir, clip_out, cfg, iters=200, holdout=0, log=print, masks_path="", boxes_path=""):
+def run(clip_in, kp2d_path, mano_dir, clip_out, cfg, iters=200, holdout=0, log=print, masks_path="", boxes_path="", betas_path=""):
     meta, a = clipdata.load(clip_in)
+    cfg = dict(cfg, given_betas=np.load(betas_path) if betas_path else None)
     models = mano_torch.load_pair(mano_dir, **mano_torch.convention_for(meta))
     worst = mano_torch.check_clip(models, a)
     if worst > 0.1:
@@ -341,6 +344,8 @@ def main():
     ap.add_argument("--iters", type=int, default=200)
     ap.add_argument("--masks", default="", help="hand masks (2,T,H,W), e.g. from box/components/sam2/hand_masks.py; turns the outline term on")
     ap.add_argument("--boxes", default="", help="the detector boxes the masks were prompted with (det_boxes (2,T,4)); needed with --masks")
+    ap.add_argument("--betas", default="", help="npy (2, 10): the wearer's MANO shape, left then right, measured once; held fixed so the "
+                    "outline term sets the distance (row 6.3). Without it the shape stays near the candidate's")
     ap.add_argument("--holdout", type=int, default=0,
                     help="hide the 2D keypoints of every Nth frame from the fit and report the error there")
     for k, v in DEFAULTS.items():
@@ -348,7 +353,7 @@ def main():
     args = ap.parse_args()
     cfg = {k: getattr(args, k) for k in DEFAULTS}
     print("%s -> %s" % (args.clip, args.out))
-    ok = run(args.clip, args.kp2d, args.mano, args.out, cfg, args.iters, args.holdout, masks_path=args.masks, boxes_path=args.boxes)
+    ok = run(args.clip, args.kp2d, args.mano, args.out, cfg, args.iters, args.holdout, masks_path=args.masks, boxes_path=args.boxes, betas_path=args.betas)
     sys.exit(0 if ok else 1)
 
 
