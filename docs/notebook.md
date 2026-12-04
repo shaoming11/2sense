@@ -4,6 +4,22 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-04: X-Ray rebuild. Trying to catch the hand estimator's worst frames cheaply: mostly a dead end
+
+About `xray-rebuild/`. Numbers are **[bench]**. Full table: `xray-rebuild/xray-rebuild-project.md`, stage 2, "Catching gross hand failures".
+
+**What was wanted.** The fill for a hand that has left view starts from where the hand estimator (HaWoR) last put it. Four of 294 cases carried half of that fill's error, and looking at them showed HaWoR reporting a hand for a frame or two when the real hand was outside the picture. If such frames could be thrown out without ground truth, it would be a cheap win before the harder work on the hand's distance from the camera.
+
+**What was tried.** Three tests fixed before any number: the hand appears for fewer than 5 frames in a row, it is more than 0.80 m from a head-worn camera, or it moves faster than 1.5 m/s. The fill then starts from the last frame that passes.
+
+**What came of it.** On OakInk2 the tests flag 5% of frames, half of which really are over 150 mm off, and the fill's error goes from 118 to 90 mm; but the interval is -77 to +1 mm, and all of the gain is from the two sequences that suggested the idea. On ARCTIC they flag 12% of frames and change nothing (113 to 110). The bar set beforehand was not met.
+
+**What was learned.** Frames over 150 mm off are 12% of OakInk2's hand frames, and in nine of ten the real hand is in the picture: HaWoR found the hand and put it at the wrong distance. So the bad frames are the ordinary depth error at its large end, not a separate kind of failure that a filter can remove. The thresholds also did not carry from one dataset to the other, except a 0.90 m reach limit, which never flagged a good frame.
+
+**Next.** The distance along the viewing ray, which is where the error is.
+
+---
+
 ## 2026-12-04: X-Ray rebuild. The holding lock on a second dataset (ARCTIC): same answer, and the hand is what limits it
 
 About `xray-rebuild/`. Numbers are **[bench]**. Full table: `xray-rebuild/xray-rebuild-project.md`, stage 5, "The 'is holding' signal on ARCTIC".

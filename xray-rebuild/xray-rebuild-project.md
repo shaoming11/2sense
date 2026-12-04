@@ -211,6 +211,51 @@ Each stage: what goes in, what comes out, how it is built, how it is checked, wh
 - **Check:** joint error after alignment on ARCTIC, OakInk2, DexYCB.
 - **Risk:** left/right swaps when hands cross; a hand detected on someone else in frame.
 
+#### Catching gross hand failures: protocol (Proposed, 4 Dec 2026). Written before any number from it
+
+**Why.** The grasp lock's remaining error (118 mm on OakInk2 after the slide) is the hand's position at the last seen frame, and 4 of 294 departures carry half of it. Looking at those: in one sequence HaWoR reports the right hand for 1 to 4 frames at a time, 0.58 m out, while the true hand is outside the image; in another its reported hand recedes 50 mm per frame to 0.88 m while the true hand is still at 0.25 m and outside the image. These are detections of something that is not that hand. A test that drops them would help stage 5 (the lock would start from the last good frame) and stage 6 (which trusts every observed frame).
+
+**Tests, none of which reads ground truth.** Values fixed here, before any number; a sweep around each is reported beside them.
+1. **Flicker:** the detection belongs to a run of fewer than 5 consecutive detected frames for that hand.
+2. **Reach:** the wrist is more than 0.80 m from the head camera. [est: shoulder to wrist is about 0.55 to 0.65 m for an adult, and the camera sits about 0.2 m from the shoulder.]
+3. **Speed:** the wrist moves more than 1.5 m/s in the camera frame against the neighbouring detected frame in its run.
+
+A frame is distrusted if any test fires.
+
+**Scored on** every hand-frame HaWoR reports as observed (`hand_source`), OakInk2 (23 sequences) and ARCTIC (12), `pipeline/analysis/hand_gross.py`:
+- How common gross failures are: share of observed frames with wrist error over 150 mm, the share of summed error they carry, and the share where no true hand joint is inside the image.
+- For each test and for any of them: share of frames flagged, the share of flagged frames that are gross (precision), the share of gross frames flagged (recall), and the mean wrist error on observed frames before and after dropping flagged frames.
+- The lock: `holding_signal.py` with `HOLD_TRUST=1`, where a departure starts from the last trusted frame within 60 frames and is carried with the object from there. True decision, slid hand, same unseen frames as before: 118 mm on OakInk2 and 113 on ARCTIC are the rows to beat.
+
+**What would count.** Worth adopting if it flags under 5% of observed frames and takes the lock's true-decision row down with an interval (over sequences) that excludes zero on OakInk2. It is tuned on nothing, so both datasets are tests; if the sweep shows the result hangs on one threshold value, say so.
+
+#### Catching gross hand failures: results (4 Dec 2026)
+
+All **[bench]**, `pipeline/analysis/hand_gross.py` and `holding_signal.py` (the "from last trusted frame" rows), HaWoR's hand after stage 6 (`clip_hawor_s6`).
+
+| | OakInk2 (24 sequences, 23,904 observed hand-frames) | ARCTIC (15 sequences, 16,357) |
+|---|---|---|
+| Wrist error, mean (median) | 106 (77) mm | 62 (48) mm |
+| Frames over 150 mm | 12.1%, carrying 40% of the summed error | 4.3%, carrying 17% |
+| Of those, no true hand joint inside the image | 10% | 6% |
+| Flicker (run under 5 frames): flagged / of flagged, over 150 mm / of over-150, flagged | 3.9% / 49% / 16% | 2.0% / 30% / 14% |
+| Reach (over 0.80 m) | 2.0% / 78% / 13% | 6.4% / 42% / 62% |
+| Speed (over 1.5 m/s) | 0.3% / 87% / 2% | 5.8% / 32% / 42% |
+| Any test | 5.0% / 52% / 21% | 12.2% / 30% / 83% |
+| Mean wrist error on the frames kept | 84 (from 106) | 52 (from 62) |
+| Lock, true decision, slid hand, frames after a true hold | 118 | 113 |
+| The same from the last trusted frame (the slid start where none is trusted) | 90 | 110 |
+| Difference, 95% interval over sequences | -28 (-77 to +1) | -3 (-5 to +0.3) |
+
+What this says:
+
+1. **The bar is not met.** The protocol asked for under 5% of frames flagged and a lock gain whose interval excludes zero on OakInk2. It flags 4.99% there and the interval reaches +1 mm; on ARCTIC it flags 12% and changes nothing. Not adopted as a default.
+2. **The gross failures are mostly not false detections.** Only 10% of the frames over 150 mm are frames where the true hand is outside the image. The rest are a real hand placed at the wrong distance. The two sequences that prompted the test were the exception, and they are where the whole 28 mm comes from.
+3. **The thresholds do not carry across datasets.** A 0.80 m reach limit flags 2% on OakInk2 (78% of them gross) and 6% on ARCTIC (42% gross); at 0.90 m it is nearly all gross on both (100% and 98.5%) but catches little (12% and 18% of the gross frames). The speed limit behaves the same way. A reach limit of 0.90 m is the one piece that is safe to keep: it never flags a good frame here.
+4. **So the cheaper route does not replace the depth work.** On OakInk2 the median wrist error is 77 mm and most of it is along the viewing ray (stage 5's split). Fixing a few detections moves the mean by a fifth on the frames kept; fixing the distance is what would move the rest.
+
+**Where this leaves stages 2 and 6 (Proposed).** Keep `trusted()` available (stage 6 can down-weight flagged frames) with reach at 0.90 m, but the next work is the hand's distance along the ray: a depth term at the hand from a real sensor (DexYCB has one), or the hand's scale tied to the object it holds when stage 4's pose is good.
+
 ### Stage 3: body and forearm
 
 - **In:** camera trajectory in the gravity-aligned metric world, wrist poses from stage 2, video. **Out:** a body per frame, elbows, body shape (height). The body comes as SMPL-H from EgoAllo and OmniEgoCap, SMPL-X from UniEgoMotion, or a 21-joint skeleton from ReViV. None outputs elbows as such; they come from forward kinematics on the body [src: candidates doc, read 30 Nov 2026].

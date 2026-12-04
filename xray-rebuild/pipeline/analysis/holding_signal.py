@@ -28,8 +28,9 @@ Every threshold and the logistic model are fitted on three scenes and applied to
 """
 import glob, os, sys
 import numpy as np
-sys.path.insert(0, 'pipeline'); import clipdata
+sys.path.insert(0, 'pipeline'); sys.path.insert(0, 'pipeline/analysis'); import clipdata
 from fill_baselines import neighbours
+from hand_gross import trusted
 
 W = os.environ.get('HOLD_ROOT', 'outputs/oakink2-pilot'); BODY = W + '/body'; REF = 'scene_03__A004_da60be61'
 CONTACT, CARRIED, WIN = 0.03, 0.05, 15
@@ -70,6 +71,7 @@ for d in sorted(glob.glob(W + '/*__*/')):
     Minv = np.linalg.inv(fr['M']); pred = to_cam(Tsrc, res['joints'].astype(float) @ Minv[:3, :3].T + Minv[:3, 3])
     hw = np.stack([to_cam(Tsrc, np.nan_to_num(a['hand_joints'][h])) for h in (0, 1)])
     hg = np.stack([to_cam(Tcw, np.nan_to_num(gt['hand_joints_world'][h])) for h in (0, 1)])
+    trust = trusted(a, float(gt['fps']))          # (2, T): observed and passing the flicker, reach and speed tests of hand_gross.py
     hw_ok = np.isfinite(a['hand_joints']).all((2, 3)); hg_ok = np.isfinite(gt['hand_joints_world']).all((2, 3))
     oT = obj['obj_T_world']; T_co = np.einsum('tij,otjk->otik', Tcw, oT); pts = obj['obj_points']; O = len(oT)
     ok_true = np.isfinite(T_co).all((2, 3))
@@ -122,6 +124,8 @@ for d in sorted(glob.glob(W + '/*__*/')):
             # the lock's wrist on every unseen frame of this departure, for each choice of object and starting hand
             starts = {'hawor': hw[h, t0, 0], 'snap': hw[h, t0, 0] * sn[o][1], 'true': g[t0, 20 + h] if hg_ok[h, t0] and np.isfinite(g[t0]).all() else None}   # the true wrist the errors are measured on
             if o_true >= 0 and o_true in P: starts['snap_true_obj'] = hw[h, t0, 0] * snap(hw[h, t0], P[o_true])[1]
+            tq = next((t for t in range(t0, max(-1, t0 - 61), -1) if trust[h, t] and o_true >= 0 and o_ok[o_true, t]), -1)   # last trusted frame
+            wq = hw[h, tq, 0] * snap(hw[h, tq], obj_cam(T_u[o_true, tq], pts[o_true]))[1] if tq >= 0 else None
             for i in fi:
                 t = frames[i]['t']; frames[i]['dep'] = len(deps)
                 for name, w0 in starts.items():
@@ -130,10 +134,14 @@ for d in sorted(glob.glob(W + '/*__*/')):
                     if w0 is None or oo < 0 or not np.isfinite(TT[oo, t]).all() or not np.isfinite(TT[oo, t0]).all(): continue
                     M = TT[oo, t] @ np.linalg.inv(TT[oo, t0])
                     frames[i]['lock_' + name] = float(np.linalg.norm(M[:3, :3] @ w0 + M[:3, 3] - g[t, 20 + h]) * 1000)
+                if wq is not None and o_ok[o_true, t]:
+                    M = T_u[o_true, t] @ np.linalg.inv(T_u[o_true, tq])
+                    frames[i]['lock_snap_trust'] = float(np.linalg.norm(M[:3, :3] @ wq + M[:3, 3] - g[t, 20 + h]) * 1000)
+                frames[i]['lock_snap_trust_else'] = frames[i].get('lock_snap_trust', frames[i].get('lock_snap_true_obj', np.nan))   # the slid start where no frame is trusted
                 if o_true >= 0 and o_ok[o_true, t] and o_ok[o_true, t0]:
                     M = T_u[o_true, t] @ np.linalg.inv(T_u[o_true, t0])
                     frames[i]['lock_hawor_true_obj'] = float(np.linalg.norm(M[:3, :3] @ hw[h, t0, 0] + M[:3, 3] - g[t, 20 + h]) * 1000)
-            deps.append(dict(s=s, scene=s.split('__')[0], h=h, t0=t0, n=len(fi), touch=touch_o, any_touch=o_true >= 0, carried=carried, nwin=len(w), **f))
+            deps.append(dict(tq=tq, s=s, scene=s.split('__')[0], h=h, t0=t0, n=len(fi), touch=touch_o, any_touch=o_true >= 0, carried=carried, nwin=len(w), **f))
 
 # resting constant: the median true unseen wrist of the other sequences
 rest = {}
@@ -192,9 +200,17 @@ print('\nCeilings (true holding decision, true object):')
 score(anyt, 'true', 'oracle: true decision, true hand', truth=anyt)
 score(anyt, 'hawor_true_obj', 'true decision, HaWoR hand', truth=anyt, boot=True)
 score(anyt, 'snap_true_obj', 'true decision, HaWoR hand snapped', truth=anyt, boot=True)
+score(anyt, 'snap_trust', 'true decision, snapped, from last trusted frame', truth=anyt, boot=True)
+score(anyt, 'snap_trust_else', 'the same, slid start where none is trusted', truth=anyt, boot=True)
 score(anyt & car, 'hawor_true_obj', 'true decision AND carried, HaWoR hand', truth=anyt)
 score(anyt & car, 'snap_true_obj', 'true decision AND carried, HaWoR snapped', truth=anyt)
 nwin = np.array([d['nwin'] for d in deps])
+tqs = np.array([d['tq'] for d in deps]); t0s = np.array([d['t0'] for d in deps])
+Ls, Lt = lockcol('snap_true_obj'), lockcol('snap_trust_else'); both = np.isfinite(Ls) & np.isfinite(Lt); dd = (Lt - Ls)[both]
+lo, hi = bootstrap(np.where(both, Lt - Ls, 0.0), both)
+print('trusted start: of %d true holds, start frame unchanged at %d, moved back at %d (median %d frames), none within 60 frames at %d' % (
+    anyt.sum(), (anyt & (tqs == t0s)).sum(), (anyt & (tqs >= 0) & (tqs < t0s)).sum(), np.median((t0s - tqs)[anyt & (tqs >= 0) & (tqs < t0s)]) if (anyt & (tqs >= 0) & (tqs < t0s)).any() else 0, (anyt & (tqs < 0)).sum()))
+print('trusted start against the slid start on the %d frames that have both: %.0f against %.0f mm, difference %+.1f (95%% interval over sequences %+.1f to %+.1f)' % (both.sum(), Lt[both].mean(), Ls[both].mean(), dd.mean(), lo, hi))
 print('departures where the hand had been seen for one frame only (so move and rel are zero): %d of %d; of the true holds: %d of %d' % ((nwin == 1).sum(), len(deps), (anyt & (nwin == 1)).sum(), anyt.sum()))
 print('\nWhat each feature looks like (median): true holds | not')
 for k, name in enumerate(FEATS):
