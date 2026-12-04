@@ -193,6 +193,8 @@ def main():
     ap.add_argument("--only_grasped", action="store_true", help="only the object gt.npz names as grasped")
     ap.add_argument("--mask_file", default="", help="npz in the sequence folder with masks (N,T,H,W): used for the cover signal and for every "
                     "registration after the first, in place of the true visible mask")
+    ap.add_argument("--prompts_only", action="store_true", help="no pose estimation: write obj_prompts.npz, each object's true visible "
+                    "mask on the frame where it would first be registered (the one prompt SAM 2 is given)")
     ap.add_argument("--debug_dir", default="")
     a = ap.parse_args()
 
@@ -237,7 +239,8 @@ def run_one(a, seq, glctx, scorer, refiner):
     want = [i for i, o in enumerate(ids) if not a.only or o in a.only.split(",")]
     if a.only_grasped:
         want = [i for i in want if ids[i] == str(gt["grasped"])]
-    est = {i: FoundationPose(model_pts=meshes[i].vertices, model_normals=meshes[i].vertex_normals, mesh=meshes[i],
+    pm = np.zeros((len(ids), H, W), bool); pf = np.full(len(ids), -1)
+    est = {} if a.prompts_only else {i: FoundationPose(model_pts=meshes[i].vertices, model_normals=meshes[i].vertex_normals, mesh=meshes[i],
                              scorer=scorer, refiner=refiner, glctx=glctx, debug=0, debug_dir="/tmp/fp_debug") for i in want}
 
     N = len(ids)
@@ -304,6 +307,10 @@ def run_one(a, seq, glctx, scorer, refiner):
             return int(((tr >= 0) & free).sum())
         for i in want:
             good = vis[i, t] >= MIN_PX and vis[i, t] >= MIN_FRAC * max(full[i, t], 1) and rgb.mean() >= a.min_bright
+            if a.prompts_only:
+                if good and pf[i] < 0:
+                    pm[i] = (own == i).cpu().numpy(); pf[i] = t
+                continue
             gone[i] = gone[i] + 1 if vis[i, t] < LOST_PX else 0
             if live[i] and a.reinit and gone[i] >= LOST_FRAMES:
                 live[i] = False
@@ -352,6 +359,10 @@ def run_one(a, seq, glctx, scorer, refiner):
             cv2.imwrite("%s/%05d.jpg" % (a.debug_dir, t), img)
         if t % 200 == 0:
             print("  frame %d/%d  %.0f s" % (t, T, time.time() - t0), flush=True)
+    if a.prompts_only:
+        np.savez_compressed(os.path.join(seq, "obj_prompts.npz"), masks=pm, frame=pf, obj_ids=np.array(ids))
+        print("%s: prompts on frames %s" % (os.path.basename(seq), pf.tolist()), flush=True)
+        return
     np.savez_compressed(os.path.join(seq, a.out), obj_ids=np.array(ids), T_cam_obj=out, vis_px=vis, full_px=full,
                         registered=reg, n_register=reg.sum(1), depth_ratio=ratio, depth_hole=hole, sig_through=thr_sig, sig_cover=cov_sig, relost=relost,
                         meta=json.dumps({"producer": "FoundationPose a1b694b, model-based, register + track_one",

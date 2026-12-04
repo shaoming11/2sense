@@ -601,6 +601,16 @@ Both on subject 04, sensor-depth rows with SAM 2 masks unless said, scored with 
 1. **Both alarms together.** Re-register when either fires for 3 frames in a row (see-through over 0.16, or 1 minus mask cover over 0.26; thresholds unchanged). Question: does it beat mask cover alone (62.4% within 20 mm after the lift, 6 tracks ending over 100 mm off) without lowering the table row (94.9%)? If the gain's interval includes zero, mask cover alone stays the default, being simpler.
 2. **Where do the 20 to 50 mm near misses come from?** Registering every frame with sensor depth leaves 24.9% of after-lift frames 20 to 50 mm off; tracking with perfect depth leaves 4.1%. Run "register every frame" with perfect depth (true masks, grasped object only, as the sensor-depth version was). If the band shrinks to a few percent, the sensor's depth near the hand is the cause; if it stays near a quarter, registration under hand cover is.
 
+#### The lost test on a moving camera: OakInk2, protocol (Proposed, 4 Dec 2026). Written before any number from it
+
+**Why.** DexYCB's clips are 72 frames from fixed cameras with every object in plain view at the start. OakInk2's are 450 to 1,140 frames from a head-worn camera, and objects leave view and come back. There, "register once" ran away (22 of 80 objects over 200 mm mean error), and the "re-register" row was told by the ground truth when an object had left view and returned, and given the true mask. This asks whether SAM 2 and the alarm can do that job with no ground truth after the first mask.
+
+**Setup.** The 24 OakInk2 sequences, depth drawn from the meshes (OakInk2 has no sensor; this is the "True" depth of the table above, so it is a best case for depth). SAM 2 video predictor, one prompt per object: its true visible mask on the frame where it is first registered (`run_pose.py --prompts_only`). Then two runs, thresholds as on DexYCB and not retuned (they were chosen on DexYCB subject 03): mask cover (0.26) and see-through (0.16), 3 frames in a row, re-registration from SAM 2's mask when it has at least 300 pixels.
+
+**Metrics.** The columns of the OakInk2 table above (`pipeline/eval_obj_pose.py`), beside the "True, once" and "True, re-register" rows, plus the number of objects over 200 mm mean error and registrations per object.
+
+**Bar.** Worth keeping if it clearly beats "True, once" on the objects lost outright (22 over 200 mm) and comes near "True, re-register" (7 over 200 mm; origin under 20 mm on 73% of frames), without the ground truth's help. No interval is computed here: 24 sequences and 80 objects, read as a pilot.
+
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 
 Checked 29 Nov 2026 from each repo's README, install docs, requirements and setup files. Nothing has been run. None of the repos uses Isaac. Most need NVIDIA anyway, because they compile CUDA kernels at install or need large VRAM. Sources are in [research/bibliography.md](research/bibliography.md) under "Perception repos: platforms".
