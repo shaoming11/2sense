@@ -446,6 +446,16 @@ Same box as section 10, left running overnight with the user's agreement. Figure
   - **The dataset's hand occludes more than our drawn tubes.** DexYCB's label image is used for which object pixels are visible.
 - **Measured times on the A100** [bench]: four pose workers sharing the GPU with two Metric3D processes took about 3 h for 320 videos with sensor depth; no-depth took about 2 h 50 min; Metric3D depth for 320 videos (about 23,000 frames) about 5 h 30 min alongside.
 
+## 15. 4 Dec 2026: the lost-test reruns
+
+- **Three more sensor-depth runs on DexYCB**, each through `box/datasets/dexycb/run_objpose.sh sensor <workers>` with `XRAY_POSE_TAG` and `XRAY_POSE_ARGS`: `lost_through` (`--lost through --lost_thr 0.16`), `lost_cover` (`--lost cover --lost_thr 0.26`) and `every` (`--every_frame --only_grasped`). Outputs are `obj_pose_fp_sensor_<tag>.npz` beside the earlier pose files, copied to `$XRAY_FS/outputs/dexycb-pilot/` and the Mac.
+- **Subject 03 is only partly rerun for the two lost tests** (91 and 83 of 160 videos). The test is scored on subject 04, so the runs were stopped and restarted with `XRAY_POSE_ONLY=subject-04`, a new filter in the script. All 160 subject 04 videos are done for all three runs; `every` has all 320.
+- **Things that went wrong and what they taught:**
+  - **With eight workers on the GPU some videos failed with CUDA out-of-memory errors** (at least ten, logged per video and skipped; the worker count is the likely cause, not checked). Rerunning the same command fills the gaps, since finished videos are skipped.
+  - **Copying a new `run_objpose.sh` over the one a running job was reading broke that job** (bash reads a script as it goes; it stopped with a syntax error at the `done` line after its current chunk). Do not replace a script on the box while a run started from it is alive.
+  - **`pkill -f <pattern>` inside an ssh command kills the ssh shell itself**, because the pattern is in its own command line. Put the kill in a script file on the box and run that.
+- **Measured times on the A100** [bench]: with all eight workers sharing the GPU, about 36 videos an hour per two-worker lost-test run; the every-frame run (grasped object only) about 55 videos an hour on four workers.
+
 ## Sources
 
 - Claude Code docs, read 1 Dec 2026: [authentication](https://code.claude.com/docs/en/authentication.md), [remote-control](https://code.claude.com/docs/en/remote-control.md), [permission-modes](https://code.claude.com/docs/en/permission-modes.md), [headless](https://code.claude.com/docs/en/headless.md), [troubleshoot-install](https://code.claude.com/docs/en/troubleshoot-install.md).

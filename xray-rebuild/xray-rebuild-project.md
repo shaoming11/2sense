@@ -459,7 +459,7 @@ The grasped object, split at the frame it has moved 2 cm from where it started:
 **Where this leaves stage 4 (Proposed), replacing item 2 above:**
 
 1. A depth sensor answers the depth question for objects on a surface. It does not by itself keep hold of an object in the hand, and neither does perfect depth with this tracker.
-2. Next tests, in order: (a) a "lost" test (for example: the drawn object no longer overlaps the mask, or the depth residual jumps) with re-registration from the current mask, scored on these same DexYCB tracks after the lift; (b) carrying the object on the hand while it is held, the reverse of the grasp lock, which needs the "is holding" signal that stage 5 also needs; (c) Metric3D rescaled per clip, since its error here is a per-clip scale; (d) MegaPose as an RGB-only candidate.
+2. (Item (a) has since been run: see the "lost" test results below, whose closing paragraph replaces this list.) Next tests, in order: (a) a "lost" test (for example: the drawn object no longer overlaps the mask, or the depth residual jumps) with re-registration from the current mask, scored on these same DexYCB tracks after the lift; (b) carrying the object on the hand while it is held, the reverse of the grasp lock, which needs the "is holding" signal that stage 5 also needs; (c) Metric3D rescaled per clip, since its error here is a per-clip scale; (d) MegaPose as an RGB-only candidate.
 3. For capture (stage 0): a depth sensor on the head rig is worth having on this evidence, with the caveat that the evidence is from fixed cameras at table range.
 
 #### A "lost" test and re-registration: protocol (Proposed, 4 Dec 2026). Written before any number from it
@@ -480,6 +480,51 @@ The grasped object, split at the frame it has moved 2 cm from where it started:
 **Metrics,** on subject 04, beside the single-registration rows above: for the grasped object after the lift, the share of frames within 20 mm and the number of tracks more than 100 mm off over the last 10 frames; for objects on the table, the share within 20 mm, which must not fall (a false "lost" call costs a registration that can go wrong).
 
 **Bar.** After the lift, sensor depth with one registration holds 41% of frames within 20 mm, and perfect depth with one registration 69%. A lost test is worth keeping if it lifts the sensor row clearly above 41% on subject 04 without lowering the table-object row.
+
+Note added with the results: the 41% and 69% are pooled over both subjects. The results below judge against subject 04's own one-registration row on the same frames (41.1%, and 70.7% for perfect depth).
+
+#### A "lost" test and re-registration: results (4 Dec 2026)
+
+All numbers [bench]. Script: `pipeline/analysis/dexycb_lost_stats.py`; signals offline: `box/datasets/dexycb/lost_signals.py`.
+
+**Step 1, do the signals separate lost frames?** On the saved sensor-depth poses: 84,928 object-frames, 6,913 of them lost (centre error over 50 mm), 5,202 of those on the grasped object. Thresholds chosen on subject 03, reported on subject 04.
+
+| Signal | Area under the curve (subject 03 / 04) | Threshold from subject 03 | Lost frames caught on 04 | False alarms on 04 |
+|---|---|---|---|---|
+| See-through | 0.52 / 0.59 | 0.16 | 41% | 1.03% |
+| 1 minus mask cover | 0.96 / 0.95 | 0.26 | 89% | 4.64% |
+
+See-through is a poor ranker overall (0.59) but a usable alarm: when it fires it is nearly always right, and it misses the lost frames where something else sits behind the stale estimate at about the same depth.
+
+**Steps 2 and 3, the tracker rerun with the test in the loop.** Subject 04, all 160 videos, sensor depth, the grasped object after the lift (4,317 frames, the same frames in every row; 160 tracks) and the 458 objects on the table (32,383 frames).
+
+| Condition | After lift: median centre error | within 20 mm | tracks ending over 100 mm off | registrations | gain over one registration (95% interval, sequences resampled) | Table objects within 20 mm | registrations |
+|---|---|---|---|---|---|---|---|
+| One registration (the 3 Dec row) | 25.8 mm | 41.1% | 74 of 160 | 160 | | 94.3% | 458 |
+| Lost test: see-through | 17.1 mm | 56.3% | 24 of 160 | 305 | +15.2 points (+7.4 to +23.2) | 94.8% | 499 |
+| Lost test: mask cover (true mask) | 15.4 mm | 62.5% | 4 of 160 | 462 | +21.4 points (+11.7 to +31.4) | 94.8% | 969 |
+| Register every frame, no tracking (ceiling) | 14.7 mm | 65.6% | 6 of 160 | 10,981 | +24.5 points (+13.9 to +35.6) | not run | |
+| Perfect depth, one registration | 8.8 mm | 70.7% | 47 of 160 | 160 | +29.6 points (+23.8 to +36.3) | 96.4% | 458 |
+
+Subject 03, where the thresholds were chosen, on the 71 grasped tracks that were rerun (about half its videos, the first in sorted order; the reruns were stopped there to do subject 04 first): 50.3% with one registration, 65.5% see-through, 79.9% mask cover, 78.8% every frame. In-sample and partial, so it only shows the same order.
+
+**What this says.**
+
+1. **The bar is met by both tests.** Each lifts the after-lift row clearly above the one-registration row on the held-out subject (intervals exclude zero), and the table objects do not get worse (94.3% to 94.8%).
+2. **See-through is the one that can be used today.** It needs sensor depth and the tracker's own pose, no labels. It recovers about two thirds of what the every-frame ceiling recovers (15 of 24 points) with 145 extra registrations over 160 tracks, and cuts the tracks that end more than 100 mm off from 74 to 24.
+3. **Mask cover nearly reaches the ceiling (62.5% against 65.6%) with 462 registrations in place of 10,981**, but it was given the true mask, so it is an upper bound for a segmenter. It also re-registers table objects more than once each on average (969 for 458), without harm here.
+4. **Registration under a hand tops out near two thirds.** Registering afresh on every frame from a true mask gives 65.6% within 20 mm, below tracking with perfect depth (70.7%). So what is left after a good lost test is registration quality under hand cover and the sensor's depth there, not noticing the loss.
+5. **Perfect depth with one registration still ends 47 of 160 tracks more than 100 mm off**, more than either lost test with sensor depth (24 and 4). A lost test is needed whatever the depth.
+
+**Limits.**
+
+- Every registration, first or repeated, is given DexYCB's true visible mask. With a segmenter's mask all rows but the first will be lower by an amount not measured.
+- One subject held out, 20 sequences seen by 8 cameras; the intervals resample sequences, so the 8 views of a sequence are kept together.
+- One threshold per signal and the 3-frame rule, fixed before the reruns; not tuned further.
+- Fixed cameras at table range, 72-frame clips. A head-worn camera moves and the hand covers more of the object.
+- DexYCB's ground truth was fitted to these depth cameras (see the 3 Dec section).
+
+**Where this leaves stage 4 (Proposed), replacing item 2 of the 3 Dec list:** keep the see-through test with re-registration in `run_pose.py` (`--lost through --lost_thr 0.16`) as the default for sensor depth. Next, in order: (a) the mask-cover test with SAM 2's mask in place of the true one, which says how much of the upper bound is real, and the same mask at re-registration; (b) both tests together (either fires); (c) carrying the object on the hand while it is held, for the frames where registration under the hand fails; (d) Metric3D rescaled per clip; (e) MegaPose.
 
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 

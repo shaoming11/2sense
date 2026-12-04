@@ -4,6 +4,43 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-04: X-Ray rebuild. Noticing that the tracker has dropped the object, and registering again, gets back most of what can be got back
+
+About `xray-rebuild/`, not the glove. Numbers are **[bench]**. Full table: `xray-rebuild/xray-rebuild-project.md`, stage 4, "A 'lost' test and re-registration".
+
+**What was wanted.** Yesterday's entry ended with the object tracker (FoundationPose) losing the object once a hand lifts it: on DexYCB with the real depth camera, only 41% of frames after the lift were within 20 mm, and the estimate usually stayed behind on the table. The obvious repair is to notice the loss and find the object again ("register" again). The question was whether a loss can be noticed without knowing the true pose.
+
+**Two alarms, written down before running them.**
+
+- **See-through.** Draw the object where the tracker says it is. If the depth camera sees 3 cm or more past that surface over a good share of it, nothing is there. Needs only the depth image.
+- **Mask cover.** If the drawn object covers little of the object's outline in the image, it is in the wrong place. Needs an outline on every frame; here the dataset's true one was used, so this is the best a segmenter could do, not a forecast of one.
+
+Thresholds were chosen on one subject and everything below is on the other (160 videos).
+
+**What came of it.** Grasped object after the lift, frames within 20 mm:
+
+| | Within 20 mm | Tracks ending over 100 mm off (of 160) | Registrations |
+|---|---|---|---|
+| Register once (yesterday) | 41% | 74 | 160 |
+| See-through alarm | 56% | 24 | 305 |
+| Mask-cover alarm (true mask) | 63% | 4 | 462 |
+| Register on every frame | 66% | 6 | 10,981 |
+| Perfect depth, register once | 71% | 47 | 160 |
+
+Objects on the table were not harmed by either alarm (94.3% to 94.8%).
+
+**What was learned.**
+
+- See-through looked weak as a score (it ranks lost frames barely better than chance, 0.59) and still worked as an alarm, because it almost never fires wrongly (1% false alarms) and one true alarm per loss is enough. A signal can be a bad ranker and a good trigger; the offline score alone would have thrown it out.
+- Registering on every frame is the ceiling for any alarm, and it is 66%, not 100%. So about a third of the frames after the lift are lost to registration under a hand, not to failing to notice. That is the next thing to work on, and no better alarm will fix it.
+- Perfect depth with one registration still loses 47 tracks outright, more than either alarm with real depth. The alarm matters more than better depth for this failure.
+
+**Things that went wrong.** I replaced a script on the box while a run was reading it, which stopped that run a third of the way through; and the first reruns spent two hours on the subject the test does not score. Both cost time, not results. Notes in `xray-rebuild/gpu-workflow.md` section 15.
+
+**Not done.** Mask cover with a real segmenter's mask (SAM 2); both alarms together; every re-registration was handed the true mask.
+
+---
+
 ## 2026-12-03: X-Ray rebuild. Object 6D pose works when the depth is right; a real depth sensor is right enough for objects at rest, and nothing tested keeps hold of the object in the hand
 
 This entry is about `xray-rebuild/`, not the glove. It covers 2 and 3 Dec. Numbers are **[bench]** (measured here) unless tagged otherwise. Full tables are in `xray-rebuild/xray-rebuild-project.md`, stage 4.
