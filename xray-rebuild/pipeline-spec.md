@@ -137,4 +137,5 @@ The main session's conversation has grown too long to steer. From here:
 - **One stage per session.** A session starts from this file and `docs/HANDOFF.md`, not from the earlier conversation, and works only its stage's rows.
 - **A row is the unit of work.** Pick the first row that is not Decided, write its protocol, run it, fill in the Status cell here, add the result to the project doc and the notebook, commit. No side branches unless a row fails its bar.
 - **Long reads and long runs go to subagents or the box**, with only the conclusion brought back.
+- **`pipeline/run_clip.py` is the pipeline (4 Dec).** It runs every row's current default on one clip with no ground truth, in this file's order, and records rows that are not built as absent. A row that becomes Decided is wired in there as a step in the same commit. Inputs a missing row would produce (intrinsics, object boxes, meshes, camera height) are given in the clip's `inputs.json` until that row passes.
 - **This file is the status.** If a result changes a default, the row is rewritten here in the same commit.

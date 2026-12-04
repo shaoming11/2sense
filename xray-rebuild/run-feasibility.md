@@ -88,7 +88,7 @@ On 4 Dec, with the replacements added, it reached 71 of 75 addresses. The four i
 
 ## Replacements for what does not work (Proposed, 4 Dec)
 
-Found by three more subagents and checked through Hugging Face's API, GitHub and the browser; the weight access and licences in this table were checked by hand. Nothing here has been built or run. Each one needs the row's test before it replaces anything. The spec's rows carry the same names.
+Found by three more subagents. Checked by hand: weight access and licence tags on Hugging Face for MapAnything, MoGe-2 and MoGe-3, Depth Anything 3, Pi3X, EgoForce, SAM 3, TRELLIS, TRELLIS.2 and GigaPose; the AvatarPoser checkpoint; EgoForce and ACE-Ego-Hand's repos; SAM 3's gate in the browser. The rest (Dyn-HaMR, 2DGS, FoundPose and Depth Pro 2's licences, InterFormer's licence and checkpoint, every build line) rests on the subagents' reads. The checker's InterFormer entry probes its backbone file, not the trained checkpoint. Nothing here has been built or run. Each one needs the row's test before it replaces anything. The spec's rows carry the same names.
 
 | Row | Problem | First to try | Then | Access and licence | Build |
 |---|---|---|---|---|---|
