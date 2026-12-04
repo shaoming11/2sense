@@ -190,6 +190,8 @@ def main():
     ap.add_argument("--refrac", type=float, default=0.3, help="visible share of the outline needed to register again after a lost call")
     ap.add_argument("--every_frame", action="store_true", help="register afresh on every good frame, no tracking (a ceiling)")
     ap.add_argument("--only_grasped", action="store_true", help="only the object gt.npz names as grasped")
+    ap.add_argument("--mask_file", default="", help="npz in the sequence folder with masks (N,T,H,W): used for the cover signal and for every "
+                    "registration after the first, in place of the true visible mask")
     ap.add_argument("--debug_dir", default="")
     a = ap.parse_args()
 
@@ -230,6 +232,7 @@ def run_one(a, seq, glctx, scorer, refiner):
     frames = Frames(seq)
     H, W = frames.H, frames.W
     m3d = np.load(seq + "/depth_metric3d.npz")["depth"] if a.depth == "metric3d" else None
+    given = np.load(os.path.join(seq, a.mask_file))["masks"] if a.mask_file else None
     want = [i for i, o in enumerate(ids) if not a.only or o in a.only.split(",")]
     if a.only_grasped:
         want = [i for i in want if ids[i] == str(gt["grasped"])]
@@ -303,9 +306,12 @@ def run_one(a, seq, glctx, scorer, refiner):
             gone[i] = gone[i] + 1 if vis[i, t] < LOST_PX else 0
             if live[i] and a.reinit and gone[i] >= LOST_FRAMES:
                 live[i] = False
-            regood = vis[i, t] >= MIN_PX and vis[i, t] >= a.refrac * max(full[i, t], 1)
+            if given is not None:       # a segmenter's mask: no true pose to say what share of the outline shows
+                regood = given[i, t].sum() >= MIN_PX
+            else:
+                regood = vis[i, t] >= MIN_PX and vis[i, t] >= a.refrac * max(full[i, t], 1)
             if live[i] and ((a.lost != "none" and bad[i] >= a.lost_frames) or a.every_frame) and regood:
-                mask = (own == i).cpu().numpy()
+                mask = (own == i).cpu().numpy() if given is None else given[i, t]
                 out[i, t] = est[i].register(K=K, rgb=rgb, depth=depth, ob_mask=mask, iteration=5)
                 reg[i, t] = True; relost[i, t] = not a.every_frame; bad[i] = 0
                 continue
@@ -326,7 +332,7 @@ def run_one(a, seq, glctx, scorer, refiner):
             if np.isfinite(out[i, t]).all():
                 Tt = torch.as_tensor(out[i, t], dtype=torch.float32, device=dev)
                 dren, _ = rasterize(glctx, mv[i] @ Tt[:3, :3].T + Tt[:3, 3], mf[i], Kt, H, W)
-                thr_sig[i, t], cov_sig[i, t] = lost_signals(dren.cpu().numpy(), depth, (own == i).cpu().numpy())
+                thr_sig[i, t], cov_sig[i, t] = lost_signals(dren.cpu().numpy(), depth, (own == i).cpu().numpy() if given is None else given[i, t])
                 s = thr_sig[i, t] if a.lost == "through" else 1 - cov_sig[i, t] if a.lost == "cover" else np.nan
                 bad[i] = bad[i] + 1 if np.isfinite(s) and s > a.lost_thr else 0
         if a.debug_dir and t % 30 == 0:
@@ -345,7 +351,7 @@ def run_one(a, seq, glctx, scorer, refiner):
                         registered=reg, n_register=reg.sum(1), depth_ratio=ratio, depth_hole=hole, sig_through=thr_sig, sig_cover=cov_sig, relost=relost,
                         meta=json.dumps({"producer": "FoundationPose a1b694b, model-based, register + track_one",
                                          "depth": a.depth, "reinit": bool(a.reinit), "mask": "true, at registration only",
-                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": a.min_bright, "lost": a.lost, "lost_thr": a.lost_thr, "lost_frames": a.lost_frames, "refrac": a.refrac, "every_frame": bool(a.every_frame), "lost_px": LOST_PX, "lost_frames": LOST_FRAMES}))
+                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": a.min_bright, "lost": a.lost, "lost_thr": a.lost_thr, "lost_frames": a.lost_frames, "refrac": a.refrac, "mask_file": a.mask_file, "every_frame": bool(a.every_frame), "lost_px": LOST_PX, "lost_frames": LOST_FRAMES}))
     print("%s: %d objects, %d frames, %.0f s, registrations %s" % (os.path.basename(seq), len(want), T, time.time() - t0,
                                                                   reg.sum(1)[want].tolist()), flush=True)
 
