@@ -662,7 +662,7 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
 - One dataset, one hand candidate. Not run on ARCTIC.
 - The "true" label is a joint within 30 mm of the surface. At 290 of the 294 the wrist also stays within 50 mm of its place on the object through the gap; the other 4 are long gaps where the hand lets go, and they hold a quarter of the frames. In all-frames terms a perfect release test is worth under 1 mm.
 - 48 of the 775 departures (6 of the 294 true holds) follow a hand seen for a single frame, where "moved before" and "kept its place" are zero by construction.
-- The remaining 118 mm with a perfect decision and true poses is the hand's own error at the last seen frame after the slide (its sideways position and its rotation), plus releases.
+- The remaining 118 mm with a perfect decision and true poses is the wrist's position error at the last seen frame after the slide, plus releases. (Corrected 3 Dec, night: this line first said "sideways position and rotation". The split below shows most of it is still along the viewing ray, and rotation cannot enter.)
 
 **Rerun on the outline-fitted hand (3 Dec 2026, evening).** Stage 6's outline term was committed the same day, and its hands were already on disk for every sequence (`clip_hawor_s6m`: outline at 1.5 px; `clip_hawor_s6mb`: outline weighted harder with the shape freed). `HOLD_CLIP=clip_hawor_s6m python pipeline/analysis/holding_signal.py` starts the lock from that hand; the unseen frames are unchanged. True decision, true object, lock error on the 1,754 frames after a true hold, mean (median) [bench]:
 
@@ -674,11 +674,43 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
 | True hand | 28 (4) | | |
 
 - **The outline fit helps the hand as placed by 20 to 34 mm and the slid hand by 5 to 9 mm.** That fits what each does: both correct the hand's distance from the camera, so once the slide has done it the outline has little left to add. None of these differences is outside the sequence-resampling intervals (the as-placed rows all span zero against the constant).
-- **So the distance along the viewing ray is not what is left.** About 110 mm remains after either correction, against 28 mm for the true hand. That is the hand's sideways position and rotation at the last seen frame, and the 4 releases; with releases removed the slid lock is 80 to 86 mm (median 45 to 54) for all three hands.
+- About 110 mm remains after either correction, against 28 mm for the true hand; with the 4 releases removed the slid lock is 80 to 86 mm (median 45 to 54) for all three hands. **Withdrawn:** this bullet first concluded that distance along the viewing ray is not what is left. That was inferred, not measured, and the split below shows it is wrong.
 - **The rules move around more than the ceilings do** when the hand changes (for example "near, and near again when next seen" goes from 71% precision at 61% recall to 47% at 74% on the 1.5 px hand). The best single row is the logistic model on the harder-weighted hand: 75% precision, 66% recall, 63 mm on frames after a true hold, and -18 mm over all unseen frames (-33 to -5). It is the best of about sixty rows now, so it is a lead, not a result.
 - With stage 4's true-depth poses the picture is unchanged: 180 mm slid against 186.
 
-**Proposed next for stage 5, in order of what the ceilings say each is worth:** (a) the last-seen hand's sideways position and rotation: about 110 mm against the oracle's 28 is the largest gap left, and neither the slide nor the outline fit closes it. Worth measuring first what that error is made of (wrist position across the ray, wrist rotation, or the lock amplifying a small rotation error over a long gap). (b) Stage 4's held-object tracking, without which none of this reaches a real clip. (c) The same script on ARCTIC. (d) An image-based contact detector (candidates: 100DOH, Hands23, EgoHOS) and a release test are worth little on these numbers and wait. (e) A learned prior would have to beat about 90 to 125 mm on held frames, with object input, to earn its place.
+**What the remaining error is made of (3 Dec 2026, night).** `pipeline/analysis/lock_error_split.py`, same departures, frames and truth, true decision and true object.
+
+The lock carries the wrist point w0 from the last seen frame with the object: wrist(t) = M_t w0, where M_t is the object's motion since that frame. With g the true wrist, the error on frame t is exactly M_t (w0 - g0) + (M_t g0 - g_t) [calc]. Two things follow before any measurement:
+- **A start error cannot grow.** M_t is a rigid motion, so the first part keeps the length |w0 - g0| through the whole gap, however far the object turns.
+- **The hand's rotation never enters,** because only the wrist point is carried and scored.
+
+So two of the three causes proposed in the previous version of this section (wrist rotation, a small rotation error growing over a long gap) are ruled out by the algebra when the object poses are true. The second part of the sum is the hand moving on the object, which is the true-hand row. The script asserts the identity on every frame.
+
+Lock error on the 1,754 frames, mean (median) mm, 95% interval over sequences in brackets [bench]:
+
+| Starting wrist | Stage 6 as it was | + outline (1.5 px) | + outline, weighted harder |
+|---|---|---|---|
+| As HaWoR placed it | 200 (139) | 180 (107) | 166 (113) |
+| Slid until a joint touches the object | 118 (51) [55 to 196] | 113 (55) | 109 (55) |
+| Best possible slide along the ray (uses the true wrist) | 85 (25) [30 to 147] | 82 (24) | 82 (22) |
+| Slid on each of the last 15 seen frames, median taken in the object's frame | 100 (44) | 96 (44) | 94 (46) |
+| Start error zero (true hand) | 28 (4) | 28 (4) | 28 (4) |
+
+The start error itself at the last seen frame, stage 6 hand as it was, frame-weighted mean (median over the 294 departures) mm [bench]:
+
+| | Total | Along the ray | Across the ray |
+|---|---|---|---|
+| As placed | 190 (84) | 175 (79) | 63 (16) |
+| After the slide | 103 (42) | 74 (36) | 63 (16) |
+
+- **Most of what is left after the slide is still along the viewing ray.** The slide stops when the nearest joint touches the surface, and that leaves the wrist 74 mm off along the ray (median 36). A perfect slide would bring the lock from 118 to 85 mm: -33 mm on the same frames, interval -56 to -17, the first difference in this section that excludes zero. On the outline hands it is -31 and -27, also excluding zero. Why the touch rule picks the wrong distance has not been looked at.
+- **Across the ray the typical error is small: median 16 mm.** The mean of 63 mm comes from a few gross failures.
+- **A handful of departures hold most of the error.** 4 of the 294 carry half the summed error and 20 carry 80%. One has a start error of 574 mm over 78 frames (`scene_02__A004_2bbf9a16`, left hand, frame 515); four in one sequence (`scene_03__A007_ff220c46`, right hand, frames 575 to 649) are each 355 to 388 mm off. One is a release (`scene_03__A007_233b93f6`, 120 frames, the hand moves 257 mm on the object). These have not been looked at by eye.
+- **The last seen frame is only slightly worse than the ones before it.** HaWoR's slid wrist error is 42 mm (median) on the last seen frame and 32 to 39 mm on the frames 1 to 15 before it; on the 157 departures seen at all of 0, 5 and 10 frames before, 40, 32 and 32 mm. As placed it is flat at about 80 mm. So starting from the last 15 frames instead of the last one gains little: -18 mm, interval -65 to +7, not shown. The window length was fixed at 15 beforehand and not tuned.
+- **The truth's own floor is about 7 mm:** errors are scored on the body label's wrist, and the hand label's wrist joint sits 7.3 mm from it on average (95% of frames under 15 mm).
+- **With stage 4's true-depth poses a third part appears,** (Mest_t - M_t) w0, the error in the object's estimated motion. Alone it is 66 mm mean, 12 median, and it takes the slid lock from 118 (51) to 167 (92) on the same frames, with the slide still made onto the true object. (`holding_signal.py` slides onto the estimated object as well and gives 186.) Here rotation does matter: an error in the object's rotation times the wrist's distance from the object's centre.
+
+**Proposed next for stage 5, in order of what the ceilings say each is worth:** (a) the slide's choice of distance: 118 to 85 mm is there to be had along the ray with nothing else changed, and it is the only gap in this section shown outside its interval. Not yet tried: fitting one depth correction per hand over the whole seen stretch instead of per frame, or sliding the wrist to where a hand of that size would sit given the contact. (b) Look at the handful of gross failures by eye (wrong hand, a hand at the image edge, or a bad label) and see whether something available at run time flags them; 4 departures are half the error. (c) Stage 4's held-object tracking, worth about 50 mm here and without which none of this reaches a real clip. (d) The same scripts on ARCTIC. (e) An image-based contact detector (candidates: 100DOH, Hands23, EgoHOS) and a release test are worth little on these numbers and wait. (f) A learned prior would have to beat about 90 to 125 mm on held frames, with object input, to earn its place.
 
 ### Stage 6: global solve
 
