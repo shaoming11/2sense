@@ -281,6 +281,7 @@ def main():
         if a.dry_run:
             continue
         ok = True
+        t_start = datetime.datetime.now()
         if not cmds[0][0].startswith("(internal)"):
             for cmd in cmds:
                 r = subprocess.run(cmd, cwd=clip)
@@ -289,6 +290,7 @@ def main():
                     break
         ok = ok and all(exists(clip, o) for o in s.outputs)
         rec["status"] = "done" if ok else "failed"
+        rec["seconds"] = (datetime.datetime.now() - t_start).total_seconds()
         rec["finished"] = datetime.datetime.now().isoformat(timespec="seconds")
         manifest["steps"][s.name] = rec
         with open(man_path, "w") as f:

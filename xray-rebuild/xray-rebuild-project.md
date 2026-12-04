@@ -1479,6 +1479,31 @@ What this says:
 
 **Where this leaves the work (Proposed).** The order by size of error: the observed hand's distance from the camera (spec 6.3), then the empty-hand fill (5.3, 5.6), then object pose without depth (4.4). The camera path (1.1) does not show up in these numbers on OakInk2; it fails on ARCTIC, which this table does not cover.
 
+#### First full pass on one clip: protocol (4 Dec 2026, written before the run finished)
+
+**Why.** The user's instruction, 4 Dec: stop deciding rows one at a time. Implement every row's real tool, get one clip through the whole chain, find the errors on that clip, fix the worst stage, then run a larger set for a distribution of errors. No stand-ins: the chain finds the handled objects itself (4.1), makes their meshes itself (4.3) and fills empty-hand frames with a learned prior (5.6).
+
+**The clip.** OakInk2 `scene_03__A004` (1,073 frames), the tuning sequence, so iterating on it contaminates no reported number. Nothing measured on it is a result to quote for the method.
+
+**What the chain is given.** The video; the camera's intrinsics (row 1.2's default is a calibration, not an estimate); the camera-to-head calibration (measured once per mount; the shared one from scene 03); the wearer's hand shape (measured once per user; the dataset's annotation stands in for that measurement). Nothing else: no object list, no boxes, no meshes, no camera height, no first-frame masks.
+
+**The chain, in order** (`pipeline/run_clip.py`; the tool in brackets is new today unless marked old):
+1. HaWoR: camera path, scale, hands per frame (old).
+2. Find handled objects: Hands23 on every third frame; each touched-object mask not yet explained prompts SAM 2.1, which tracks it both ways through the clip; a track is kept when it explains 8 detections (`hands23/run_seq.py`, `sam2/discover_objects.py`).
+3. Masks to SLAM: HaWoR's SLAM, scale and world hands rerun with hands, a forearm band and the found objects hidden (`hawor/slam_masks.py`, `run_masked.sh`).
+4. 2D keypoints (MediaPipe, old), hand masks (SAM 2, old), stage 6 hands with the outline term and the given hand shape held fixed (row 6.3: `--betas`).
+5. Gravity from feature tracks (old), which now also gives a floor height when at least 30 track points fall in one 2 cm band 0.3 m or more below the fitted plane (1.6), and a bad-fit flag when the fit on either half of the clip differs from the whole by over 5 degrees (1.7). The fitted plane is written as the support surface (4.5).
+6. Metric depth: Metric3D per frame, each frame multiplied by the median of (track point depth / map depth) over the points tracked on it (`depth_rescale.py`).
+7. Meshes: SAM 3D Objects on the frame where each object's mask is largest and not cut by the border, given a point map built from that depth; its mesh is scaled by its own layout scale and cut to 20,000 faces (`sam3d/run_meshes.py`).
+8. Object pose: MegaPose, colour only, on every third frame, from the box around each SAM 2 mask (`megapose/run_clip.py`).
+9. Stage 5: grasp lock or resting constant (old), then the empty-hand frames are replaced by the motion prior's sample (`prior_fill.py`; model in `prior_model.py`, trained on ARCTIC subjects 1 to 4 only, so OakInk2 is unseen data for it).
+10. Objects in the solve: outlier poses dropped, gaps filled, paths smoothed, an object held still while no hand is within reach; hands pushed out of objects and, when locked, onto them (`stage6_objects.py`). Contact labels per fingertip at 10 mm (`contact_labels.py`).
+11. Body: OmniEgoCap (old) with the estimated gravity; camera height from the floor of step 5 when it was seen, else 1.5 m assumed. Elbows in 2D from RTMW (`rtmw/run_elbows.py`); wrists tied to the hand solve and elbows re-solved by two-bone IK towards the image elbow (`wrist_body_tie.py`).
+
+**Scoring** (`pipeline/eval_chain.py`, the only script that reads ground truth): one line per row with the spec's metric and bar. Found objects are matched to true ones by mask overlap (IoU 0.5) on the true object's first-frame mask. Object centre error compares the centre of each mesh's surface points, because an estimated mesh has its own origin.
+
+**What counts as "works".** Every step finishes and writes its output, and the overlay video shows hands and objects on the right things. Bars are expected to be missed; the list of misses, largest first, is the output.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
