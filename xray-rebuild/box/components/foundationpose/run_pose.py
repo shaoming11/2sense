@@ -351,7 +351,7 @@ def run_one(a, seq, glctx, scorer, refiner):
                         registered=reg, n_register=reg.sum(1), depth_ratio=ratio, depth_hole=hole, sig_through=thr_sig, sig_cover=cov_sig, relost=relost,
                         meta=json.dumps({"producer": "FoundationPose a1b694b, model-based, register + track_one",
                                          "depth": a.depth, "reinit": bool(a.reinit), "mask": "true, at registration only",
-                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": a.min_bright, "lost": a.lost, "lost_thr": a.lost_thr, "lost_frames": a.lost_frames, "refrac": a.refrac, "mask_file": a.mask_file, "every_frame": bool(a.every_frame), "lost_px": LOST_PX, "lost_frames": LOST_FRAMES}))
+                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": a.min_bright, "lost": a.lost, "lost_thr": a.lost_thr, "lost_frames": a.lost_frames, "refrac": a.refrac, "mask_file": a.mask_file, "every_frame": bool(a.every_frame), "lost_px": LOST_PX, "gone_frames": LOST_FRAMES}))
     print("%s: %d objects, %d frames, %.0f s, registrations %s" % (os.path.basename(seq), len(want), T, time.time() - t0,
                                                                   reg.sum(1)[want].tolist()), flush=True)
 

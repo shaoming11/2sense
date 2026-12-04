@@ -553,6 +553,47 @@ Thresholds stay as they were (see-through 0.16, mask cover 0.26, 3 frames in a r
 
 **Bar.** A row is worth keeping if it stays clearly above the one-registration row (41.1%, interval excluding zero) and does not lower the table-object row (94.3%). How much of the true-mask gain survives (15.2 and 21.4 points) is the number of interest.
 
+#### The lost test with a segmenter's masks: results (4 Dec 2026)
+
+All numbers [bench]. Masks: `box/components/sam2/object_masks.py`; their quality: `box/datasets/dexycb/mask_quality.py`; runs: `run_pose.py --mask_file obj_masks_sam2.npz`; table: `pipeline/analysis/dexycb_lost_stats.py`.
+
+**SAM 2's masks against the label image,** subject 04, 160 videos, frames where the label shows at least 300 pixels of the object:
+
+| | Frames | Median overlap (intersection over union) | Overlap under 0.5 | Mask empty |
+|---|---|---|---|---|
+| Grasped object, before the lift | 7,030 | 0.935 | 2.0% | 0.3% |
+| Grasped object, after the lift | 4,364 | 0.771 | 15.3% | 2.8% |
+| Objects on the table | 33,413 | 0.950 | 4.6% | 1.9% |
+
+The masks are clearly worse under the hand (0.77 against 0.94), as expected.
+
+**The tracker with those masks,** same subject, same frames and same columns as the table above:
+
+| Condition | After lift: median centre error | within 20 mm | tracks ending over 100 mm off | registrations | gain over one registration (95% interval) | Table objects within 20 mm | registrations |
+|---|---|---|---|---|---|---|---|
+| One registration | 25.8 mm | 41.1% | 74 of 160 | 160 | | 94.3% | 458 |
+| See-through, true mask at re-registration | 17.1 mm | 56.3% | 24 of 160 | 305 | +15.2 points | 94.8% | 499 |
+| See-through, SAM 2 mask at re-registration | 17.0 mm | 56.3% | 30 of 160 | 295 | +15.2 points (+8.5 to +22.2) | 94.6% | 493 |
+| Mask cover, true masks | 15.4 mm | 62.5% | 4 of 160 | 462 | +21.4 points | 94.8% | 969 |
+| Mask cover, SAM 2 masks | 15.4 mm | 62.4% | 6 of 160 | 374 | +21.3 points (+12.5 to +29.9) | 94.9% | 744 |
+
+**What this says.**
+
+1. **The bar is met, and the whole true-mask gain survives.** With SAM 2's masks both alarms give the same share within 20 mm as with the true masks (56.3% and 62.4%), and the table objects are unchanged. The mask-cover row was written up above as an upper bound; on this data it is reached.
+2. **A mask that overlaps the truth by 0.77 is good enough to register from and to raise the alarm.** Registration and the cover test need the mask to be on the right object, not to have the right edge.
+3. **After frame 0 these two rows use no labels:** sensor depth, colour, the object's mesh, and one mask on the first frame.
+4. **Mask cover with SAM 2 is now the better alarm** (62.4% against 56.3%, 6 tracks ending over 100 mm off against 30) at the cost of running SAM 2 on every frame. The two have not been combined.
+
+**Limits.**
+
+- The one prompt per object is the true mask on frame 0. A click or a detector's box in its place is not tested.
+- Clips are 72 frames from fixed cameras, and the objects start in plain view on a dark table. SAM 2 has an easy start and little time to drift. A long head-worn clip, where objects leave and come back, is a harder case for the video predictor and is not tested.
+- Thresholds were not retuned for SAM 2's masks.
+- The first registration still uses the true mask (frame 0 for nearly all objects, which is also the prompt).
+- One held-out subject; ground truth fitted to the same depth cameras.
+
+**Where this leaves stage 4 (Proposed), replacing the list at the end of the results above:** the default for sensor depth is SAM 2 masks with the mask-cover alarm (`--lost cover --lost_thr 0.26 --mask_file obj_masks_sam2.npz`). Next, in order: (a) the same on a clip with a moving camera and objects that leave view (OakInk2 or ARCTIC with true depth, since neither has a sensor), which is where SAM 2 and the alarm are least tested; (b) the 20 to 50 mm near misses under the hand: registering every frame with perfect depth separates the sensor from the hand's cover; (c) carrying the object on the hand while it is held; (d) both alarms together; (e) Metric3D rescaled per clip; (f) MegaPose.
+
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 
 Checked 29 Nov 2026 from each repo's README, install docs, requirements and setup files. Nothing has been run. None of the repos uses Isaac. Most need NVIDIA anyway, because they compile CUDA kernels at install or need large VRAM. Sources are in [research/bibliography.md](research/bibliography.md) under "Perception repos: platforms".

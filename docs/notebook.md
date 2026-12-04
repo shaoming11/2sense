@@ -37,7 +37,9 @@ Objects on the table were not harmed by either alarm (94.3% to 94.8%).
 
 **Things that went wrong.** I replaced a script on the box while a run was reading it, which stopped that run a third of the way through; and the first reruns spent two hours on the subject the test does not score. Both cost time, not results. Notes in `xray-rebuild/gpu-workflow.md` section 15.
 
-**Not done.** Mask cover with a real segmenter's mask (SAM 2); both alarms together. Every re-registration, for both alarms, was handed the true mask, so neither row is yet free of labels.
+**Then with a real segmenter.** The table above hands the tracker the dataset's true outline at every re-registration. I reran both alarms with outlines from SAM 2 (given one true outline per object on the first frame, then left alone). SAM 2's outlines are worse under the hand (overlap with the truth 0.77 after the lift, 0.94 before) and it made no difference: 56.3% for see-through and 62.4% for mask cover, against 56.3% and 62.5%. The outline only has to be on the right object. I had written the mask-cover row up as an upper bound that a real segmenter would fall short of; on these clips it does not fall short.
+
+**Not done.** Both alarms together; a prompt that is not the true outline; long clips from a moving camera where objects leave view, which is where SAM 2 would be expected to drift.
 
 ---
 

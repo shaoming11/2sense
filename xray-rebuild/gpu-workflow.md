@@ -454,6 +454,7 @@ Same box as section 10, left running overnight with the user's agreement. Figure
   - **With eight workers on the GPU some videos failed with CUDA out-of-memory errors** (at least ten, logged per video and skipped; the worker count is the likely cause, not checked). Rerunning the same command fills the gaps, since finished videos are skipped.
   - **Copying a new `run_objpose.sh` over the one a running job was reading broke that job** (bash reads a script as it goes; it stopped with a syntax error at the `done` line after its current chunk). Do not replace a script on the box while a run started from it is alive.
   - **`pkill -f <pattern>` inside an ssh command kills the ssh shell itself**, because the pattern is in its own command line. Put the kill in a script file on the box and run that.
+- **SAM 2 object masks for subject 04** (`box/components/sam2/object_masks.py`, in the `~/xray/envs/sam2` environment, no container): `obj_masks_sam2.npz` in each of the 160 video folders, about 25 min on two processes [bench]. The video folders were root-owned (written from the container), so they were given to `ubuntu` with `sudo chown` first. Two more pose runs use them, tags `sam_through` and `sam_cover`.
 - **Measured times on the A100** [bench]: with all eight workers sharing the GPU, about 36 videos an hour per two-worker lost-test run; the every-frame run (grasped object only) about 55 videos an hour on four workers.
 
 ## Sources
