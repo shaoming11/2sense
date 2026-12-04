@@ -48,8 +48,14 @@ if info["requires_depth"]:
 objs = json.load(open(a.objects))
 objs = objs["objects"] if isinstance(objs, dict) else objs
 labels = [str(o.get("id", i)) for i, o in enumerate(objs)]
-ds = RigidObjectDataset([RigidObject(label=labels[i], mesh_path=Path(o["mesh"]), mesh_units=o.get("mesh_units", "m"))
+ds = RigidObjectDataset([RigidObject(label=labels[i], mesh_path=Path(os.path.abspath(o["mesh"])), mesh_units=o.get("mesh_units", "m"))
                          for i, o in enumerate(objs)])
+import atexit, threading
+threading.excepthook = lambda *x: os._exit(1)
+_orig_hook = __import__("sys").excepthook
+def _die(*x):
+    _orig_hook(*x); os._exit(1)
+__import__("sys").excepthook = _die
 est = load_named_model(a.model, ds).cuda()
 masks = np.load(a.masks)["masks"]
 names = sorted(f for f in os.listdir(a.frames) if f.lower().endswith((".jpg", ".jpeg")))
@@ -97,3 +103,5 @@ sec = time.time() - t0
 np.savez_compressed(a.out, T_cam_obj=P, registered=reg, vis_px=masks.sum((2, 3)), obj_ids=np.array(labels), seconds=sec, model=a.model)
 print("wrote %s: %d estimates over %d frames in %.0f s (%.2f s each), peak GPU %.1f GB" % (
     a.out, n_est, T, sec, sec / max(n_est, 1), torch.cuda.max_memory_allocated() / 1e9), flush=True)
+import sys
+sys.stdout.flush(); os._exit(0)      # the panda3d renderer workers do not stop on their own: without this the script never returns

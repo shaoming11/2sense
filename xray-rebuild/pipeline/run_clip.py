@@ -87,7 +87,7 @@ def write_points(clip, inp):
                         obj_ids=np.array([str(o.get("id", i)) for i, o in enumerate(objs)]))
 
 
-def steps(clip, inp, masked_slam=True, pose_stride=3):
+def steps(clip, inp, masked_slam=True, pose_stride=3, pose_track=0):
     K = inp.get("K")
     fx = K[0] if K else None
     mano = inp.get("mano_dir", "")
@@ -164,7 +164,7 @@ def steps(clip, inp, masked_slam=True, pose_stride=3):
              keys=["K"], note="MegaPose colour only on every --pose-stride-th frame",
              build=lambda: [["env", mega_env, mega, os.path.join(comp, "megapose", "run_clip.py"), "--frames", FRAMES,
                              "--K"] + [str(k) for k in (K or [])] + ["--objects", "objects_found.json", "--masks", "obj_masks_meshed.npz",
-                                                                    "--out", "obj_pose_megapose_rgb.npz", "--stride", str(pose_stride)]]),
+                                                                    "--out", "obj_pose_megapose_rgb.npz", "--stride", str(pose_stride), "--track", str(pose_track)]]),
         Step("stage5", ["5.1", "5.2", "5.3", "5.4"], "cpu", ["clip_s5/clip.npz"],
              needs=[s6 + "/clip.npz", "obj_pose_megapose_rgb.npz", "obj_points.npz"],
              note="constants from %s; they were learned on OakInk2" % os.path.relpath(PARAMS, XR),
@@ -214,6 +214,7 @@ def main():
     ap.add_argument("--force", action="store_true", help="rerun steps whose outputs exist")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-masked-slam", action="store_true", help="skip row 0b.3: later steps read HaWoR's first run")
+    ap.add_argument("--pose-track", type=int, default=0, help="MegaPose: full search every Nth estimated frame, refine the last pose in between (0 = full search every time)")
     ap.add_argument("--pose-stride", type=int, default=3, help="MegaPose on every Nth frame (about 2.5 s per object per frame)")
     ap.add_argument("--steps", action="store_true", help="list the steps and exit")
     a = ap.parse_args()
@@ -223,7 +224,7 @@ def main():
     if a.clip:
         with open(os.path.join(clip, "inputs.json")) as f:
             inp = json.load(f)
-    S = steps(clip, inp, not a.no_masked_slam, a.pose_stride)
+    S = steps(clip, inp, not a.no_masked_slam, a.pose_stride, a.pose_track)
     if a.steps or not a.clip:
         for s in S:
             print("%-24s rows %-22s %-28s %s" % (s.name, ",".join(s.rows), s.where, s.note if s.build is None else ", ".join(s.outputs)))
