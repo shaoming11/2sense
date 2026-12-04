@@ -35,6 +35,11 @@ Writes --out in --seq:
     obj_ids (N,)   T_cam_obj (N,T,4,4) NaN before the first registration
     vis_px (N,T)   true visible pixels      full_px (N,T) pixels if nothing were in front
     n_register (N,)   registered (N,T) bool: frames on which register() ran
+    sig_through (N,T) share of the object's pixels, drawn at the ESTIMATED pose, where the given depth
+                      reads at least THROUGH_M farther than the drawn surface (the camera sees through it);
+                      sig_cover (N,T) share of the true visible mask the drawn estimate covers. Both NaN
+                      without a pose; see lost_signals(). With --lost through|cover they trigger a new
+                      registration (true mask) once past --lost_thr for --lost_frames frames in a row.
     depth_ratio (N,T) median of given depth / true depth over the object's true visible pixels that
                       have a depth value; depth_hole (N,T) the fraction of those pixels with none.
                       NaN where the object is not in view or no depth is given.
@@ -86,6 +91,20 @@ def rasterize(glctx, verts, faces, K, H, W):
     depth, _ = dr.interpolate(Z[None, :, None].contiguous(), rast, faces)
     tri = rast[0, ..., 3].long() - 1
     return torch.where(tri >= 0, depth[0, ..., 0], torch.zeros_like(depth[0, ..., 0])), tri
+
+
+THROUGH_M = 0.03
+
+
+def lost_signals(dren, depth, true_mask):
+    """dren: the object drawn at the estimated pose (H,W, 0 where empty); depth: the depth image given
+    (0 = no reading); true_mask: the object's true visible pixels. Returns (through, cover), NaN where
+    there is too little to judge (under 50 pixels)."""
+    r = dren > 0
+    have = r & (depth > 0.001)
+    through = float(((depth > dren + THROUGH_M) & have).sum() / have.sum()) if have.sum() >= 50 else float("nan")
+    cover = float((r & true_mask).sum() / true_mask.sum()) if true_mask.sum() >= 50 else float("nan")
+    return through, cover
 
 
 def register_nodepth(est, K, rgb, mask, free, area_of, lo=0.15, hi=2.0):
@@ -166,6 +185,11 @@ def main():
     ap.add_argument("--only", default="", help="comma-separated object ids")
     ap.add_argument("--max_frames", type=int, default=0)
     ap.add_argument("--min_bright", type=float, default=MIN_BRIGHT)
+    ap.add_argument("--lost", choices=["none", "through", "cover"], default="none")
+    ap.add_argument("--lost_thr", type=float, default=0.5); ap.add_argument("--lost_frames", type=int, default=3)
+    ap.add_argument("--refrac", type=float, default=0.3, help="visible share of the outline needed to register again after a lost call")
+    ap.add_argument("--every_frame", action="store_true", help="register afresh on every good frame, no tracking (a ceiling)")
+    ap.add_argument("--only_grasped", action="store_true", help="only the object gt.npz names as grasped")
     ap.add_argument("--debug_dir", default="")
     a = ap.parse_args()
 
@@ -207,12 +231,15 @@ def run_one(a, seq, glctx, scorer, refiner):
     H, W = frames.H, frames.W
     m3d = np.load(seq + "/depth_metric3d.npz")["depth"] if a.depth == "metric3d" else None
     want = [i for i, o in enumerate(ids) if not a.only or o in a.only.split(",")]
+    if a.only_grasped:
+        want = [i for i in want if ids[i] == str(gt["grasped"])]
     est = {i: FoundationPose(model_pts=meshes[i].vertices, model_normals=meshes[i].vertex_normals, mesh=meshes[i],
                              scorer=scorer, refiner=refiner, glctx=glctx, debug=0, debug_dir="/tmp/fp_debug") for i in want}
 
     N = len(ids)
     out = np.full((N, T, 4, 4), np.nan); vis = np.zeros((N, T), int); full = np.zeros((N, T), int)
     ratio = np.full((N, T), np.nan); hole = np.full((N, T), np.nan)
+    thr_sig = np.full((N, T), np.nan); cov_sig = np.full((N, T), np.nan); bad = {i: 0 for i in want}; relost = np.zeros((N, T), bool)
     reg = np.zeros((N, T), bool); live = {i: False for i in want}; gone = {i: 0 for i in want}
     t0 = time.time()
     for t in range(T):
@@ -276,6 +303,12 @@ def run_one(a, seq, glctx, scorer, refiner):
             gone[i] = gone[i] + 1 if vis[i, t] < LOST_PX else 0
             if live[i] and a.reinit and gone[i] >= LOST_FRAMES:
                 live[i] = False
+            regood = vis[i, t] >= MIN_PX and vis[i, t] >= a.refrac * max(full[i, t], 1)
+            if live[i] and ((a.lost != "none" and bad[i] >= a.lost_frames) or a.every_frame) and regood:
+                mask = (own == i).cpu().numpy()
+                out[i, t] = est[i].register(K=K, rgb=rgb, depth=depth, ob_mask=mask, iteration=5)
+                reg[i, t] = True; relost[i, t] = not a.every_frame; bad[i] = 0
+                continue
             if not live[i]:
                 if good and (a.reinit or reg[i].sum() == 0):
                     mask = (own == i).cpu().numpy()
@@ -289,6 +322,13 @@ def run_one(a, seq, glctx, scorer, refiner):
                     out[i, t] = out[i, t - 1]
             else:
                 out[i, t] = est[i].track_one(rgb=rgb, depth=depth, K=K, iteration=2)
+        for i in want:
+            if np.isfinite(out[i, t]).all():
+                Tt = torch.as_tensor(out[i, t], dtype=torch.float32, device=dev)
+                dren, _ = rasterize(glctx, mv[i] @ Tt[:3, :3].T + Tt[:3, 3], mf[i], Kt, H, W)
+                thr_sig[i, t], cov_sig[i, t] = lost_signals(dren.cpu().numpy(), depth, (own == i).cpu().numpy())
+                s = thr_sig[i, t] if a.lost == "through" else 1 - cov_sig[i, t] if a.lost == "cover" else np.nan
+                bad[i] = bad[i] + 1 if np.isfinite(s) and s > a.lost_thr else 0
         if a.debug_dir and t % 30 == 0:
             os.makedirs(a.debug_dir, exist_ok=True)
             img = bgr.copy()
@@ -302,10 +342,10 @@ def run_one(a, seq, glctx, scorer, refiner):
         if t % 200 == 0:
             print("  frame %d/%d  %.0f s" % (t, T, time.time() - t0), flush=True)
     np.savez_compressed(os.path.join(seq, a.out), obj_ids=np.array(ids), T_cam_obj=out, vis_px=vis, full_px=full,
-                        registered=reg, n_register=reg.sum(1), depth_ratio=ratio, depth_hole=hole,
+                        registered=reg, n_register=reg.sum(1), depth_ratio=ratio, depth_hole=hole, sig_through=thr_sig, sig_cover=cov_sig, relost=relost,
                         meta=json.dumps({"producer": "FoundationPose a1b694b, model-based, register + track_one",
                                          "depth": a.depth, "reinit": bool(a.reinit), "mask": "true, at registration only",
-                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": a.min_bright, "lost_px": LOST_PX, "lost_frames": LOST_FRAMES}))
+                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": a.min_bright, "lost": a.lost, "lost_thr": a.lost_thr, "lost_frames": a.lost_frames, "refrac": a.refrac, "every_frame": bool(a.every_frame), "lost_px": LOST_PX, "lost_frames": LOST_FRAMES}))
     print("%s: %d objects, %d frames, %.0f s, registrations %s" % (os.path.basename(seq), len(want), T, time.time() - t0,
                                                                   reg.sum(1)[want].tolist()), flush=True)
 

@@ -462,6 +462,25 @@ The grasped object, split at the frame it has moved 2 cm from where it started:
 2. Next tests, in order: (a) a "lost" test (for example: the drawn object no longer overlaps the mask, or the depth residual jumps) with re-registration from the current mask, scored on these same DexYCB tracks after the lift; (b) carrying the object on the hand while it is held, the reverse of the grasp lock, which needs the "is holding" signal that stage 5 also needs; (c) Metric3D rescaled per clip, since its error here is a per-clip scale; (d) MegaPose as an RGB-only candidate.
 3. For capture (stage 0): a depth sensor on the head rig is worth having on this evidence, with the caveat that the evidence is from fixed cameras at table range.
 
+#### A "lost" test and re-registration: protocol (Proposed, 4 Dec 2026). Written before any number from it
+
+**The problem.** On DexYCB with sensor depth, 169 of 289 grasped-object tracks that start well have lost the object by the end of the clip. The tracker keeps reporting a pose on the table.
+
+**Two signals that a track is lost,** both computed from the tracker's own pose, neither using the true pose:
+
+- **See-through:** draw the object at the estimated pose; the share of its pixels where the depth camera reads at least 3 cm farther than the drawn surface. A real object blocks the view; an estimate left behind on the table does not. A hand in front reads nearer, not farther, so it does not count. Needs sensor depth and nothing else.
+- **Mask cover:** the share of the object's visible mask that the drawn object covers. This needs a mask on every frame. Here it is the true one (DexYCB's label image), so this row is an upper bound for a segmenter such as SAM 2, which has not been run.
+
+**Steps.**
+
+1. From the sensor-depth poses already saved, compute both signals on every frame and ask how well each separates lost frames (centre error over 50 mm) from held ones. Thresholds are chosen on subject 03 and reported on subject 04.
+2. Rerun the tracker on both subjects with: when the signal says lost for 3 frames in a row and at least 300 pixels and 30% of the object's outline are visible, register again from the mask on that frame (the true mask, as at the first registration).
+3. Ceiling: register the grasped object afresh on every frame, no tracking. This says how good registration can be under a hand, which bounds what any lost test can recover.
+
+**Metrics,** on subject 04, beside the single-registration rows above: for the grasped object after the lift, the share of frames within 20 mm and the number of tracks more than 100 mm off over the last 10 frames; for objects on the table, the share within 20 mm, which must not fall (a false "lost" call costs a registration that can go wrong).
+
+**Bar.** After the lift, sensor depth with one registration holds 41% of frames within 20 mm, and perfect depth with one registration 69%. A lost test is worth keeping if it lifts the sensor row clearly above 41% on subject 04 without lowering the table-object row.
+
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 
 Checked 29 Nov 2026 from each repo's README, install docs, requirements and setup files. Nothing has been run. None of the repos uses Isaac. Most need NVIDIA anyway, because they compile CUDA kernels at install or need large VRAM. Sources are in [research/bibliography.md](research/bibliography.md) under "Perception repos: platforms".
