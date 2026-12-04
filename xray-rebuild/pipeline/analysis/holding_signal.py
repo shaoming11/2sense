@@ -2,6 +2,8 @@
 
     python pipeline/analysis/holding_signal.py [obj_pose_fp_<cond>.npz]      (from xray-rebuild/, on the Mac)
 
+HOLD_CLIP=clip_hawor_s6m in the environment starts the lock from that clip's hand (stage 6 with the
+outline term) in place of the one the body run used; which frames count as unseen does not change.
 With a pose file, the object poses the method uses (which object, the slide, the lock's motion) are
 stage 4's estimates from that file; the truth labels still come from the true poses.
 
@@ -30,6 +32,7 @@ from fill_baselines import neighbours
 W = 'outputs/oakink2-pilot'; BODY = W + '/body'; REF = 'scene_03__A004_da60be61'
 CONTACT, CARRIED, WIN = 0.03, 0.05, 15
 POSE = sys.argv[1] if len(sys.argv) > 1 else ''
+CLIP = os.environ.get('HOLD_CLIP', '')   # e.g. clip_hawor_s6m: the hand to start the lock from, in place of the clip the body run used
 SCALES = np.exp(np.linspace(np.log(0.6), np.log(1.6), 50))
 TIPS, MCP = [4, 8, 12, 16, 20], 9
 FEATS = ['d3', 'dsnap', 'slide', 'move', 'rel', 'close', 'other', 'after', 'dnext']
@@ -60,7 +63,7 @@ for d in sorted(glob.glob(W + '/scene_*')):
     if s == REF or not os.path.exists(BODY + '/%s/hawor/joints.npz' % s): continue
     gt = np.load(d + '/gt.npz'); bg = np.load(d + '/body_gt.npz'); obj = np.load(d + '/obj_gt.npz', allow_pickle=True)
     wr = np.load(BODY + '/%s/hawor/wrist.npz' % s); res = np.load(BODY + '/%s/hawor/joints.npz' % s, allow_pickle=True); fr = np.load(BODY + '/%s/hawor/frame.npz' % s)
-    meta, a = clipdata.load(d + '/' + str(fr['clip'])); Tsrc = np.linalg.inv(a['cam_T_world_cam'])
+    meta, a = clipdata.load(d + '/' + (CLIP or str(fr['clip']))); Tsrc = np.linalg.inv(a['cam_T_world_cam'])
     Tcw = gt['cam_T_cam_world']; g = to_cam(Tcw, bg['body_joints_world'].astype(float))
     Minv = np.linalg.inv(fr['M']); pred = to_cam(Tsrc, res['joints'].astype(float) @ Minv[:3, :3].T + Minv[:3, 3])
     hw = np.stack([to_cam(Tsrc, np.nan_to_num(a['hand_joints'][h])) for h in (0, 1)])
@@ -142,7 +145,7 @@ FQ = np.array([f['s'] for f in frames]); FS = np.array([f['s'][:8] for f in fram
 X = np.array([[d[k] for k in FEATS] for d in deps]); y = np.array([d['touch'] for d in deps]); anyt = np.array([d['any_touch'] for d in deps])
 car = np.array([d['carried'] for d in deps]); scene = np.array([d['scene'] for d in deps]); nfr = np.array([d['n'] for d in deps])
 lockcol = lambda name: np.array([f.get('lock_' + name, np.nan) for f in frames])  # noqa: E731
-print('object poses in use:', POSE or 'true')
+print('object poses in use:', POSE or 'true', '| hand clip:', CLIP or 'the body run\'s (clip_hawor_s6)')
 print('%d sequences, %d unseen hand-frames, resting constant alone %.0f mm (median %.0f), body candidate %.0f' % (len(S), len(frames), R.mean(), np.median(R), B.mean()))
 print('%d departures; the true hand is touching an object at %d of them (%.0f%% of unseen frames follow those); HaWoR\'s nearest object is that object at %d; carried through the gap at %d' % (
     len(deps), anyt.sum(), 100 * nfr[anyt].sum() / len(frames), y.sum(), car.sum()))

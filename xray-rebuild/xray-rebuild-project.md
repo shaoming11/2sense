@@ -664,7 +664,21 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
 - 48 of the 775 departures (6 of the 294 true holds) follow a hand seen for a single frame, where "moved before" and "kept its place" are zero by construction.
 - The remaining 118 mm with a perfect decision and true poses is the hand's own error at the last seen frame after the slide (its sideways position and its rotation), plus releases.
 
-**Proposed next for stage 5, in order of what the ceilings say each is worth:** (a) the last-seen hand: 118 mm against the oracle's 28 is the largest gap left. Stage 6's outline fit (in progress in another session, see the stage 6 section) corrects the same distance error the slide does, without needing an object; rerun this script on that hand when it lands. (b) Stage 4's held-object tracking, without which none of this reaches a real clip. (c) The same script on ARCTIC. (d) An image-based contact detector (candidates: 100DOH, Hands23, EgoHOS) and a release test are worth little on these numbers and wait. (e) A learned prior would have to beat about 90 to 125 mm on held frames, with object input, to earn its place.
+**Rerun on the outline-fitted hand (3 Dec 2026, evening).** Stage 6's outline term was committed the same day, and its hands were already on disk for every sequence (`clip_hawor_s6m`: outline at 1.5 px; `clip_hawor_s6mb`: outline weighted harder with the shape freed). `HOLD_CLIP=clip_hawor_s6m python pipeline/analysis/holding_signal.py` starts the lock from that hand; the unseen frames are unchanged. True decision, true object, lock error on the 1,754 frames after a true hold, mean (median) [bench]:
+
+| Last-seen hand | As placed | Slid onto the object | Slid, FoundationPose true-depth poses |
+|---|---|---|---|
+| Stage 6 as it was | 200 (139) | 118 (51) | 186 (111) |
+| Stage 6 + outline (1.5 px) | 180 (107) | 113 (55) | 180 (114) |
+| Stage 6 + outline, weighted harder | 166 (113) | 109 (55) | not run |
+| True hand | 28 (4) | | |
+
+- **The outline fit helps the hand as placed by 20 to 34 mm and the slid hand by 5 to 9 mm.** That fits what each does: both correct the hand's distance from the camera, so once the slide has done it the outline has little left to add. None of these differences is outside the sequence-resampling intervals (the as-placed rows all span zero against the constant).
+- **So the distance along the viewing ray is not what is left.** About 110 mm remains after either correction, against 28 mm for the true hand. That is the hand's sideways position and rotation at the last seen frame, and the 4 releases; with releases removed the slid lock is 80 to 86 mm (median 45 to 54) for all three hands.
+- **The rules move around more than the ceilings do** when the hand changes (for example "near, and near again when next seen" goes from 71% precision at 61% recall to 47% at 74% on the 1.5 px hand). The best single row is the logistic model on the harder-weighted hand: 75% precision, 66% recall, 63 mm on frames after a true hold, and -18 mm over all unseen frames (-33 to -5). It is the best of about sixty rows now, so it is a lead, not a result.
+- With stage 4's true-depth poses the picture is unchanged: 180 mm slid against 186.
+
+**Proposed next for stage 5, in order of what the ceilings say each is worth:** (a) the last-seen hand's sideways position and rotation: about 110 mm against the oracle's 28 is the largest gap left, and neither the slide nor the outline fit closes it. Worth measuring first what that error is made of (wrist position across the ray, wrist rotation, or the lock amplifying a small rotation error over a long gap). (b) Stage 4's held-object tracking, without which none of this reaches a real clip. (c) The same script on ARCTIC. (d) An image-based contact detector (candidates: 100DOH, Hands23, EgoHOS) and a release test are worth little on these numbers and wait. (e) A learned prior would have to beat about 90 to 125 mm on held frames, with object input, to earn its place.
 
 ### Stage 6: global solve
 
