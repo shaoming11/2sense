@@ -4,6 +4,48 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-04: X-Ray rebuild. First end-to-end number, and which stage holds the error
+
+About `xray-rebuild/`. Numbers are **[bench]**. Tables: `xray-rebuild/xray-rebuild-project.md`, stage E, "End-to-end on OakInk2: first results".
+
+**What was wanted.** Until now each stage was scored with the earlier stages replaced by ground truth where that made the question clean. The user asked for the stages chained on their own estimates and the output scored, with the bar and the expected outcome written first.
+
+**What was built.** `pipeline/end_to_end.py`: HaWoR's camera and hands, the stage 6 fit, FoundationPose's object poses, then a fill for every frame where a hand was not observed (carry it with the object if the rule says it is holding, otherwise the usual resting place). Scored on every hand-frame that has a true hand, 23 OakInk2 sequences.
+
+**What came of it.** Mean joint error 195 mm against 290 for HaWoR as it ships and 286 with the best trivial fill; the difference is well clear of zero. All of that gain is on frames where the hand is out of view, and it comes from the resting place replacing HaWoR's own guess.
+
+**Which stage to fix.** Replacing one stage at a time with the truth: the hand on frames where it was seen takes 86 mm off; object poses 5; the holding decision 3; the camera path nothing. So the largest error in the whole chain is where the hand estimator puts a hand it can see, which earlier work showed is mostly its distance from the camera. The second largest is an empty hand out of view (still 355 mm with everything else true).
+
+**A surprise.** The object lock, which took days, barely moves the total: held objects out of view are about 5% of frames. It matters on those frames (118 against 246 mm) and not to the average.
+
+**Limits.** One dataset, hands only; objects in the world, the body, and the newer object-pose runs are not in this number yet.
+
+---
+
+## 2026-12-04: X-Ray rebuild. The work drifted for two days with no spec, and the spec then came back with holes in it
+
+About `xray-rebuild/` and about how the work was run, not about a measurement. Written at the user's request. "I" is Claude.
+
+**What the user wanted.** A pipeline where every stage has a named tool, a dataset to check it on and a pass number, written down first; then a session that builds it and runs the tests.
+
+**What happened instead.** There was no such table. The plan was a 1,400-line project doc organised as a history of tests. The main session was told to keep going without stopping, and I read that as "start the next test the last result suggests". Each result suggested another, and I followed them: the tracker losing a held object, then two alarms for that, then SAM 2 masks for the alarms, then both alarms together, then a perfect-depth run, then a moving-camera run. Two days and most of the box time went into one step of one stage (4.4, object pose). Nobody, me included, checked that against the whole pipeline. When the user asked what stage 4's tools were, the answer for three of its six steps was "none yet", and those steps were not on any list of work.
+
+**The plan I relayed was not a plan.** Earlier the same day I had passed on an "order of work" to the main session (finish runs, MegaPose, stage 5 to a verdict, then stages 2 and 6, then "second candidates" and "an end-to-end run"). It named directions, not rows with a tool, a dataset and a bar. It would have produced more of the same drift.
+
+**Two results that were built on the wrong assumption.** Most of the object-pose work used DexYCB's depth sensor. I had been treating "a depth sensor on the head rig" as the Proposed route without asking. When asked, the user said the rig has no depth sensor and no IMU. So the 62% figure for the lost alarm is a reference row, and the no-depth numbers (26 mm median on DexYCB, 159 to 178 mm on OakInk2) are where stage 4 actually stands. One question at the start would have redirected two days.
+
+**Then the table itself.** Asked to draft the spec, I wrote 36 rows and left four with no tool ("None yet"), three with candidates but no first pick, one with no dataset and about twelve with a metric but no pass number, and I reported that as a finished draft with a list of "things you need to settle". The user had asked for a filled table. I only filled the empty cells after being asked a second time, angrily. There was no good reason for the first version: the missing cells needed a named candidate and a number, both of which I could propose and mark as Proposed, which is what I then did.
+
+**What exists now.** `xray-rebuild/pipeline-spec.md`: stages 0b to 6 plus an end-to-end row, every row with a default, an alternative, a dataset and a bar. 7 of 36 rows decided, 13 tested but not decided, 16 not built. Five tool names in it are from memory and their repos have not been read; 13 of the bars are mine and unseen by the user; both are marked in the file. The main session has been told to stop its box jobs and work that file row by row, starting with a four-sequence sweep of stage 1 candidates.
+
+**What I would do differently.**
+- Write the whole-pipeline table before the first test, and treat a row with an empty cell as not written.
+- Ask about capture hardware before spending box time on a route that depends on it.
+- Read "keep going" as "keep working the list", not "follow whatever the last result suggests". If there is no list, making one is the next task.
+- When asked for a filled table, fill it and mark guesses as guesses. Do not hand back the gaps as questions.
+
+---
+
 ## 2026-12-04: X-Ray rebuild. Two loose ends on the object tracker, and a reset to a written spec
 
 About `xray-rebuild/`. Numbers are **[bench]**. Tables: `xray-rebuild/xray-rebuild-project.md`, stage 4, "Two follow-ups on DexYCB: results".

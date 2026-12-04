@@ -97,7 +97,7 @@ Step 6 of the design (convex pieces and mass for simulation) belongs to stages 7
 
 | Step | What | Dataset | Metric and bar | Status |
 |---|---|---|---|---|
-| E.1 All six stages chained, no ground truth after the first frame's prompts | Every default above, each fed by the stage before it | OakInk2 screening subset, then all 24; ARCTIC | Each stage's own rows on the chained output. Bar **(new)**: every stage bar above still met; the final number is wrist and object error in the world over all frames, seen and unseen | Not run. Stages have only been scored one at a time, most with some true input |
+| E.1 All six stages chained, no ground truth after the first frame's prompts | Every default above, each fed by the stage before it | OakInk2 screening subset, then all 24; ARCTIC | Each stage's own rows on the chained output. Bar **(new)**: every stage bar above still met; the final number is wrist and object error in the world over all frames, seen and unseen | Tested on OakInk2 (23 sequences), hands only, stage 4 registered once: `pipeline/end_to_end.py`. Mean joint error over all hand-frames 195 mm against 290 for HaWoR as released (-98, interval -153 to -58). Per-stage bars missed at 2.1 (117 mm in view) and 4.4 (23% of object-frames within 20 mm without depth). Replacing one stage with truth: observed hand -86 mm, object poses -5, decision -3, camera path 0. Not yet run: ARCTIC, objects in the world, body, the SAM 2 and MegaPose versions of stage 4 |
 
 ## Count
 

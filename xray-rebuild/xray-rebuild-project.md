@@ -1390,6 +1390,46 @@ No millimetre target for the whole chain is set here: there is no published numb
 
 **Which stage to fix.** From the all-estimated chain, one stage at a time is replaced by ground truth: the camera path, the hand on observed frames, the object poses, the holding decision. The drop in all-frames error names the stage. The drops are not additive.
 
+#### End-to-end on OakInk2: first results (4 Dec 2026)
+
+All **[bench]**, `python3 pipeline/end_to_end.py <pose file>`, 23 sequences, 35,192 hand-frames with a true hand (26,384 with the true hand in the image, 8,808 without). Mean error over the 21 joints, camera frame, mm; W is the world error over 100-frame segments. Stage 4 here is FoundationPose registered once from the true first mask (the SAM 2 and mask-cover runs on OakInk2 were stopped at 18 of 24 mask files and are not in this table).
+
+| Row | All: joints / wrist / W | True hand in view | Out of view | Lock used on |
+|---|---|---|---|---|
+| HaWoR as released, its infiller | 290 / 265 / 197 | 134 | 782 | - |
+| HaWoR, blend fill | 286 / 261 / 171 | 120 | 782 | - |
+| **(a) The chain, object poses with no depth** | 195 / 172 / 167 | 117 | 430 | 0.0% of frames |
+| (b) The chain, object poses from drawn depth | 198 / 174 / 168 | 117 | 441 | 1.2% |
+
+Chain (a) against HaWoR as released, same frames: -98 mm (95% interval over sequences -153 to -58); against the blend fill: -90 (-159 to -43).
+
+One stage replaced by ground truth, variant (b) (variant (a) gives the same picture):
+
+| Replaced | All frames, joints | Change (95% interval) | In view | Out of view |
+|---|---|---|---|---|
+| Nothing | 198 | | 117 | 441 |
+| Camera path | 198 | 0 | 117 | 441 |
+| Hand on observed frames | 112 | -86 (-110 to -68) | 29 | 360 |
+| Object poses | 192 | -5 (-13 to 0) | 111 | 435 |
+| Holding decision | 195 | -3 (-11 to +6) | 116 | 429 |
+| Decision and object poses | 188 | -9 (-16 to -3) | 108 | 428 |
+| Hand, object poses and decision | 107 | -90 (-115 to -72) | 25 | 355 |
+
+Stage 4 on these frames: no depth, centre error median 191 mm, 23% of object-frames within 20 mm; drawn depth, median 6 mm, 70% within 20 mm.
+
+What this says:
+
+1. **Bar, part 1: met.** The chain beats HaWoR as released and HaWoR with the blend fill on all hand-frames, with intervals that exclude zero. The whole gain is on frames where the true hand is out of view (782 to 430), and it comes from the resting constant replacing HaWoR's infiller, not from the lock.
+2. **Bar, part 2: missed at stages 2 and 4.** In-view hands are 117 mm off in the camera frame (the spec's bar is 50). Object poses without depth are 23% within 20 mm (the lock was shown to need about 20 mm). Gravity was not rescored here (14 of 23 within 3 degrees, from the earlier run).
+3. **The stage to fix is the hand on observed frames.** Replacing it with the truth removes 86 mm of 198; nothing else removes more than 9. The camera path changes the camera-frame numbers by nothing and W by 1 to 3 mm.
+4. **The lock hardly matters to the total as scored here.** The fitted threshold is zero on three of four held-out scenes even with drawn-depth poses, so the rule declines to lock. The true decision with true poses uses it on 5% of frames and gains 9 mm over all frames. Its value is on the frames after a hold (118 against 246 mm), which are a small share of this total.
+5. **What no swap touches: an empty hand out of view.** With hands, objects and the decision all true, out-of-view frames are still 355 mm off. That is the resting constant's error, and it is the second largest piece after the observed hand. Only a better fill for empty hands (spec rows 5.3 and 5.6) can move it.
+6. **Expected against found.** Variant (a) was expected to miss at stage 4 and sit near the constant on unseen frames: it does. The in-view figure was expected near 110 mm: 117.
+
+**Limits.** One dataset. Out-of-view here is by the true hand, a different set from the "unseen by HaWoR" frames of the stage 5 tables, so 430 is not comparable with the 270 there. Joints on filled frames carry the last seen hand shape rigidly. Body and elbows are not in this score.
+
+**Where this leaves the work (Proposed).** The order by size of error: the observed hand's distance from the camera (spec 6.3), then the empty-hand fill (5.3, 5.6), then object pose without depth (4.4). The camera path (1.1) does not show up in these numbers on OakInk2; it fails on ARCTIC, which this table does not cover.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
