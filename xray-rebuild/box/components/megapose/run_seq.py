@@ -73,7 +73,9 @@ for d in a.seqs:
         poses = res.poses.cpu().numpy(); labels = list(res.infos["label"]); inst = list(res.infos["instance_id"]) if "instance_id" in res.infos else list(range(len(labels)))
         for k, j in enumerate(inst):
             P[who[int(j)], t] = poses[k]; reg[who[int(j)], t] = True; n_est += 1
-        if a.debug and (t // a.stride) % 12 == 0:          # the estimate's mesh points drawn over the frame, to check units and the camera convention
+        if a.debug:
+            print("frame %d: %d objects, %.1f s so far" % (t, len(who), time.time() - t0), flush=True)
+        if a.debug and (t // a.stride) % 3 == 0:          # the estimate's mesh points drawn over the frame, to check units and the camera convention
             os.makedirs(a.debug, exist_ok=True); img = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
             for i in who:
                 if np.isfinite(P[i, t]).all():

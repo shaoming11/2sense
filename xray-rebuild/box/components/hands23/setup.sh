@@ -12,6 +12,7 @@ SRC="$XRAY_HOME/src/hands23_detector"
 # thrust headers for the detectron2 build (not in the packages above)
 "$M" install -y -p "$ENV" -c nvidia/label/cuda-11.8.0 -c conda-forge cuda-toolkit=11.8 "numpy<2" 2>&1 | tail -2
 export CPATH="$ENV/targets/x86_64-linux/include/cccl:$ENV/targets/x86_64-linux/include:${CPATH:-}"   # where conda puts thrust
+export NVCC_APPEND_FLAGS="-DCCCL_IGNORE_DEPRECATED_CUDA_BELOW_12"   # conda's thrust is newer than its CUDA 11.8 compiler
 export CUDA_HOME="$ENV" PATH="$ENV/bin:$PATH" TORCH_CUDA_ARCH_LIST="8.0" FORCE_CUDA=1
 "$ENV/bin/python" -m pip install "setuptools<81" wheel
 "$ENV/bin/python" -m pip install --no-build-isolation "git+https://github.com/facebookresearch/detectron2.git"   # its setup.py imports torch
