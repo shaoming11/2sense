@@ -185,8 +185,9 @@ def main():
     ap.add_argument("--only", default="", help="comma-separated object ids")
     ap.add_argument("--max_frames", type=int, default=0)
     ap.add_argument("--min_bright", type=float, default=MIN_BRIGHT)
-    ap.add_argument("--lost", choices=["none", "through", "cover"], default="none")
-    ap.add_argument("--lost_thr", type=float, default=0.5); ap.add_argument("--lost_frames", type=int, default=3)
+    ap.add_argument("--lost", choices=["none", "through", "cover", "either"], default="none",
+                    help="either: see-through over --lost_thr or 1 - cover over --lost_thr2")
+    ap.add_argument("--lost_thr", type=float, default=0.5); ap.add_argument("--lost_thr2", type=float, default=0.5); ap.add_argument("--lost_frames", type=int, default=3)
     ap.add_argument("--refrac", type=float, default=0.3, help="visible share of the outline needed to register again after a lost call")
     ap.add_argument("--every_frame", action="store_true", help="register afresh on every good frame, no tracking (a ceiling)")
     ap.add_argument("--only_grasped", action="store_true", help="only the object gt.npz names as grasped")
@@ -333,8 +334,12 @@ def run_one(a, seq, glctx, scorer, refiner):
                 Tt = torch.as_tensor(out[i, t], dtype=torch.float32, device=dev)
                 dren, _ = rasterize(glctx, mv[i] @ Tt[:3, :3].T + Tt[:3, 3], mf[i], Kt, H, W)
                 thr_sig[i, t], cov_sig[i, t] = lost_signals(dren.cpu().numpy(), depth, (own == i).cpu().numpy() if given is None else given[i, t])
-                s = thr_sig[i, t] if a.lost == "through" else 1 - cov_sig[i, t] if a.lost == "cover" else np.nan
-                bad[i] = bad[i] + 1 if np.isfinite(s) and s > a.lost_thr else 0
+                if a.lost == "either":
+                    hit = (np.isfinite(thr_sig[i, t]) and thr_sig[i, t] > a.lost_thr) or (np.isfinite(cov_sig[i, t]) and 1 - cov_sig[i, t] > a.lost_thr2)
+                else:
+                    s = thr_sig[i, t] if a.lost == "through" else 1 - cov_sig[i, t] if a.lost == "cover" else np.nan
+                    hit = np.isfinite(s) and s > a.lost_thr
+                bad[i] = bad[i] + 1 if hit else 0
         if a.debug_dir and t % 30 == 0:
             os.makedirs(a.debug_dir, exist_ok=True)
             img = bgr.copy()
@@ -351,7 +356,7 @@ def run_one(a, seq, glctx, scorer, refiner):
                         registered=reg, n_register=reg.sum(1), depth_ratio=ratio, depth_hole=hole, sig_through=thr_sig, sig_cover=cov_sig, relost=relost,
                         meta=json.dumps({"producer": "FoundationPose a1b694b, model-based, register + track_one",
                                          "depth": a.depth, "reinit": bool(a.reinit), "mask": "true, at registration only",
-                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": a.min_bright, "lost": a.lost, "lost_thr": a.lost_thr, "lost_frames": a.lost_frames, "refrac": a.refrac, "mask_file": a.mask_file, "every_frame": bool(a.every_frame), "lost_px": LOST_PX, "gone_frames": LOST_FRAMES}))
+                                         "min_px": MIN_PX, "min_frac": MIN_FRAC, "min_bright": a.min_bright, "lost": a.lost, "lost_thr": a.lost_thr, "lost_thr2": a.lost_thr2, "lost_frames": a.lost_frames, "refrac": a.refrac, "mask_file": a.mask_file, "every_frame": bool(a.every_frame), "lost_px": LOST_PX, "gone_frames": LOST_FRAMES}))
     print("%s: %d objects, %d frames, %.0f s, registrations %s" % (os.path.basename(seq), len(want), T, time.time() - t0,
                                                                   reg.sum(1)[want].tolist()), flush=True)
 

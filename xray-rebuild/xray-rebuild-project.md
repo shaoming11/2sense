@@ -594,6 +594,13 @@ The masks are clearly worse under the hand (0.77 against 0.94), as expected.
 
 **Where this leaves stage 4 (Proposed), replacing the list at the end of the results above:** the default for sensor depth is SAM 2 masks with the mask-cover alarm (`--lost cover --lost_thr 0.26 --mask_file obj_masks_sam2.npz`). Next, in order: (a) the same on a clip with a moving camera and objects that leave view (OakInk2 or ARCTIC with true depth, since neither has a sensor), which is where SAM 2 and the alarm are least tested; (b) the 20 to 50 mm near misses under the hand: registering every frame with perfect depth separates the sensor from the hand's cover; (c) carrying the object on the hand while it is held; (d) both alarms together; (e) Metric3D rescaled per clip; (f) MegaPose.
 
+#### Two follow-ups on DexYCB: protocol (Proposed, 4 Dec 2026). Written before any number from them
+
+Both on subject 04, sensor-depth rows with SAM 2 masks unless said, scored with the same script on the same frames.
+
+1. **Both alarms together.** Re-register when either fires for 3 frames in a row (see-through over 0.16, or 1 minus mask cover over 0.26; thresholds unchanged). Question: does it beat mask cover alone (62.4% within 20 mm after the lift, 6 tracks ending over 100 mm off) without lowering the table row (94.9%)? If the gain's interval includes zero, mask cover alone stays the default, being simpler.
+2. **Where do the 20 to 50 mm near misses come from?** Registering every frame with sensor depth leaves 24.9% of after-lift frames 20 to 50 mm off; tracking with perfect depth leaves 4.1%. Run "register every frame" with perfect depth (true masks, grasped object only, as the sensor-depth version was). If the band shrinks to a few percent, the sensor's depth near the hand is the cause; if it stays near a quarter, registration under hand cover is.
+
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 
 Checked 29 Nov 2026 from each repo's README, install docs, requirements and setup files. Nothing has been run. None of the repos uses Isaac. Most need NVIDIA anyway, because they compile CUDA kernels at install or need large VRAM. Sources are in [research/bibliography.md](research/bibliography.md) under "Perception repos: platforms".
