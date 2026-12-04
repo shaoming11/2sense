@@ -112,7 +112,7 @@ def triangulate(tracks, Twc, K, cfg):
     Tcw = np.linalg.inv(Twc)
     P = K @ Tcw[:, :3, :]                                        # (T, 3, 4)
     Kinv = np.linalg.inv(K)
-    out = []
+    out, first, last = [], [], []
     for trk in tracks:
         if len(trk) < cfg["min_track"]:
             continue
@@ -135,15 +135,15 @@ def triangulate(tracks, Twc, K, cfg):
             continue
         err = np.linalg.norm(proj[:, :2] / proj[:, 2:] - xy, axis=1)
         if np.median(err) < cfg["max_reproj_px"]:
-            out.append(X)
-    return np.array(out).reshape(-1, 3)
+            out.append(X); first.append(f[0]); last.append(f[-1])
+    return np.array(out).reshape(-1, 3), np.array(first, dtype=int), np.array(last, dtype=int)
 
 
 def estimate(video, clip, cfg=SETTINGS):
     meta, a = clipdata.load(clip)
     K, Twc = a["cam_K"], a["cam_T_world_cam"]
     tracks = track(video, a, K, cfg, meta["image_size"])
-    pts = triangulate(tracks, Twc, K, cfg)
+    pts, first, last = triangulate(tracks, Twc, K, cfg)
     info = {"tracks": len(tracks), "points": int(len(pts))}
     if len(pts) < 50:
         return None, info
@@ -151,7 +151,25 @@ def estimate(video, clip, cfg=SETTINGS):
     n, d, share = gravity_plane.fit_plane(pts, cfg, rng)
     n, d = gravity_plane.towards(n, d, np.nanmean(Twc[:, :3, 3], axis=0))
     info["plane_inlier_share"] = float(share)
-    return {"up_world_fused": n, "plane_d_world": d, "points": pts,
+    # Step 1.7, flag a bad fit: the same fit on the points first seen in each half of the clip; the
+    # largest angle between any two of the three normals. Over 5 degrees is flagged.
+    ups = [n]
+    for sel in (first < len(Twc) // 2, first >= len(Twc) // 2):
+        if sel.sum() >= 50:
+            nh, dh, _ = gravity_plane.fit_plane(pts[sel], cfg, np.random.default_rng(cfg["seed"]))
+            ups.append(gravity_plane.towards(nh, dh, np.nanmean(Twc[:, :3, 3], axis=0))[0])
+    spread = max([float(np.degrees(np.arccos(np.clip(abs(u @ v), -1, 1)))) for i, u in enumerate(ups) for v in ups[i + 1:]] or [np.nan])
+    info["halves_spread_deg"] = spread; info["flag_bad_fit"] = bool(not np.isfinite(spread) or spread > 5.0)
+    # Step 1.6, floor height: the fitted plane is usually the table. Points at least 0.3 m below it,
+    # binned by height along the fitted up (2 cm bins): the fullest bin is the floor if it has 30 points.
+    h = pts @ n + d; low = h[h < -0.3]; floor_h = np.nan
+    if len(low) >= 30:
+        c, e = np.histogram(low, bins=np.arange(low.min(), -0.3 + 0.02, 0.02))
+        if len(c) and c.max() >= 30:
+            k = int(c.argmax()); floor_h = float(np.median(low[(low >= e[k] - 0.02) & (low < e[k + 1] + 0.02)]))
+    info["floor_below_plane_m"] = floor_h; info["points_below_plane"] = int(len(low))
+    return {"up_world_fused": n, "plane_d_world": d, "points": pts, "point_first_frame": first, "point_last_frame": last,
+            "halves_spread_deg": spread, "flag_bad_fit": info["flag_bad_fit"], "floor_below_plane_m": floor_h,
             "up_cam_fused": np.einsum("tji,j->ti", Twc[:, :3, :3], n),
             "cam_height_above_plane": Twc[:, :3, 3] @ n + d}, info
 

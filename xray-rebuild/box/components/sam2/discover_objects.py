@@ -1,0 +1,46 @@
+"""Stage 4.1, second half, and 0b.2: which objects are handled, and their masks through the clip.
+
+    ~/xray/envs/sam2/bin/python box/components/sam2/discover_objects.py <sequence folders> [--max 8]
+
+Reads <sequence>/hands23.npz (run_seq.py of the hands23 component). No ground truth is read.
+Loop: take the highest-scoring object detection not yet explained (hand in "object_contact"), give
+its mask to SAM 2 as the one prompt for a new object, and carry it forwards and backwards through
+the clip. Every detection whose mask is at least half inside that track on its frame is explained.
+An object is kept when it explains at least --min_support detections. Stop at --max objects, or when
+the best remaining detection starts an object that explains too few.
+Writes <sequence>/obj_masks_found.npz: masks (N, T, H, W), prompt_frame (N,), support (N,),
+unexplained (count of detections left over), producer.
+"""
+import argparse, os
+import numpy as np, torch
+from sam2.sam2_video_predictor import SAM2VideoPredictor
+
+ap = argparse.ArgumentParser(); ap.add_argument("seqs", nargs="+"); ap.add_argument("--max", type=int, default=8)
+ap.add_argument("--min_support", type=int, default=8); ap.add_argument("--model", default="facebook/sam2.1-hiera-large")
+a = ap.parse_args()
+pred = SAM2VideoPredictor.from_pretrained(a.model)
+for d in a.seqs:
+    d = d.rstrip("/"); h = np.load(d + "/hands23.npz"); T = int(h["n_frames"])
+    ok = np.isfinite(h["obj_score"]) & (h["contact"] == "object_contact") & (h["obj_mask"].sum((1, 2)) >= 300)
+    idx = np.where(ok)[0]; left = set(idx.tolist()); H, W = h["obj_mask"].shape[1:]
+    tracks, pf, sup = [], [], []; tries = 0
+    with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+        st = pred.init_state(video_path=d + "/video/extracted_images", offload_video_to_cpu=True, offload_state_to_cpu=True)
+        while left and len(tracks) < a.max and tries < 3 * a.max:
+            tries += 1
+            k = max(left, key=lambda i: h["obj_score"][i]); f = int(h["frame"][k])
+            pred.reset_state(st); pred.add_new_mask(st, f, 0, h["obj_mask"][k]); m = np.zeros((T, H, W), bool)
+            for rev in (False, True):
+                for t, ids, logits in pred.propagate_in_video(st, start_frame_idx=f, reverse=rev):
+                    if t < T:
+                        m[t] = (logits[0, 0] > 0).cpu().numpy()
+            got = [i for i in left if (h["obj_mask"][i] & m[int(h["frame"][i])]).sum() >= 0.5 * h["obj_mask"][i].sum()]
+            left -= set(got) | {k}
+            if len(got) >= a.min_support:
+                if tracks and max((m & o).sum() / max((m | o).sum(), 1) for o in tracks) > 0.5:     # the same thing found twice
+                    continue
+                tracks.append(m); pf.append(f); sup.append(len(got))
+        pred.reset_state(st)
+    np.savez_compressed(d + "/obj_masks_found.npz", masks=np.array(tracks).reshape(-1, T, H, W), prompt_frame=np.array(pf), support=np.array(sup), unexplained=len(left),
+                        producer="Hands23 first-object masks as prompts, SAM 2.1 hiera-large video predictor both ways")
+    print("%s: %d contact detections, %d objects found, support %s, prompt frames %s, %d left over" % (os.path.basename(d), len(idx), len(tracks), sup, pf, len(left)), flush=True)

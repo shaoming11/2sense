@@ -130,11 +130,13 @@ Step 6 of the design (convex pieces and mass for simulation) belongs to stages 7
 
 **Full sweep.** The winner on all 24 OakInk2 and 15 ARCTIC sequences, then rows 1.1 to 1.5 are filled from that run and every later stage that takes the camera path is rerun on it once.
 
-## How the work is run (Proposed, for context)
+## How the work is run (the user's instruction, 4 Dec, main chat)
 
-The main session's conversation has grown too long to steer. From here:
+The row-by-row order that stood here is replaced. The rows above stay as the inventory: tool, alternative, dataset, bar.
 
-- **One stage per session.** A session starts from this file and `docs/HANDOFF.md`, not from the earlier conversation, and works only its stage's rows.
-- **A row is the unit of work.** Pick the first row that is not Decided, write its protocol, run it, fill in the Status cell here, add the result to the project doc and the notebook, commit. No side branches unless a row fails its bar.
-- **Long reads and long runs go to subagents or the box**, with only the conclusion brought back.
-- **This file is the status.** If a result changes a default, the row is rewritten here in the same commit.
+1. **Implement every row's real tool.** No stand-ins: no told objects in place of 4.1, no dataset mesh in place of 4.3, no resting constant in place of 5.6 (the user refused these outright).
+2. **One clip end to end.** OakInk2 `scene_03__A004`, the tuning sequence, with no ground truth after the first frame's prompts. Iterate until the chain runs and looks right in an overlay video.
+3. **Find the errors on that clip.** Each stage's metric against its bar, and one stage at a time swapped for truth, to name the stage that costs most. Improve that stage, rerun, repeat.
+4. **Larger sweep.** The OakInk2 pilot sequences and the ARCTIC subset, for a distribution of errors; from it, the stages that matter most or that slow the chain or lower its quality. Repeat.
+
+Alternatives and sweeps are run only for a stage step 3 or 4 points at. Each pass produces one table (per stage: ran or failed, seconds, metric against bar, any truth it was given), the swap table and an overlay video.
