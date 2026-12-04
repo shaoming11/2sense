@@ -211,6 +211,8 @@ lo, hi = bootstrap(np.where(both, Lt - Ls, 0.0), both)
 print('trusted start: of %d true holds, start frame unchanged at %d, moved back at %d (median %d frames), none within 60 frames at %d' % (
     anyt.sum(), (anyt & (tqs == t0s)).sum(), (anyt & (tqs >= 0) & (tqs < t0s)).sum(), np.median((t0s - tqs)[anyt & (tqs >= 0) & (tqs < t0s)]) if (anyt & (tqs >= 0) & (tqs < t0s)).any() else 0, (anyt & (tqs < 0)).sum()))
 print('trusted start against the slid start on the %d frames that have both: %.0f against %.0f mm, difference %+.1f (95%% interval over sequences %+.1f to %+.1f)' % (both.sum(), Lt[both].mean(), Ls[both].mean(), dd.mean(), lo, hi))
+_tot = np.where(both, Lt - Ls, 0.0); _by = sorted(((_tot[FQ == q].sum(), q) for q in sorted(set(FQ))))
+print('  by sequence, share of the summed difference: ' + ', '.join('%s %.0f%%' % (q[-8:], 100 * v / _tot.sum()) for v, q in _by[:3]) + '; sequences where it got worse: %d' % sum(v > 0 for v, _ in _by))
 print('departures where the hand had been seen for one frame only (so move and rel are zero): %d of %d; of the true holds: %d of %d' % ((nwin == 1).sum(), len(deps), (anyt & (nwin == 1)).sum(), anyt.sum()))
 print('\nWhat each feature looks like (median): true holds | not')
 for k, name in enumerate(FEATS):

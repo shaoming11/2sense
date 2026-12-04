@@ -4,6 +4,18 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-04: X-Ray rebuild. Two loose ends on the object tracker, and a reset to a written spec
+
+About `xray-rebuild/`. Numbers are **[bench]**. Tables: `xray-rebuild/xray-rebuild-project.md`, stage 4, "Two follow-ups on DexYCB: results".
+
+**Both alarms together.** The morning's entry left two ways to notice the tracker had dropped a held object. Running both at once (re-register when either fires) gave 61.7% of after-lift frames within 20 mm against 62.2% for the mask-cover alarm alone, a difference of -0.4 points (interval -2.3 to +1.1), for 68 more registrations. Nothing gained, so mask cover alone stays.
+
+**Where the near misses come from.** Registering every frame with the real depth camera left a quarter of frames 20 to 50 mm off. With perfect depth the same run puts 92% within 20 mm and 5% in that band. A separate check, with no pose estimate in it, compared the sensor's depth with depth drawn from the labelled pose: on the near-miss frames they disagree by 3% over the whole object (not just its edge), which at 0.78 m is 22 mm, the size of the misses. So the tracker is following the sensor, and the sensor and the dataset's labels disagree for held objects. Which is wrong is not known: DexYCB's labels were fitted to these same cameras with a hand in the way.
+
+**Both runs were cut short** (159 of 160 and 127 of 160 videos) because the user reordered the work: the rig has no depth sensor and no IMU, so every sensor-depth result is now a reference row, and the work follows `xray-rebuild/pipeline-spec.md` row by row from here.
+
+---
+
 ## 2026-12-04: X-Ray rebuild. Trying to catch the hand estimator's worst frames cheaply: mostly a dead end
 
 About `xray-rebuild/`. Numbers are **[bench]**. Full table: `xray-rebuild/xray-rebuild-project.md`, stage 2, "Catching gross hand failures".

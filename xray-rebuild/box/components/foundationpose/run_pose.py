@@ -320,7 +320,11 @@ def run_one(a, seq, glctx, scorer, refiner):
                 regood = vis[i, t] >= MIN_PX and vis[i, t] >= a.refrac * max(full[i, t], 1)
             if live[i] and ((a.lost != "none" and bad[i] >= a.lost_frames) or a.every_frame) and regood:
                 mask = (own == i).cpu().numpy() if given is None else given[i, t]
-                out[i, t] = est[i].register(K=K, rgb=rgb, depth=depth, ob_mask=mask, iteration=5)
+                if a.depth == "none":       # no depth to register with: the same size-matching search as the first registration
+                    cur = i
+                    out[i, t] = register_nodepth(est[i], K, rgb, mask, torch.as_tensor(mask, device=dev) | (own == -2), area_of)
+                else:
+                    out[i, t] = est[i].register(K=K, rgb=rgb, depth=depth, ob_mask=mask, iteration=5)
                 reg[i, t] = True; relost[i, t] = not a.every_frame; bad[i] = 0
                 continue
             if not live[i]:

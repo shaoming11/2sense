@@ -7,7 +7,7 @@ observed (hand_source >= OBSERVED_FROM) with a true wrist. Wrist error in the ca
     flicker   the frame is in a run of fewer than RUN consecutive observed frames
     reach     the wrist is more than REACH m from the camera
     speed     the wrist moves more than SPEED m/s against a neighbouring observed frame
-`trusted(a, fps)` is what holding_signal.py imports for HOLD_TRUST=1.
+`trusted(a, fps)` is what holding_signal.py imports for its "from last trusted frame" rows.
 """
 import glob, os, sys
 import numpy as np

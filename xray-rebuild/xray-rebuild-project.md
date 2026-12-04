@@ -225,7 +225,7 @@ A frame is distrusted if any test fires.
 **Scored on** every hand-frame HaWoR reports as observed (`hand_source`), OakInk2 (23 sequences) and ARCTIC (12), `pipeline/analysis/hand_gross.py`:
 - How common gross failures are: share of observed frames with wrist error over 150 mm, the share of summed error they carry, and the share where no true hand joint is inside the image.
 - For each test and for any of them: share of frames flagged, the share of flagged frames that are gross (precision), the share of gross frames flagged (recall), and the mean wrist error on observed frames before and after dropping flagged frames.
-- The lock: `holding_signal.py` with `HOLD_TRUST=1`, where a departure starts from the last trusted frame within 60 frames and is carried with the object from there. True decision, slid hand, same unseen frames as before: 118 mm on OakInk2 and 113 on ARCTIC are the rows to beat.
+- The lock: the "from last trusted frame" rows of `holding_signal.py`, where a departure starts from the last trusted frame within 60 frames and is carried with the object from there. True decision, slid hand, same unseen frames as before: 118 mm on OakInk2 and 113 on ARCTIC are the rows to beat.
 
 **What would count.** Worth adopting if it flags under 5% of observed frames and takes the lock's true-decision row down with an interval (over sequences) that excludes zero on OakInk2. It is tuned on nothing, so both datasets are tests; if the sweep shows the result hangs on one threshold value, say so.
 
@@ -250,7 +250,7 @@ All **[bench]**, `pipeline/analysis/hand_gross.py` and `holding_signal.py` (the 
 What this says:
 
 1. **The bar is not met.** The protocol asked for under 5% of frames flagged and a lock gain whose interval excludes zero on OakInk2. It flags 4.99% there and the interval reaches +1 mm; on ARCTIC it flags 12% and changes nothing. Not adopted as a default.
-2. **The gross failures are mostly not false detections.** Only 10% of the frames over 150 mm are frames where the true hand is outside the image. The rest are a real hand placed at the wrong distance. The two sequences that prompted the test were the exception, and they are where the whole 28 mm comes from.
+2. **The gross failures are mostly not false detections.** Only 10% of the frames over 150 mm are frames where the true hand is outside the image. The rest are a real hand placed at the wrong distance. The two sequences that prompted the test were the exception, and they carry 97% of the 28 mm (61% and 36%); 5 of the other sequences got slightly worse.
 3. **The thresholds do not carry across datasets.** A 0.80 m reach limit flags 2% on OakInk2 (78% of them gross) and 6% on ARCTIC (42% gross); at 0.90 m it is nearly all gross on both (100% and 98.5%) but catches little (12% and 18% of the gross frames). The speed limit behaves the same way. A reach limit of 0.90 m is the one piece that is safe to keep: it never flags a good frame here.
 4. **So the cheaper route does not replace the depth work.** On OakInk2 the median wrist error is 77 mm and most of it is along the viewing ray (stage 5's split). Fixing a few detections moves the mean by a fifth on the frames kept; fixing the distance is what would move the rest.
 
@@ -645,6 +645,41 @@ Both on subject 04, sensor-depth rows with SAM 2 masks unless said, scored with 
 
 1. **Both alarms together.** Re-register when either fires for 3 frames in a row (see-through over 0.16, or 1 minus mask cover over 0.26; thresholds unchanged). Question: does it beat mask cover alone (62.4% within 20 mm after the lift, 6 tracks ending over 100 mm off) without lowering the table row (94.9%)? If the gain's interval includes zero, mask cover alone stays the default, being simpler.
 2. **Where do the 20 to 50 mm near misses come from?** Registering every frame with sensor depth leaves 24.9% of after-lift frames 20 to 50 mm off; tracking with perfect depth leaves 4.1%. Run "register every frame" with perfect depth (true masks, grasped object only, as the sensor-depth version was). If the band shrinks to a few percent, the sensor's depth near the hand is the cause; if it stays near a quarter, registration under hand cover is.
+
+#### Two follow-ups on DexYCB: results (4 Dec 2026)
+
+All **[bench]**, subject 04, `pipeline/analysis/dexycb_lost_stats.py`, grasped object after the lift. Both runs were stopped before their last videos when the work was reordered (159 of 160 videos for the first, 127 of 160 for the second), so each table is over the videos that have every row and the baselines are restated on those frames.
+
+**1. Both alarms together** (159 videos, 4,283 frames, SAM 2 masks, sensor depth):
+
+| Row | Within 20 mm | Tracks ending over 100 mm off | Registrations | Table objects within 20 mm |
+|---|---|---|---|---|
+| Mask cover alone | 62.2% | 6 of 159 | 373 | 94.9% |
+| Either alarm | 61.7% | 6 of 159 | 441 | 95.1% |
+| One registration | 40.7% | 74 of 159 | 159 | 94.3% |
+
+Either against cover alone, paired: -0.4 points (95% interval over sequences -2.3 to +1.1). Adding the see-through alarm costs 68 more registrations and gains nothing. **Mask cover alone stays the default**, as the protocol said it would if the interval included zero.
+
+**2. Register every frame with perfect depth** (127 videos, 3,567 frames, true masks):
+
+| Row | Under 20 mm | 20 to 50 | 50 to 100 | Over 100 |
+|---|---|---|---|---|
+| Every frame, sensor depth | 67.6% | 23.8% | 5.0% | 3.7% |
+| Every frame, perfect depth | 91.6% | 5.4% | 1.9% | 1.0% |
+
+Perfect against sensor, paired: +24.1 points (+19.4 to +29.8). The 20 to 50 mm band shrinks from 24% to 5%, so by the protocol's test the near misses follow the depth input, not registration under the hand.
+
+**What the depth is doing on those frames** (`box/datasets/dexycb/depth_at_object.py`, sensor depth against depth drawn from the mesh at the labelled pose, no pose estimate involved in the comparison; frames grouped by the sensor run's centre error):
+
+| Frames | n | Sensor / drawn, whole mask | Within 5 px of the mask edge | 10 px or more inside |
+|---|---|---|---|---|
+| Under 20 mm | 2,855 | 1.006 | 1.002 | 1.008 |
+| 20 to 50 mm | 1,056 | 1.025 | 1.020 | 1.029 |
+| Table objects | 2,888 | 1.004 | 1.004 | 1.003 |
+
+On the near-miss frames the sensor and the labels disagree by about 3% over the whole object, interior included, so it is not bleed at the mask's edge. At 0.78 m that is about 22 mm [calc], and the near misses are a median 22 mm too far along the viewing ray. FoundationPose is putting the object where the sensor says it is. Which of the two is wrong, the sensor near a hand or DexYCB's labels for a held object (they were fitted to these same depth cameras with the hand in the way), is not settled by this, and "perfect depth" agrees with the labels by construction.
+
+**What this changes.** The every-frame sensor row (66 to 68% within 20 mm) understates the method by an unknown amount, since up to a quarter of its frames may be at the limit of what the labels can check. It does not change the default. With the rig now stated to have no depth sensor, all sensor rows are reference rows.
 
 #### The lost test on a moving camera: OakInk2, protocol (Proposed, 4 Dec 2026). Written before any number from it
 
@@ -1320,6 +1355,40 @@ The pilot sample was grown from 8 to 24 sequences with the same rule (six per sc
   - **Consequence for the rows above:** W and WA on ARCTIC (73 and 40 mm) include this camera error. The camera-frame rows (PA, px, cam, wrist depth) do not depend on the camera path and are the cleaner comparison.
   - **What this argues for (Proposed):** gravity from an IMU at capture, since on this kind of footage neither the fit nor a single-image model gets it. Stage 3 below shows how much true gravity alone restores.
 - **Not yet run on ARCTIC:** the object lock. ARCTIC has what it needs (object poses with articulation).
+
+#### End-to-end on OakInk2: protocol (Proposed, 4 Dec 2026). Written before any number from it
+
+**Why.** Every stage so far was scored with the stages before it replaced by ground truth wherever that made the question cleaner. The user's order of 4 Dec is to chain the stages on their own estimates, score what comes out the end, and fix whichever stage holds the most error.
+
+**What cannot be done on OakInk2, said first.** Stage 4's object poses are only good there with depth drawn from the ground-truth meshes (median 5 mm; 159 mm with Metric3D, 178 mm with none), and OakInk2 has no depth sensor. So there are two variants, and only the first is end-to-end:
+- **(a) Video only.** Object poses from FoundationPose with Metric3D depth and with no depth.
+- **(b) Depth-sensor stand-in.** Object poses from drawn depth. This is a best case for a rig with a depth sensor, not an end-to-end result: the depth comes from the ground truth.
+
+**The chain.** 23 sequences (`scene_03__A004` is left out, as everywhere: the camera-to-head calibration and stage 6's weights were set on it).
+
+| Stage | What runs | Reads |
+|---|---|---|
+| 1 | HaWoR's SLAM camera path and scale; gravity from feature tracks | the video, the focal length |
+| 2 | HaWoR hands | the video |
+| 6 | The stage 6 hand fit (`clip_hawor_s6`) | stages 1 and 2 |
+| 3 | OmniEgoCap body from stage 1's head path and stage 6's wrists | stages 1 and 6, the camera-to-head calibration |
+| 4 | FoundationPose, register once (already on disk) and, when the box runs finish, SAM 2 masks with the mask-cover alarm | the video, depth as in (a) or (b), the meshes, one mask per object |
+| 5 | New script `pipeline/end_to_end.py`: for a hand not observed on a frame, decide holding with the rule "near after the slide" on stage 4's poses; if holding, carry the slid hand with the object; otherwise put the wrist at the resting constant with the last seen hand shape | stages 4 and 6 |
+
+**Ground truth still inside the chain, all of it:** the object meshes; the focal length; the first mask of each object (the true mask, on a frame chosen by true visibility; a user's click in real use); the resting constant (the median true unseen wrist of the other sequences, so learned, not read from the test sequence); the holding rule's threshold (fitted on the other three scenes); the camera-to-head calibration (from `scene_03__A004`).
+
+**Scored on** every hand-frame with a true hand, the same frames for every row, split by whether the true hand is in the image. Hands: mean error over the 21 joints in the camera frame, wrist error in the camera frame, and world error over 100-frame segments aligned on the first two frames (W-MPJPE, which includes the camera path). Objects: centre error in the camera frame, share of object-frames within 20 mm, share with no pose. Body: the existing `eval_body` rows are quoted, since that run was already fed stages 1 and 6.
+
+**Baselines on the same frames:** HaWoR as released with its infiller (`clip_hawor`); HaWoR with the best trivial fill, the blend (`clip_hawor_interp`).
+
+**The bar (Proposed; the user asked for "small enough" and gave no number, so this is my reading).**
+1. The chain beats both baselines on all hand-frames, camera-frame joint error, with a 95% interval over sequences that excludes zero.
+2. Each stage's own bar from this doc is reported as met or missed with the chain's inputs: gravity within 3 degrees; object centre within 20 mm (what the lock was shown to need); the lock near its 28 mm true-input figure on frames after a true hold.
+No millimetre target for the whole chain is set here: there is no published number for this protocol, and the per-stage bars are what the doc already committed to.
+
+**Expected, written before running:** (a) misses part 2 at stage 4 (object pose), and its unseen-frame error is close to the resting constant alone, about 270 mm; (b) improves frames after a hold and little else. In-view hands stay near 110 mm in the camera frame, mostly along the viewing ray.
+
+**Which stage to fix.** From the all-estimated chain, one stage at a time is replaced by ground truth: the camera path, the hand on observed frames, the object poses, the holding decision. The drop in all-frames error names the stage. The drops are not additive.
 
 ## 5. Who does what
 
