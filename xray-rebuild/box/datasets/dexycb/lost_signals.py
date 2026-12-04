@@ -18,10 +18,11 @@ from run_pose import rasterize, lost_signals  # noqa: E402
 ap = argparse.ArgumentParser()
 ap.add_argument("--work", required=True); ap.add_argument("--meshes", required=True); ap.add_argument("--pose", required=True)
 ap.add_argument("--out", default="/work/dexycb_lost_signals.npz")
+ap.add_argument("--report_only", action="store_true", help="skip the computing and report from --out")
 a = ap.parse_args()
 glctx = dr.RasterizeCudaContext(); dev = "cuda"; meshes = {}
 rows = []
-for d in sorted(glob.glob(a.work + "/*/")):
+for d in ([] if a.report_only else sorted(glob.glob(a.work + "/*/"))):
     gt, og, po = np.load(d + "gt.npz"), np.load(d + "obj_gt.npz"), np.load(d + a.pose)
     src = open(d + "frames_dir.txt").read().strip(); subj = os.path.basename(d.rstrip("/")).split("__")[0][-2:]
     K = torch.as_tensor(gt["cam_K"][0], dtype=torch.float32, device=dev); T = po["T_cam_obj"].shape[1]
@@ -41,9 +42,11 @@ for d in sorted(glob.glob(a.work + "/*/")):
             th, cv_ = lost_signals(dren.cpu().numpy(), depth, seg == og["seg_ids"][i])
             c = og["obj_points"][i].mean(0)
             rows.append((int(subj), str(oid) == str(gt["grasped"]), th, cv_, 1000 * np.linalg.norm((Te[:3, :3] @ c + Te[:3, 3]) - (Tg[:3, :3] @ c + Tg[:3, 3]))))
-R = np.array(rows, dtype=float); np.savez_compressed(a.out, rows=R)
-subj, grasped, th, cov, err = R.T; lost = err > 50
-print("%d object-frames; lost (over 50 mm) %d; of the lost, grasped %d" % (len(R), lost.sum(), (lost & (grasped > 0)).sum()))
+R = np.load(a.out)["rows"] if a.report_only else np.array(rows, dtype=float)
+if not a.report_only:
+    np.savez_compressed(a.out, rows=R)
+subj, grasped, th, cov, err = R.T; lost = err > 50; grasped = grasped > 0
+print("%d object-frames; lost (over 50 mm) %d; of the lost, grasped %d" % (len(R), lost.sum(), (lost & grasped).sum()))
 
 
 def auc(s, y):
@@ -56,6 +59,6 @@ for name, s in (("see-through", th), ("1 - mask cover", 1 - cov)):
     best = max(np.linspace(0.02, 0.98, 49), key=lambda q: ((s[tr] > q)[lost[tr]].mean() + (s[tr] <= q)[~lost[tr]].mean()) / 2)
     print("%-15s no value on %.1f%% of frames (%.1f%% of lost ones) | AUC subject 03 %.3f, 04 %.3f | threshold %.2f from subject 03 -> on subject 04: catches %.0f%% of lost frames, false alarms on %.2f%% of held frames (%.2f%% for table objects)" % (
         name, 100 * (~np.isfinite(s)).mean(), 100 * (~np.isfinite(s))[lost].mean(), auc(s[subj == 3], lost[subj == 3]), auc(s[subj == 4], lost[subj == 4]), best,
-        100 * (s[te] > best)[lost[te]].mean(), 100 * (s[te] > best)[~lost[te]].mean(), 100 * (s[te & (grasped == 0)] > best)[~lost[te & (grasped == 0)]].mean()))
+        100 * (s[te] > best)[lost[te]].mean(), 100 * (s[te] > best)[~lost[te]].mean(), 100 * (s[te & ~grasped] > best)[~lost[te & ~grasped]].mean()))
     for q in (0.2, 0.3, 0.5, 0.7):
         print("      threshold %.1f on subject 04: catches %.0f%%, false alarms %.2f%%" % (q, 100 * (s[te] > q)[lost[te]].mean(), 100 * (s[te] > q)[~lost[te]].mean()))
