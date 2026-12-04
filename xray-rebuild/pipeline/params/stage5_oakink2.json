@@ -1,0 +1,43 @@
+{
+ "hold_threshold_m": 0.0,
+ "rest_wrist_cam_m": [
+  [
+   -0.1728506242776242,
+   0.24098733378929604,
+   0.2648509930307611
+  ],
+  [
+   0.3323549576709838,
+   0.168652301598346,
+   0.22194464456330176
+  ]
+ ],
+ "contact_m": 0.03,
+ "fit_unseen_wrist_error_mm": 266.0,
+ "source": "fitted on 23 OakInk2 sequences (oakink2-pilot, object poses obj_pose_fp_none.npz, hands clip_hawor_s6) by fit_stage5_params.py on 2026-12-04; learned from this dataset's ground truth, so the resting constant is not expected to transfer to other footage (spec row 5.3)",
+ "sequences": [
+  "scene_01__A001_c635c44e",
+  "scene_01__A004_69606b9b",
+  "scene_01__A008_4aefa542",
+  "scene_01__O001_1e305afa",
+  "scene_01__O001_67132180",
+  "scene_01__O001_8ec658be",
+  "scene_02__A001_6c4203e3",
+  "scene_02__A004_2bbf9a16",
+  "scene_02__A005_681840c9",
+  "scene_02__A007_45d4b972",
+  "scene_02__A007_60830eb1",
+  "scene_02__A007_bd00b7fd",
+  "scene_03__A001_e7eb22a1",
+  "scene_03__A007_233b93f6",
+  "scene_03__A007_847bac76",
+  "scene_03__A007_ab61c6cc",
+  "scene_03__A007_ff220c46",
+  "scene_04__A004_76fd939d",
+  "scene_04__A004_9ae13d2f",
+  "scene_04__A005_a669eecc",
+  "scene_04__A005_c80df7bc",
+  "scene_04__A007_34a4767e",
+  "scene_04__A007_a4cf2a5e"
+ ]
+}
