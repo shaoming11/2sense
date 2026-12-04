@@ -37,6 +37,8 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--model", default="megapose-1.0-RGB-multi-hypothesis")
 ap.add_argument("--min_px", type=int, default=300)
 ap.add_argument("--max_frames", type=int, default=0)
+ap.add_argument("--track", type=int, default=0, help="N > 0: the full search (coarse model, 5 starts) only on every Nth estimated frame; in between each "
+                "object's last pose is refined (2 refiner passes). 0: the full search on every estimated frame")
 ap.add_argument("--stride", type=int, default=1, help="estimate on every Nth frame; the others hold no pose (stage 6.6 fills between them)")
 a = ap.parse_args()
 
@@ -59,6 +61,7 @@ P = np.full((N, masks.shape[1], 4, 4), np.nan)
 reg = np.zeros((N, masks.shape[1]), bool)
 t0 = time.time()
 n_est = 0
+n_frames = 0; prev = None; prev_who = []
 for t in range(0, T, a.stride):
     dets, who = [], []
     for i in range(N):
@@ -72,13 +75,24 @@ for t in range(0, T, a.stride):
         continue
     rgb = cv2.cvtColor(cv2.imread(os.path.join(a.frames, names[t])), cv2.COLOR_BGR2RGB)
     obs = ObservationTensor.from_numpy(rgb, None, K).cuda()
-    res, _ = est.run_inference_pipeline(obs, detections=make_detections_from_object_data(dets).cuda(), **info["inference_parameters"])
+    det = make_detections_from_object_data(dets).cuda()
+    full = not a.track or (n_frames % a.track == 0) or prev is None or any(i not in prev_who for i in who)
+    if full:
+        res, _ = est.run_inference_pipeline(obs, detections=det, **info["inference_parameters"])
+    else:                                              # refine each object's last pose: same objects, in the same order as last time
+        import pandas as pd
+        from happypose.toolbox.utils.tensor_collection import PandasTensorCollection
+        sel = [prev_who.index(i) for i in who]
+        init = PandasTensorCollection(infos=pd.DataFrame(dict(label=[labels[i] for i in who], batch_im_id=0, instance_id=np.arange(len(who)))), poses=prev[sel])
+        res, _ = est.run_inference_pipeline(obs, detections=det, coarse_estimates=init, n_refiner_iterations=2, n_pose_hypotheses=1)
+    n_frames += 1
     poses = res.poses.cpu().numpy()
     inst = list(res.infos["instance_id"]) if "instance_id" in res.infos else list(range(len(poses)))
     for k, j in enumerate(inst):
         P[who[int(j)], t] = poses[k]
         reg[who[int(j)], t] = True
         n_est += 1
+    order = [int(j) for j in inst]; prev = res.poses[np.argsort(order)] if len(order) == len(who) else None; prev_who = list(who)
 sec = time.time() - t0
 np.savez_compressed(a.out, T_cam_obj=P, registered=reg, vis_px=masks.sum((2, 3)), obj_ids=np.array(labels), seconds=sec, model=a.model)
 print("wrote %s: %d estimates over %d frames in %.0f s (%.2f s each), peak GPU %.1f GB" % (

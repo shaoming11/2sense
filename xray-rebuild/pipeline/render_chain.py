@@ -1,0 +1,67 @@
+"""Draw one run of run_clip.py over its video, to see whether the chain works. No ground truth is read.
+
+    python pipeline/render_chain.py <chain clip folder> [--out overlay.mp4] [--stride 2]
+
+Drawn per frame:
+  hands   the final clip's 21 joints with bones: green = seen on this frame, yellow = grasp lock,
+          magenta = filled by the motion prior
+  objects the mesh's surface points at the stage 6.6 pose (cyan), and the outline of the SAM 2 mask (blue)
+  arms    shoulder, elbow, wrist of the tied body (white lines)
+  text    frame number and, per hand, whether any fingertip is labelled in contact
+"""
+import argparse, json, os, sys
+import cv2, numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clipdata  # noqa: E402
+
+BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (0, 9), (9, 10), (10, 11), (11, 12), (0, 13), (13, 14), (14, 15), (15, 16), (0, 17), (17, 18), (18, 19), (19, 20)]
+ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--out", default=""); ap.add_argument("--stride", type=int, default=2); a = ap.parse_args()
+R = a.run.rstrip("/"); out = a.out or R + "/overlay.mp4"
+_, c = clipdata.load(R + "/clip_final"); K = c["cam_K"]; Tcw = np.linalg.inv(c["cam_T_world_cam"]); T = len(Tcw)
+lab = np.load(R + "/clip_final/stage5_labels.npz")["label"] if os.path.exists(R + "/clip_final/stage5_labels.npz") else np.zeros((2, T), int)
+P = np.load(R + "/obj_pose_s6.npz")["T_cam_obj"] if os.path.exists(R + "/obj_pose_s6.npz") else np.zeros((0, T, 4, 4))
+pts = np.load(R + "/obj_points.npz")["obj_points"][:, ::8] if os.path.exists(R + "/obj_points.npz") else []
+M = np.load(R + "/obj_masks_meshed.npz")["masks"] if os.path.exists(R + "/obj_masks_meshed.npz") else None
+con = np.load(R + "/contact_labels.npz")["contact"].any(2) if os.path.exists(R + "/contact_labels.npz") else None
+body = np.load(R + "/body_tied.npz")["joints"] if os.path.exists(R + "/body_tied.npz") else None
+
+
+def proj(X):
+    uv = X @ K.T
+    return (uv[:, :2] / np.maximum(uv[:, 2:], 1e-6)), X[:, 2] > 0.02
+
+
+cap = cv2.VideoCapture(R + "/video.mp4"); W, H = int(cap.get(3)), int(cap.get(4)); vw = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"mp4v"), 30 / a.stride, (W, H)); t = -1
+while True:
+    ok, img = cap.read(); t += 1
+    if not ok or t >= T:
+        break
+    if t % a.stride:
+        continue
+    if M is not None:
+        for i in range(len(M)):
+            cs, _ = cv2.findContours(M[i, t].astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE); cv2.drawContours(img, cs, -1, (255, 80, 0), 1)
+    for i in range(len(P)):
+        if i < len(pts) and np.isfinite(P[i, t]).all():
+            uv, f = proj(pts[i] @ P[i, t, :3, :3].T + P[i, t, :3, 3])
+            for (u, v), g in zip(uv, f):
+                if g and 0 <= u < W and 0 <= v < H:
+                    cv2.circle(img, (int(u), int(v)), 1, (255, 255, 0), -1)
+    if body is not None and t < len(body):
+        uv, f = proj(body[t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3])
+        for s, e, w in ((16, 18, 20), (17, 19, 21)):
+            for p, q in ((s, e), (e, w)):
+                if f[p] and f[q] and np.abs(uv[[p, q]]).max() < 5000:
+                    cv2.line(img, tuple(int(x) for x in uv[p]), tuple(int(x) for x in uv[q]), (255, 255, 255), 2)
+    for h in (0, 1):
+        J = c["hand_joints"][h, t]
+        if not np.isfinite(J).all():
+            continue
+        uv, f = proj(J @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]); col = {0: (0, 220, 0), 1: (0, 220, 255), 2: (255, 0, 255)}[int(lab[h, t])]
+        if f.all() and np.abs(uv).max() < 5000:
+            for p, q in BONES:
+                cv2.line(img, tuple(int(x) for x in uv[p]), tuple(int(x) for x in uv[q]), col, 2)
+    txt = "frame %d" % t + ("  contact L:%d R:%d" % (con[0, t], con[1, t]) if con is not None and t < con.shape[1] else "")
+    cv2.putText(img, txt, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2); vw.write(img)
+vw.release(); print("wrote", out)

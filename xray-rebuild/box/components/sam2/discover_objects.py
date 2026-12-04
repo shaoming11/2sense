@@ -20,7 +20,7 @@ ap.add_argument("--min_support", type=int, default=8); ap.add_argument("--model"
 a = ap.parse_args()
 pred = SAM2VideoPredictor.from_pretrained(a.model)
 for d in a.seqs:
-    d = d.rstrip("/"); h = np.load(d + "/hands23.npz"); T = int(h["n_frames"])
+    d = d.rstrip("/"); z = np.load(d + "/hands23.npz"); h = {k: z[k] for k in z.files}; T = int(h["n_frames"])      # read once: an npz re-reads an array on every access
     ok = np.isfinite(h["obj_score"]) & (h["contact"] == "object_contact") & (h["obj_mask"].sum((1, 2)) >= 300)
     idx = np.where(ok)[0]; left = set(idx.tolist()); H, W = h["obj_mask"].shape[1:]
     tracks, pf, sup = [], [], []; tries = 0

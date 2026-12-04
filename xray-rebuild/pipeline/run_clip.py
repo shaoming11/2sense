@@ -126,7 +126,7 @@ def steps(clip, inp, masked_slam=True, pose_stride=3):
                  ["sudo", "chown", "-R", "%d:%d" % (os.getuid(), os.getgid()), "video", "clip_hawor"]]),
         Step("find_objects", ["4.1", "0b.2", "4.2"], "box: hands23 and sam2 envs", ["obj_masks_found.npz"], needs=[FRAMES],
              note="Hands23 on every third frame; its touched-object masks prompt SAM 2, one track per object",
-             build=lambda: [["bash", "-c", "cd %s && %s %s %s --stride 3" % (shlex.quote(os.path.join(XRAY_HOME, "src", "hands23_detector")), h23,
+             build=lambda: [["bash", "-c", "[ -f %s/hands23.npz ] || (cd %s && %s %s %s --stride 3)" % (shlex.quote(clip), shlex.quote(os.path.join(XRAY_HOME, "src", "hands23_detector")), h23,
                                                                           os.path.join(comp, "hands23", "run_seq.py"), shlex.quote(clip))],
                             [sam2, os.path.join(comp, "sam2", "discover_objects.py"), clip]]),
         Step("masks_to_slam", ["0b.3"], "box: HaWoR container", ["clip_hawor_m/clip.npz"],
