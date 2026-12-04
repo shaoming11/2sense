@@ -589,7 +589,7 @@ The masks are clearly worse under the hand (0.77 against 0.94), as expected.
 - The one prompt per object is the true mask on frame 0. A click or a detector's box in its place is not tested.
 - Clips are 72 frames from fixed cameras, and the objects start in plain view on a dark table. SAM 2 has an easy start and little time to drift. A long head-worn clip, where objects leave and come back, is a harder case for the video predictor and is not tested.
 - Thresholds were not retuned for SAM 2's masks.
-- The first registration still uses the true mask (frame 0 for nearly all objects, which is also the prompt).
+- The first registration still uses the true mask. For 593 of 618 tracks that is frame 0, the same mask as the prompt; for 25 it is a later frame, so those get one more true mask than the prompt gives.
 - One held-out subject; ground truth fitted to the same depth cameras.
 
 **Where this leaves stage 4 (Proposed), replacing the list at the end of the results above:** the default for sensor depth is SAM 2 masks with the mask-cover alarm (`--lost cover --lost_thr 0.26 --mask_file obj_masks_sam2.npz`). Next, in order: (a) the same on a clip with a moving camera and objects that leave view (OakInk2 or ARCTIC with true depth, since neither has a sensor), which is where SAM 2 and the alarm are least tested; (b) the 20 to 50 mm near misses under the hand: registering every frame with perfect depth separates the sensor from the hand's cover; (c) carrying the object on the hand while it is held; (d) both alarms together; (e) Metric3D rescaled per clip; (f) MegaPose.
