@@ -3,7 +3,8 @@
 
     python pipeline/analysis/dexycb_lost_stats.py outputs/dexycb-pilot sensor sensor_lost_through sensor_lost_cover sensor_every true
 
-The first condition is the baseline. Each condition is obj_pose_fp_<name>.npz in a video folder.
+The first condition is the baseline. Each condition is obj_pose_fp_<name>.npz in a video folder;
+a condition written <method>:<name> reads obj_pose_<method>_<name>.npz (another pose method).
 Only videos that have every condition are scored, and only frames where every condition gave a pose
 for that object, so the rows are over the same frames. Printed per subject (03 is where the
 thresholds were chosen, 04 is the test):
@@ -21,12 +22,18 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from eval_obj_pose import errors  # noqa: E402
 
 root, conds = sys.argv[1], sys.argv[2:]
+
+
+def fn(c):
+    return "obj_pose_%s_%s.npz" % tuple(c.split(":")) if ":" in c else "obj_pose_fp_%s.npz" % c
+
+
 rows = []
 for d in sorted(glob.glob(root + "/*/")):
-    if not all(os.path.exists(d + "obj_pose_fp_%s.npz" % c) for c in conds):
+    if not all(os.path.exists(d + fn(c)) for c in conds):
         continue
     gt, og = np.load(d + "gt.npz"), np.load(d + "obj_gt.npz")
-    po = {c: np.load(d + "obj_pose_fp_%s.npz" % c) for c in conds}
+    po = {c: np.load(d + fn(c)) for c in conds}
     name = os.path.basename(d.rstrip("/")); T = po[conds[0]]["T_cam_obj"].shape[1]
     for i, oid in enumerate(og["obj_ids"]):
         Tg = og["obj_T_world"][i, :T]; held = str(oid) == str(gt["grasped"])

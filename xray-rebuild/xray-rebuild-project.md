@@ -611,6 +611,22 @@ Both on subject 04, sensor-depth rows with SAM 2 masks unless said, scored with 
 
 **Bar.** Worth keeping if it clearly beats "True, once" on the objects lost outright (22 over 200 mm) and comes near "True, re-register" (7 over 200 mm; origin under 20 mm on 73% of frames), without the ground truth's help. No interval is computed here: 24 sequences and 80 objects, read as a pilot.
 
+#### A second object-pose candidate: MegaPose, protocol (Proposed, 4 Dec 2026). Written before any number from it
+
+**Why.** FoundationPose is the stage 4 default only because it was tried first. MegaPose is the other known-mesh estimator on the list, and its main model needs no depth, which is the condition where FoundationPose is weakest here.
+
+**What it is [src: megapose6d README and `load_model.py`; HappyPose README and `pyproject.toml`, read 4 Dec 2026].** A coarse network picks a starting pose from rendered views, a refiner improves it over 5 iterations. Inputs per object: the mesh (in millimetres), the camera matrix, and a 2D box around the object, which the README says "is only used for computing an initial depth estimate" and "does not need to be extremly precise". Four named models: `megapose-1.0-RGB`, `megapose-1.0-RGBD`, `megapose-1.0-RGB-multi-hypothesis` (5 starting poses, the README's recommendation for colour only) and `megapose-1.0-RGB-multi-hypothesis-icp` (the same plus ICP on depth, its recommendation with depth). Code: Apache 2.0 (megapose6d) and BSD-2-Clause (HappyPose, the maintained fork, which runs on PyTorch 2.5 and later; the original pins PyTorch 1.11). The README gives no licence for the weights, no time per image and no memory figure, so those are open until measured.
+
+**Setup.** DexYCB subject 04, the same 160 videos, objects, frames and metric as the lost-test tables (`dexycb_lost_stats.py`). MegaPose estimates each frame by itself with no tracking, so the fair FoundationPose rows are the ones that register every frame: every frame with no depth for the colour-only model, and every frame with sensor depth for the model with ICP. Boxes come from the SAM 2 masks (the box around the mask, when it has at least 300 pixels), so it is given the same thing the FoundationPose default is given. The FoundationPose every-frame runs so far used true masks and the grasped object only, so two FoundationPose runs are added to match: every frame from SAM 2 masks, with no depth and with sensor depth.
+
+**Rows.** MegaPose colour only, 5 starting poses; MegaPose with ICP on sensor depth; FoundationPose every frame, no depth, SAM 2 masks; FoundationPose every frame, sensor depth, SAM 2 masks. If MegaPose takes more than about 2 seconds per object-frame, the grasped object only (about 11,000 object-frames).
+
+**Checks before the full run.** One frame with the estimate drawn over the image, to confirm mesh units and the camera convention; time on 4 videos. Any choice (which named model, box padding) is made on subject 03.
+
+**Metrics.** Share of after-lift frames within 20 mm, the error bands (under 20, 20 to 50, 50 to 100, over 100 mm), and the error split into along the viewing ray and across it, since a colour-only method should be weakest along the ray. Rotation error beside it. Seconds per object-frame and peak GPU memory.
+
+**What would change the default.** MegaPose colour only beating FoundationPose with no depth by an interval that excludes zero would make it the Proposed candidate for the no-depth route (head camera without a depth sensor). It replaces the sensor-depth default only if the ICP model beats FoundationPose's every-frame sensor row.
+
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 
 Checked 29 Nov 2026 from each repo's README, install docs, requirements and setup files. Nothing has been run. None of the repos uses Isaac. Most need NVIDIA anyway, because they compile CUDA kernels at install or need large VRAM. Sources are in [research/bibliography.md](research/bibliography.md) under "Perception repos: platforms".
