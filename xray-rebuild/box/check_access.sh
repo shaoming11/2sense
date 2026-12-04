@@ -75,6 +75,17 @@ hf "UniDepth V2 ViT-L"    models   lpiccinelli/unidepth-v2-vitl14
 hf "Depth Anything V1 sp" spaces   LiheYoung/Depth-Anything
 hf "easy_ViTPose"         models   JunkyByte/easy_ViTPose
 hf "OakInk2 dataset"      datasets kelvin34501/OakInk-v2
+# Proposed replacements (run-feasibility.md, 4 Dec)
+hf "MapAnything (Apache)" models   facebook/map-anything-apache
+hf "MoGe-3 ViT-L"         models   Ruicheng/moge-3-vitl
+hf "MoGe-2 normal"        models   Ruicheng/moge-2-vitl-normal
+hf "Depth Anything 3 met" models   depth-anything/DA3METRIC-LARGE
+hf "Pi3X"                 models   yyfz233/Pi3X
+hf "EgoForce"             models   chris10/EgoForce
+hf "SAM 3"                models   facebook/sam3
+hf "TRELLIS.2 4B"         models   microsoft/TRELLIS.2-4B
+hf "TRELLIS image large"  models   microsoft/TRELLIS-image-large
+hf "GigaPose data"        datasets nv-nguyen/gigaPose
 
 echo "== Direct files (1-byte probe)"
 url "HaWoR checkpoint"     https://huggingface.co/ThunderVVV/HaWoR/resolve/main/hawor/checkpoints/hawor.ckpt
@@ -86,6 +97,7 @@ url "Depth Anything V1 L"  https://huggingface.co/spaces/LiheYoung/Depth-Anythin
 url "MegaPose (Inria)"     https://www.paris.inria.fr/archive_ylabbeprojectsdata/megapose/megapose-models/
 url "RTMW x-l 384"         https://download.openmmlab.com/mmpose/v1/projects/rtmw/onnx_sdk/rtmw-dw-x-l_simcc-cocktail14_270e-384x288_20231122.zip
 url "RTMW person detector" https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/yolox_m_8xb8-300e_humanart-c2c7a14a.zip
+url "AvatarPoser ckpt"     https://github.com/eth-siplab/AvatarPoser/releases/download/v1.0/avatarposer.pth
 url "Hands23 weights"      https://fouheylab.eecs.umich.edu/~dandans/projects/hands23/model_weights/model_hands23.pth "(fetch on a machine that trusts it, then copy)"
 
 echo "== Google Drive"
@@ -95,6 +107,8 @@ gdrive "OmniEgoCap ckpt"      1DqF8a-aKGl_wih1jwcqcaZO0k_-1zF7f
 gdrive "EgoHOS work_dirs.zip" 1DEJBeQ3cR1q7cjjzwDUIQVSoptT-y9U7
 gfolder "FoundationPose weights" 1DFezOAD0oD1BblsXVxqDsl8fj0qzB82i
 gfolder "MegaSaM RAFT weights" 1sWDsfuZ3Up38EUQt7-JDTT1HcGHuJgvT
+gfolder "EgoPoser models" 1b0tc4T8z6vasy7AksYlfw--6dWfzH8wT
+gdrive "InterFormer backbone" 13Wd08wkbscxAR1TAgaNWQ2_luYC9pahs
 gdrive "DexYCB calibration"   1UAwVKT4Rgb1fLcFoa1o71_-0NtSvvLAQ
 gdrive "DexYCB models"        1cAzlQBpcTatI5ykYQ8ziQiHLUG_a_UpM
 gdrive "DexYCB subject 03"    1FkUxas8sv8UcVGgAzmSZlJw1eI5W5CXq

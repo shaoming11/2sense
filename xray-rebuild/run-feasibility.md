@@ -9,7 +9,7 @@ box/check_access.sh                 # from the Mac: every download, TLS verifica
 HF_TOKEN=... box/check_access.sh    # on the box: also confirms the token opens the gated repos
 ```
 
-On 4 Dec it reached 59 of 62 addresses. The three it did not reach are all expected: Hands23's server fails TLS verification, and SAM 3D and VGGT-1B-Commercial are gated (checking them needs a token) **[check]**.
+On 4 Dec, with the replacements added, it reached 71 of 75 addresses. The four it did not reach are all expected: Hands23's server fails TLS verification, and SAM 3D, SAM 3 and VGGT-1B-Commercial are gated (checking them needs a token) **[check]**.
 
 ## Bottom line
 
@@ -85,3 +85,25 @@ On 4 Dec it reached 59 of 62 addresses. The three it did not reach are all expec
 - GPU memory where "not stated" above. It is learned at first run.
 - Whether Drive's daily download quota is hit for DexYCB, which only shows during a download. `fetch.sh` reports it.
 - Lambda capacity on the day, which can only be seen in the dashboard.
+
+## Replacements for what does not work (Proposed, 4 Dec)
+
+Found by three more subagents and checked through Hugging Face's API, GitHub and the browser; the weight access and licences in this table were checked by hand. Nothing here has been built or run. Each one needs the row's test before it replaces anything. The spec's rows carry the same names.
+
+| Row | Problem | First to try | Then | Access and licence | Build |
+|---|---|---|---|---|---|
+| 1.1 | No candidate gives metric scale reliably | **MapAnything**: outputs a metric scale factor, intrinsics and metric depth [src: README, read by hand] | VGGT-Long wrapping MapAnything (long clips, loop closure); Pi3X ("approximate metric") | `facebook/map-anything-apache`: Apache-2.0, open [check]. Pi3X CC BY-NC, open | Python 3.12, no torch pin; "up to 2000 views on 140 GB" in memory-saving mode, so a 40 GB box needs chunks. VGGT-Long pins torch 2.5.1 cu118 |
+| 1.2 | No estimator to compare | MapAnything's intrinsics | MoGe-3; Depth Pro 2 (one focal per video) | MoGe-3 MIT, open [check]; Depth Pro 2 Apple licence, research only | MoGe-3's index is pinned to CUDA 13: override to cu12 |
+| 1.3 | Metric3D +60 mm at the hand | **MoGe-3 ViT-L** (metric depth, intrinsics, normals) | Depth Anything 3 metric; Depth Pro 2 (video mode, 16-frame windows, temporally consistent) | MoGe-3 MIT, DA3 metric Apache, both open [check]; Depth Pro 2 research only | DA3: depth = focal × output / 300 |
+| 1.5 | Feature-track plane misses; GeoCalib 80° off | **MoGe-2 normal map**, plane fitted on the masked table | Perspective Fields (up vector per image) | MoGe-2 normal MIT, open [check]; Perspective Fields weights on Dropbox, licence not found | Perspective Fields pins PyTorch 1.10 |
+| 2.1 | EgoHandWorld not runnable | **EgoForce** (camera-frame absolute hand pose, fisheye) | Dyn-HaMR (world-frame, by optimisation, slow) | EgoForce CC BY-NC, open on HF [check]; it bundles MANO files, so use our own | EgoForce: torch 2.8, cu126, mmcv 2.1 from source, pytorch3d from git. Dyn-HaMR needs ViPE or DPVO and the HMP prior |
+| 2.2 | No second detector | **RTMW** hand keypoints (rtmlib) | — | Open [check] | onnxruntime |
+| 3.1 | EgoAllo needs an Aria loader | **AvatarPoser** (world head and hands in, elbows by IK) | EgoPoser; HMD-Poser | AvatarPoser checkpoint on GitHub releases, live [check]; EgoPoser on Drive; all MIT code | Small models |
+| 4.1 | Hands23 on detectron2 (no confirmed CUDA 12 build); EgoHOS legacy | **SAM 3** text or box prompt plus a hand-proximity rule | InterFormer (egocentric hand-object parsing); Hands23 on gcc ≤ 12 with a matching CUDA toolkit | **SAM 3 is gated and the user's account does not have it yet** (HF page, 4 Dec). InterFormer Apache, checkpoints on Drive | SAM 3: Python 3.12, PyTorch 2.7, CUDA 12.6. InterFormer: mmcv-full unpinned |
+| 4.3 | No multi-view route named; SAM 3D build heavy | **TRELLIS.2** (single image) scaled by depth, beside SAM 3D | TRELLIS; 2D Gaussian Splatting on masked frames with the 1.1 camera path (no depth, metric from the path) | TRELLIS and TRELLIS.2 MIT, open [check]; 2DGS non-commercial | TRELLIS.2 24 GB, CUDA 12.4, torch 2.6, compiled cumesh, flexgemm, nvdiffrast. TRELLIS 16 GB. 2DGS pins torch 2.0. Hunyuan3D-2.1 left out: its licence excludes the EU, UK and South Korea |
+| 4.4 | Colour-only pose misses the bar | MegaPose (already first) | **GigaPose** (colour, mesh and mask in); FoundPose | GigaPose MIT, weights on HF, open [check]; FoundPose CC BY-NC | FoundPose pins PyTorch 2.3, CUDA 11.7 |
+| 5.6 | WHOLE unreleased | Our own model (unchanged) | GeneOH Diffusion as a reference only: it denoises hand-object motion, it does not fill gaps | MIT, weights on Drive | Python 3.8, torch 2.2 |
+
+**Ruled out while looking:** CUT3R and MASt3R-SLAM (CC BY-NC-SA, no metric scale); SAM-6D, Any6D and BundleSDF (need depth); ManipTrans (GPL-3.0, Isaac Gym); VISOR-HOS (no licence, PyTorch 1.9); Hunyuan3D-2.1 (territory limits).
+
+**One thing only you can do:** request SAM 3 access at https://huggingface.co/facebook/sam3 if 4.1 should try it first. Without it, 4.1 falls back to InterFormer and Hands23.
