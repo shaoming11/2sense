@@ -60,6 +60,86 @@ Top row: perfect depth, frames 0, 30 and 60. Bottom row: sensor depth. The green
 
 ---
 
+## 2026-12-03: X-Ray rebuild. The drawn hand was too small; an outline fit fixes the size on one clip and about a third of it across 24, and the ground truth turns out to sit off the image
+
+This entry is about `xray-rebuild/`, not the glove. Numbers are **[bench]** (measured here) unless tagged otherwise. Full tables are in `xray-rebuild/xray-rebuild-project.md`, stage 6.
+
+**What was wrong.** The user reported on 2 Dec that the hand overlay did not fit the real hand's scale, and again on 3 Dec with a screenshot: fingertips and finger edges showing past the mesh. Stage 6 had been built after the first report and fixed the jitter, not the size.
+
+**What was measured (24 OakInk2 sequences, 23,904 hand-frames, HaWoR, fitted over true, medians).**
+
+| | Size on screen | Wrist distance from camera | Size in 3D (bone lengths) |
+|---|---|---|---|
+| HaWoR | 0.91 | 1.15 | 1.03 |
+| HaWoR + stage 6 as it was | 0.92 | 1.17 | 1.03 |
+
+The hand is placed about 15% too far, so it draws about 9% small. Its shape is only 3% too large, so shape is not the main cause. Why HaWoR places it too far is not known.
+
+**Dead ends, all on the 24 sequences.** Each left the size on screen at 0.91 to 0.92.
+
+- Letting the wrist move freely along the camera's viewing direction.
+- One wrist-distance factor per hand per clip.
+- Loosening the hand-shape prior (a small gain in 3D: camera-frame error 108.7 to 102.1 mm; 84 to 49 mm on the tuning clip alone, which did not carry over).
+- Weighting the 2D keypoints up.
+
+The reason they failed: stage 6's only image evidence was MediaPipe's keypoints, and those do not measure hand size. Against ground truth they run from 18% small to 6% large from hand to hand, find a hand on about 48% of the frames HaWoR covers, and draw grasping fingers short. MediaPipe was picked for convenience (it runs on the Mac) and never compared with another detector, which breaks the project's own "no default tool" rule.
+
+**What worked: fitting the hand's outline.** SAM 2 (image predictor, prompted per frame with the hand detector's box; `box/components/sam2/`) gives a mask of each hand. A new term in `pipeline/stage6_hands.py` (`--masks`) pulls mesh points that fall outside the mask back in, and pulls the mesh out toward 64 points on the mask's edge. The wrist is left loose along the viewing ray on frames with a mask.
+
+![SAM 2 hand masks on six frames of the tuning clip](notebook-img/2026-12-03-xray-sam2-hand-masks.jpg)
+
+On the tuning clip (`scene_03__A004_da60be61`, 1,987 hand-frames):
+
+| | Size on screen | Wrist distance | Camera-frame error, mm | Visible left hand not covered by the mesh | Widest uncovered strip |
+|---|---|---|---|---|---|
+| HaWoR | 0.93 | 1.08 | 84 | 16.5% | 10 px |
+| Stage 6 as it was | 0.96 | 1.08 | 73 | 10.6% | 7 px |
+| Stage 6 + outline (sigma 1.5 px) | 1.00 | 1.04 | 57 | 6.8% | 5 px |
+| Outline weighted harder, shape freed | 1.02 | 1.04 | 55 | 4.7% | 4 px |
+
+![HaWoR, stage 6 before, stage 6 with the outline term, frame 120](notebook-img/2026-12-03-xray-stage6-outline-before-after.jpg)
+
+The user's reading of the video: much better, right hand good, left hand still a little off at the fingers.
+
+**What is still wrong.**
+
+- A strip of about 4 px of skin still shows at fingertips and finger edges. It is not size any more: the mesh leaves about 5% of the hand uncovered and spills outside it by about 7%, and 70% of the uncovered skin is on the fingers. The mesh fingers sit a few pixels to one side and a little short. Loosening the finger-pose anchor did not help. The outline term matches edge points to mesh corner points, which is coarse at fingertip scale; a rendered-silhouette comparison is the standard, sharper form and is not built.
+- An outline cannot tell a larger hand farther away from a smaller one nearer. After the fit the hand is 3% large and 4% far, which cancel on screen. Only a known hand size, measured depth, or contact with something of known position settles that.
+- The table above is one clip, the one the settings were tuned on. Across all 24 the gain is smaller; see next.
+
+**The 24-sequence result (outline fit, sigma 1.5 px; in brackets the 23 sequences the settings were not tuned on).**
+
+| | Size on screen | Wrist distance | Camera-frame error, mm | Wrist depth error, mm | PA, mm | W / WA, mm | Jitter, mm/frame^2 |
+|---|---|---|---|---|---|---|---|
+| HaWoR | 0.91 | 1.15 | 110.1 (112.5) | +82.7 | 8.1 | 78.8 / 35.9 | 16.9 |
+| Stage 6 as it was | 0.92 | 1.17 | 108.7 (111.9) | +86.7 | 7.9 | 71.6 / 31.9 | 1.2 |
+| Stage 6 + outline | 0.94 | 1.14 | 96.0 (99.5) | +74.1 | 7.9 | 71.0 / 32.2 | 1.3 |
+| Outline weighted harder, shape freed | 0.94 | 1.15 | 93.9 (97.4) | +71.7 | 8.1 | 69.3 / 33.1 | 1.9 |
+
+- The gain is real on untuned sequences (camera-frame error down 12 mm, about 11%) but it is about a third of the gap, not the clean fix the tuning clip showed. Per sequence the wrist is still 0% to 27% too far.
+- The harder-weighted setting buys 2 mm and costs jitter and finger shape, so sigma 1.5 px with the shape prior as it was is the one to keep (Proposed).
+- Open question: after the mesh is fitted to the hand's outline in the image, ground truth still says it draws 6% small. Either the outline fit is still short across these sequences (mask coverage was only measured on the tuning clip), or the projected ground truth is larger than the hand in the image, which would fit the finding below. Mask coverage on all 24 sequences would separate the two and has not been run.
+
+**A finding about the reference.** OakInk2's ground-truth joints, projected into the head camera with our conversion, do not sit on the hand in the image. Using the SAM 2 masks as a third reference (2,793 frames): 21.9% of ground-truth joints lie more than 2 px outside the hand's mask, against 5.3% of MediaPipe's; 80.5% of frames have a ground-truth joint more than 8 px outside, against 16.7%. It is not a time offset (zero shift is best on 20 of 24 sequences) and not a constant offset (on still frames the gap averages 11 px and its direction changes from hand to hand). Not yet traced: the dataset's camera-to-capture calibration, lens distortion our conversion ignores, or a mistake in our `box/datasets/oakink2/make_gt.py`.
+
+**Follow-up the same day: is the offset ours or the dataset's?**
+
+- Our `make_gt.py` builds the hand exactly as OakInk2's own viewer does (`oakink2_preview/launch/viz/seg_3d.py`, commit 502a028): manotorch `ManoLayer`, `rot_mode="quat"`, `center_idx=0`, `flat_hand_mean=True`, joints plus `tsl`, then `cam_extr` as world-to-camera and the per-frame `cam_intr`. The toolkit has no lens-distortion step. Compared by reading the code, not by running their viewer. So the offset is not something our conversion adds **[src]**.
+- It is not a focal-length error: scaling the projected joints about the image centre fits the masks best at 0.99 (median over 24 sequences; pooled best 1.00) and barely reduces the misfit.
+- It is a shift per hand. Moving each hand's projected joints by one fixed 2D shift per sequence cuts the mean distance by which joints fall outside the mask from 2.6 px to 0.8 px. The median shift is (-3, +9) px for left hands and (+9, +6) px for right hands, up to about 24 px in three sequences: both hands move toward the wrist, and sideways in opposite directions.
+- A camera calibration error would move both hands the same way. A shift that mirrors between left and right points to the hand fit itself (markers on the skin, then a model fitted to them) sitting about 7 mm off the visible hand at 40 cm **[calc: 10 px at fx 606, 0.4 m]**. That is a reading of the pattern, not a traced cause.
+- What it means for scoring: against a 100 mm camera-frame error, 7 mm sideways is small, so the 3D rows stand. The masks cannot say whether the ground truth is also off in depth. The px row has a floor of roughly 10 px on this dataset.
+
+**Decisions.**
+
+- OakInk2 stays the reference for 3D numbers (shape, world error, jitter, depth). Its pixel numbers are not chased below about 10 px.
+- Whether the mesh sits on the hand in the picture is scored against the masks: share of visible hand uncovered, share of mesh outside.
+- Still to do: draw the ground-truth mesh (not only joints) against the masks on all 24 sequences, to see whether it is also larger than the visible hand; compare 2D detectors instead of assuming MediaPipe; a rendered-silhouette term; run the outline fit on ARCTIC so nothing is tuned to one dataset.
+
+**Principle.** "Ground truth" is the best available estimate, made by its own chain of markers, model fitting and calibration. Ask how good it is for the quantity being scored before tuning toward it, and keep a second, independent reference (here the masks) to catch it drifting.
+
+---
+
 ## 2026-11-25: Priced the sensor FPCs at JLCPCB. Far too expensive for one glove
 
 **What was wanted.** The flexible printed circuits (FPCs) for one hand: the thin copper-on-plastic sheets that carry the drive and sense stripes of each pad. One hand is six pads, and each pad is two sheets (top and bottom), so twelve sheets. They come from four pad designs (long finger, used three times; short finger; thumb; palm), so there are eight different sheet files **[src: `hardware/fpc/designs/`, parts list section 3]**.

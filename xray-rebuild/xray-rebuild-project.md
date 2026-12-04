@@ -704,6 +704,39 @@ Checked 29 Nov 2026 from each repo's README, install docs, requirements and setu
   - The candidates' own wrist depth error is +60 to +70 mm. So Metric3D is not clearly better, and its error changes from clip to clip. A depth term fed by it would swap one bias for another, so it was not added.
   - Part of the bias is expected: the joint sits about 1 cm under the skin, which would make the reading too near, not too far, so the model's true overshoot is a little larger than these numbers [est].
   - Depth at the hand needs a different source: stereo or a depth sensor at capture, or a known hand size.
+- **The drawn hand is too small (reported by the user 2 Dec; measured 3 Dec 2026; partly fixed the same day by the outline term, see the end of this item).** On 24 OakInk2 sequences, 23,904 hand-frames, medians of fitted over true [bench]:
+
+  | | Size on screen | Wrist distance from camera | Size in 3D (bone lengths) |
+  |---|---|---|---|
+  | HaWoR | 0.91 | 1.15 | 1.03 |
+  | HaWoR + stage 6, version 0 | 0.92 | 1.17 | 1.03 |
+  | + wrist free along the viewing ray (sigma 400 mm) | 0.92 | 1.18 | 1.04 |
+  | + shape prior loosened (sigma_beta 5) | 0.92 | 1.15 | 1.02 |
+  | + shape prior loosened and 2D weighted up (sigma_px 1.5, Huber 40) | 0.91 | 1.16 | 1.02 |
+
+  - **Cause, as far as it is traced:** the hand is placed about 15% too far, so it draws small. Hand shape explains about 3 of those 15 points. Why HaWoR places it too far on this footage is not known.
+  - **Why stage 6 cannot fix it with what it has:** its only image evidence is MediaPipe's keypoints, and they are not a measure of hand size. Against the projected ground truth they are 4% small at the median and anywhere from 0.82 to 1.06 from hand to hand (44 hands). On grasping hands they are drawn with shortened fingers (checked by eye on the three worst sequences). Restricting to each hand's most open 20% of frames does not help (0.84 to 1.05), and the distance correction those frames ask for correlates at -0.37 with the one that is needed.
+  - **Tried and left off:** a separate along-ray wrist anchor (`sigma_wrist_ray_mm`), one wrist-distance factor per hand per clip (`depth_factor`), a keypoint spread factor (`kp2d_scale`). Defaults reproduce version 0.
+  - **Loosening the shape prior is a small gain, not a fix:** camera-frame error 108.7 to 102.1 mm and wrist depth error +86.7 to +79.7 mm over all 24 sequences, PA 7.9 to 8.0, jitter unchanged. On the tuning sequence alone it is 84 to 49 mm, which is the kind of result that does not carry over. Not adopted as the default; the 24 sequences include the tuning one and the untuned-only number was not taken.
+  - **What would fix it (Proposed):** something that measures the hand's outline or its distance: masks from a segmenter (stage 0b) fitted against the rendered MANO outline, a depth sensor at capture, or the user's own measured hand size as a fixed shape.
+  - **Outline term, built 3 Dec 2026 (Proposed as the stage 6 default when masks exist).** Masks: SAM 2.1 hiera-large, image predictor, one box prompt per hand per frame from HaWoR's detector (`box/components/sam2/`; about 3.5 minutes per 1,000 frames on the shared A100 [bench]). This is the first stage 0b candidate, hands only. Term (`stage6_hands.py --masks --boxes`): mesh vertices projecting outside the mask are pulled in (distance field), 64 points on the mask's edge beyond the wrist are pulled to the nearest projected vertex, both with a capped loss; the wrist's along-ray anchor is 400 mm on frames with a mask.
+
+  **The 24-sequence result (outline fit, sigma 1.5 px; in brackets the 23 sequences the settings were not tuned on).**
+
+  | | Size on screen | Wrist distance | Camera-frame error, mm | Wrist depth error, mm | PA, mm | W / WA, mm | Jitter, mm/frame^2 |
+  |---|---|---|---|---|---|---|---|
+  | HaWoR | 0.91 | 1.15 | 110.1 (112.5) | +82.7 | 8.1 | 78.8 / 35.9 | 16.9 |
+  | Stage 6 as it was | 0.92 | 1.17 | 108.7 (111.9) | +86.7 | 7.9 | 71.6 / 31.9 | 1.2 |
+  | Stage 6 + outline | 0.94 | 1.14 | 96.0 (99.5) | +74.1 | 7.9 | 71.0 / 32.2 | 1.3 |
+  | Outline weighted harder, shape freed | 0.94 | 1.15 | 93.9 (97.4) | +71.7 | 8.1 | 69.3 / 33.1 | 1.9 |
+
+  - The gain is real on untuned sequences (camera-frame error down 12 mm, about 11%) but it is about a third of the gap, not the clean fix the tuning clip showed. Per sequence the wrist is still 0% to 27% too far.
+  - The harder-weighted setting buys 2 mm and costs jitter and finger shape, so sigma 1.5 px with the shape prior as it was is the one to keep (Proposed).
+  - Open question: after the mesh is fitted to the hand's outline in the image, ground truth still says it draws 6% small. Either the outline fit is still short across these sequences (mask coverage was only measured on the tuning clip), or the projected ground truth is larger than the hand in the image, which would fit the finding below. Mask coverage on all 24 sequences would separate the two and has not been run.
+  - **On the tuning clip the result is much larger** (size on screen 0.93 to 1.00, camera-frame error 84 to 57 mm, visible left hand not covered by the mesh 16.5% to 6.8%, widest uncovered strip 10 to 5 px), which is again the kind of result that does not carry over in full.
+  - **Remaining on the tuning clip:** a strip of about 4 px of skin at fingertips and finger edges; the mesh leaves about 5% of the hand uncovered and spills out by about 7%, 70% of the uncovered skin on the fingers. Loosening the finger-pose anchor (16 to 30 or 60 mm) does not help and worsens depth. Matching edge points to mesh vertices is coarse at fingertip scale; a rendered-silhouette term is not built.
+  - **The reference is in question for image alignment.** OakInk2's ground-truth joints projected with our conversion: 21.9% lie more than 2 px outside the SAM 2 hand mask (MediaPipe 5.3%); 80.5% of frames have one more than 8 px outside (MediaPipe 16.7%); 2,793 frames. Not a time offset (zero shift best on 20 of 24 sequences), not a constant offset (11 px mean on still frames, direction varying by hand). Checked 3 Dec: our `make_gt.py` builds and projects the hand exactly as the dataset's own viewer does (`seg_3d.py`, compared by reading), so the offset is the dataset's. A scale about the image centre does not explain it (best 0.99). One 2D shift per hand per sequence does (joints outside the mask 2.6 to 0.8 px; median shift left (-3, +9) px, right (+9, +6) px, up to 24 px): toward the wrist, and sideways in opposite directions for the two hands, which points to the marker-based hand fit and not the camera. About 7 mm at 40 cm [calc]. Depth cannot be checked this way. OakInk2 stays the reference for 3D rows, its px row is not chased below about 10 px, and image alignment is scored against masks.
+  - **2D detector:** MediaPipe was a convenience choice and was never compared with another detector. It should be a candidate list like every other stage.
 
 ### Stage 7: retarget and scene build
 
