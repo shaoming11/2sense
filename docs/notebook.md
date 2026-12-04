@@ -4,6 +4,22 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-04: X-Ray rebuild. Three camera-path methods on four clips: the one already in use wins, and none fixes the real problem
+
+About `xray-rebuild/`. Numbers are **[bench]**. Table: `xray-rebuild/xray-rebuild-project.md`, stage 1, "Camera-path candidates, small sweep: results".
+
+**What was wanted.** The camera's path through the room had only ever come from the SLAM inside HaWoR. It gets the path's size badly wrong on ARCTIC, where a large held object fills the view. The user asked for a very small sweep of other methods before spending box time on a full one.
+
+**What was tried.** Four clips fixed in advance (two easy, two hard), three methods: HaWoR's SLAM, NVIDIA's ViPE and Meta's VGGT. ViPE took three attempts to build (its compiled parts need the same CUDA version as its PyTorch, and no GPU is visible while a container builds). VGGT sees at most a couple of hundred frames at once, so it got 120 evenly spaced frames and the rest were interpolated.
+
+**What came of it.** HaWoR's SLAM met the bar on 3 of 4 clips, ViPE on 1, VGGT on none (it has no real-world scale at all). On the worst clip the path's size was 0.105 of the truth with HaWoR and 0.38 with ViPE. All three trace the path's shape tolerably there. The size is what fails, and it fails for every method that takes its scale from a depth network looking at a frame full of hands and object.
+
+**What was learned.** Swapping the SLAM is not the fix. The scale has to come from something of known size (a hand, an object with a mesh) or the moving things have to be masked out first.
+
+**Not tried.** MegaSaM (an install pinned to old CUDA) and ViPE with the true focal length forced in.
+
+---
+
 ## 2026-12-04: X-Ray rebuild. First end-to-end number, and which stage holds the error
 
 About `xray-rebuild/`. Numbers are **[bench]**. Tables: `xray-rebuild/xray-rebuild-project.md`, stage E, "End-to-end on OakInk2: first results".

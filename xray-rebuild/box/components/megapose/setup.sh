@@ -9,10 +9,13 @@ SRC="$XRAY_HOME/src/happypose"
 mkdir -p "$XRAY_HOME/src"
 [ -d "$SRC" ] || git clone --branch dev --recurse-submodules https://github.com/agimus-project/happypose.git "$SRC"
 git -C "$SRC" rev-parse HEAD
-uv venv --python 3.11 "$XRAY_HOME/envs/megapose"
+uv venv --clear --python 3.11 "$XRAY_HOME/envs/megapose"
 PY="$XRAY_HOME/envs/megapose/bin/python"
-uv pip install --python "$PY" -r "$SRC/requirements/pypi.txt" -r "$SRC/requirements/cu124.txt"
-uv pip install --python "$PY" --no-deps -e "$SRC"
+cd "$SRC"      # the requirement files install the repo itself with "-e ." paths
+# visdom 0.2.4 builds with pkg_resources, which newer setuptools dropped: build it first against an older one
+uv pip install --python "$PY" "setuptools<81" wheel
+uv pip install --python "$PY" --no-build-isolation visdom==0.2.4
+uv pip install --python "$PY" --index-strategy unsafe-best-match -r requirements/pypi.txt -r requirements/cu124.txt
 export HAPPYPOSE_DATA_DIR="${XRAY_FS:-$XRAY_HOME}/weights/megapose"
 mkdir -p "$HAPPYPOSE_DATA_DIR"
 "$PY" -m happypose.toolbox.utils.download --megapose_models

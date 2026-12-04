@@ -7,5 +7,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends software-proper
  && rm -rf /var/lib/apt/lists/*
 RUN python3.11 -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
-RUN pip install --no-cache-dir -U pip && pip install --no-cache-dir nvidia-vipe
+# No GPU is visible while the image builds, so the architecture is named here (8.0 = A100; add others for other cards).
+ENV TORCH_CUDA_ARCH_LIST="8.0"
+# PyTorch for CUDA 12.8 first, then ViPE built against that PyTorch (no build isolation: pip would
+# otherwise fetch the newest PyTorch, built for a later CUDA than this image's compiler).
+RUN pip install --no-cache-dir -U pip setuptools wheel ninja numpy pybind11 \
+ && pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cu128 \
+ && pip install --no-cache-dir --no-build-isolation --extra-index-url https://download.pytorch.org/whl/cu128 nvidia-vipe
 WORKDIR /work

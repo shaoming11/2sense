@@ -216,6 +216,28 @@ None documents a way to pass masks for moving things. DROID-SLAM alone is HaWoR'
 
 **Winner.** Meets the bar on the most of the four; ties go to the lower error after the fit with scale. Four sequences cannot separate close candidates, so two within noise both go to the full set.
 
+#### Camera-path candidates, small sweep: results (4 Dec 2026)
+
+All **[bench]**, `pipeline/eval_camera.py`, the four sequences fixed in the protocol. Path error in mm (RMS) after a rigid fit / after a fit with scale; then the fitted scale (1.0 is the right size).
+
+| Sequence | HaWoR's SLAM | ViPE 1.2.0 (default pipeline) | VGGT (120 frames, rest interpolated) |
+|---|---|---|---|
+| OakInk2 `scene_01__A004` | 25 / 25, 0.90 | 20 / 7, 0.75 | 17 / 17, no metric scale |
+| OakInk2 `scene_04__A005` | 4 / 2.5, 0.94 | 55 / 23, 0.45 | 54 / 7, none |
+| ARCTIC `s08__box_use_02` | 249 / 40, 0.105 | 74 / 27, 0.38 | 50 / 35, none |
+| ARCTIC `s02__notebook_use_01` | 8 / 7, 1.07 | 15 / 15, 0.89 | 29 / 23, none |
+| Bar met (rigid under 30 mm and scale 0.8 to 1.2) | 3 of 4 | 1 of 4 | 0 of 4 (it has no scale to meet it with) |
+| Focal length | given | its own: 604, 605 (true 606); 1,086, 785 (true 723) | its own: 702, 708; 861, 951 |
+| Seconds per clip | (not timed here) | 149 to 360 | 13 to 19 |
+
+1. **HaWoR's SLAM wins the small sweep**, 3 of 4 against 1 of 4. By the protocol it is the one that goes to the full set, and that run already exists (18 of 23 on OakInk2, 4 of 15 on ARCTIC), so no new full sweep is needed and nothing downstream has to be rerun.
+2. **Neither alternative fixes ARCTIC.** On the sequence where HaWoR's scale is 0.105, ViPE's is 0.38 and its focal length is 50% too long. All three get the path's shape roughly right there (27 to 40 mm after a fit with scale); what fails is the size, which comes from a depth model looking at a frame filled by a held object and two arms.
+3. **ViPE's scale is worse than HaWoR's on OakInk2 too** (0.75 and 0.45 against 0.90 and 0.94), although it found the focal length within 2 px there. It was run as shipped: its command line takes no focal length. Passing the true focal through its configuration was not tried.
+4. **VGGT is fast and scale-free.** Its path shape is the best of the three on one sequence and worst on another. It could only serve with scale from somewhere else, and its focal lengths are 16 to 31% off.
+5. **Not run:** MegaSaM and DROID-SLAM. DROID-SLAM is the engine inside HaWoR's SLAM, so it would differ only by lacking the scale step. MegaSaM's install is pinned to CUDA 11.8 and PyTorch 2.0.1 and was not attempted; it stays a candidate.
+
+**Where this leaves stage 1 (Proposed).** Keep HaWoR's SLAM. The open problem is scale when hands and a held object fill the frame, and a different SLAM does not solve it. The two things that could: masking hands, forearms and held objects before SLAM (spec row 0b.3), and a scale cross-check from something of known size (row 1.4: the hand, or the object's mesh once stage 4 has it).
+
 ### Stage 2: per-frame hand observations
 
 - **In:** video, camera. **Out:** per frame and per hand: MANO parameters, 21 2D keypoints with confidence, a visibility score, left/right identity kept consistent over the clip, and an observed/inferred flag.
