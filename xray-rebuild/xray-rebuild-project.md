@@ -537,6 +537,22 @@ Subject 03, where the thresholds were chosen, on the 71 grasped tracks that were
 
 **Where this leaves stage 4 (Proposed), replacing item 2 of the 3 Dec list:** keep the see-through test with re-registration in `run_pose.py` (`--lost through --lost_thr 0.16`) as the default for sensor depth. Next, in order: (a) the mask-cover test with SAM 2's mask in place of the true one, which says how much of the upper bound is real, and the same mask at re-registration for both alarms, which makes the see-through row label-free; (b) both tests together (either fires); (c) carrying the object on the hand while it is held, for the frames where registration under the hand fails; (d) Metric3D rescaled per clip; (e) MegaPose.
 
+#### The lost test with a segmenter's masks: protocol (Proposed, 4 Dec 2026). Written before any number from it
+
+**The gap.** In the results above every registration is given DexYCB's true visible mask, and the mask-cover alarm reads that mask on every frame. A real pipeline has neither.
+
+**The change.** SAM 2.1 (hiera-large, video predictor) makes the masks. It is prompted once per object, on frame 0, with that object's true mask, and carries each mask through the clip on its own. One true mask at the start is the same information the first registration already gets (in a real clip it would come from a click or a detector, which is not tested here). After frame 0 nothing from the labels reaches the tracker:
+
+- the mask-cover alarm compares the drawn estimate with SAM 2's mask;
+- every re-registration, for both alarms, is given SAM 2's mask on that frame;
+- the rule for when a re-registration is allowed becomes "SAM 2's mask has at least 300 pixels" (the 30%-of-outline part needed the true pose and is dropped).
+
+Thresholds stay as they were (see-through 0.16, mask cover 0.26, 3 frames in a row), chosen on subject 03 with true masks. They are not retuned for SAM 2's masks.
+
+**Metrics,** subject 04, same frames and same table as above, two new rows (see-through with SAM 2 masks, mask cover with SAM 2 masks) beside their true-mask rows. Also: how well SAM 2's mask matches the true one (overlap, intersection over union) for the grasped object before and after the lift and for table objects, and how often it is empty.
+
+**Bar.** A row is worth keeping if it stays clearly above the one-registration row (41.1%, interval excluding zero) and does not lower the table-object row (94.3%). How much of the true-mask gain survives (15.2 and 21.4 points) is the number of interest.
+
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 
 Checked 29 Nov 2026 from each repo's README, install docs, requirements and setup files. Nothing has been run. None of the repos uses Isaac. Most need NVIDIA anyway, because they compile CUDA kernels at install or need large VRAM. Sources are in [research/bibliography.md](research/bibliography.md) under "Perception repos: platforms".
