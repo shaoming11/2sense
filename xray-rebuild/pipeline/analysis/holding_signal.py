@@ -2,7 +2,9 @@
 
     python pipeline/analysis/holding_signal.py [obj_pose_fp_<cond>.npz]      (from xray-rebuild/, on the Mac)
 
-HOLD_CLIP=clip_hawor_s6m in the environment starts the lock from that clip's hand (stage 6 with the
+HOLD_ROOT=outputs/arctic-pilot in the environment runs it on another dataset's folder (the
+held-out group is then the part of the sequence name before '__': the scene on OakInk2, the subject
+on ARCTIC). HOLD_CLIP=clip_hawor_s6m starts the lock from that clip's hand (stage 6 with the
 outline term) in place of the one the body run used; which frames count as unseen does not change.
 With a pose file, the object poses the method uses (which object, the slide, the lock's motion) are
 stage 4's estimates from that file; the truth labels still come from the true poses.
@@ -29,7 +31,7 @@ import numpy as np
 sys.path.insert(0, 'pipeline'); import clipdata
 from fill_baselines import neighbours
 
-W = 'outputs/oakink2-pilot'; BODY = W + '/body'; REF = 'scene_03__A004_da60be61'
+W = os.environ.get('HOLD_ROOT', 'outputs/oakink2-pilot'); BODY = W + '/body'; REF = 'scene_03__A004_da60be61'
 CONTACT, CARRIED, WIN = 0.03, 0.05, 15
 POSE = sys.argv[1] if len(sys.argv) > 1 else ''
 CLIP = os.environ.get('HOLD_CLIP', '')   # e.g. clip_hawor_s6m: the hand to start the lock from, in place of the clip the body run used
@@ -58,8 +60,8 @@ def snap(hand, P):
 deps, frames = [], []      # departures; unseen hand-frames (dicts)
 n_unseen = 0
 S = {}
-for d in sorted(glob.glob(W + '/scene_*')):
-    s = os.path.basename(d)
+for d in sorted(glob.glob(W + '/*__*/')):
+    d = d.rstrip('/'); s = os.path.basename(d)
     if s == REF or not os.path.exists(BODY + '/%s/hawor/joints.npz' % s): continue
     gt = np.load(d + '/gt.npz'); bg = np.load(d + '/body_gt.npz'); obj = np.load(d + '/obj_gt.npz', allow_pickle=True)
     wr = np.load(BODY + '/%s/hawor/wrist.npz' % s); res = np.load(BODY + '/%s/hawor/joints.npz' % s, allow_pickle=True); fr = np.load(BODY + '/%s/hawor/frame.npz' % s)
@@ -131,7 +133,7 @@ for d in sorted(glob.glob(W + '/scene_*')):
                 if o_true >= 0 and o_ok[o_true, t] and o_ok[o_true, t0]:
                     M = T_u[o_true, t] @ np.linalg.inv(T_u[o_true, t0])
                     frames[i]['lock_hawor_true_obj'] = float(np.linalg.norm(M[:3, :3] @ hw[h, t0, 0] + M[:3, 3] - g[t, 20 + h]) * 1000)
-            deps.append(dict(s=s, scene=s[:8], h=h, t0=t0, n=len(fi), touch=touch_o, any_touch=o_true >= 0, carried=carried, nwin=len(w), **f))
+            deps.append(dict(s=s, scene=s.split('__')[0], h=h, t0=t0, n=len(fi), touch=touch_o, any_touch=o_true >= 0, carried=carried, nwin=len(w), **f))
 
 # resting constant: the median true unseen wrist of the other sequences
 rest = {}
@@ -141,7 +143,7 @@ for s, (g, valid, vis) in S.items():
 for f in frames:
     f['rest'] = float(np.linalg.norm(f['gw'] - rest[(f['s'], f['h'])]) * 1000)
 R = np.array([f['rest'] for f in frames]); B = np.array([f['body'] for f in frames]); D = np.array([f['dep'] for f in frames])
-FQ = np.array([f['s'] for f in frames]); FS = np.array([f['s'][:8] for f in frames])
+FQ = np.array([f['s'] for f in frames]); FS = np.array([f['s'].split('__')[0] for f in frames])
 X = np.array([[d[k] for k in FEATS] for d in deps]); y = np.array([d['touch'] for d in deps]); anyt = np.array([d['any_touch'] for d in deps])
 car = np.array([d['carried'] for d in deps]); scene = np.array([d['scene'] for d in deps]); nfr = np.array([d['n'] for d in deps])
 lockcol = lambda name: np.array([f.get('lock_' + name, np.nan) for f in frames])  # noqa: E731

@@ -4,6 +4,22 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-04: X-Ray rebuild. The holding lock on a second dataset (ARCTIC): same answer, and the hand is what limits it
+
+About `xray-rebuild/`. Numbers are **[bench]**. Full table: `xray-rebuild/xray-rebuild-project.md`, stage 5, "The 'is holding' signal on ARCTIC".
+
+**What was wanted.** The "grasp lock" fills in a hand that has left the camera's view by assuming it is still holding what it held: the wrist moves with the object. Every number for it was from OakInk2. Before calling it the stage 5 default it had to be run somewhere else. The protocol was written first; the script was only changed to take a dataset folder (`HOLD_ROOT`), and its OakInk2 output was checked to be unchanged.
+
+**What came of it.** 12 ARCTIC sequences, 4,944 unseen hand-frames. When the holding decision is given and HaWoR's hand is slid along its viewing ray onto the object, the wrist is 113 mm off on frames after a true hold, against 354 mm for "put the hand at its usual resting place" (OakInk2: 118 against 246). With the true hand at the last seen frame the lock gives 37 mm. So the lock works, and nearly all of its remaining error is where the hand estimate put the wrist when it was last seen.
+
+**A difference from OakInk2.** There, no fitted rule beat the resting constant over all unseen frames. On ARCTIC the simplest rule ("near after the slide") does, by 57 mm (interval 10 to 109). Not because the rule is better (precision 55%), but because a third of ARCTIC's unseen frames follow a hold, against an eighth on OakInk2. Whether a lock is worth having depends on how much of the footage is held objects out of view.
+
+**Weak spot found.** ARCTIC's objects are two halves. The hand's nearest half is the truly touched one only 60% of the time (81% for whole objects on OakInk2).
+
+**Limits.** 12 sequences from 7 people; one person carries most of the all-frames gain and one goes the other way.
+
+---
+
 ## 2026-12-04: X-Ray rebuild. Noticing that the tracker has dropped the object, and registering again, gets back most of what can be got back
 
 About `xray-rebuild/`, not the glove. Numbers are **[bench]**. Full table: `xray-rebuild/xray-rebuild-project.md`, stage 4, "A 'lost' test and re-registration".

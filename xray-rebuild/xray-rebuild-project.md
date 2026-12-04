@@ -858,6 +858,51 @@ The start error itself at the last seen frame, stage 6 hand as it was, frame-wei
 
 **Proposed next for stage 5, in order of what the ceilings say each is worth:** (a) the slide's choice of distance: 118 to 85 mm is there to be had along the ray with nothing else changed, and it is the only gap in this section shown outside its interval. Not yet tried: fitting one depth correction per hand over the whole seen stretch instead of per frame, or sliding the wrist to where a hand of that size would sit given the contact. (b) Look at the handful of gross failures by eye (wrong hand, a hand at the image edge, or a bad label) and see whether something available at run time flags them; 4 departures are half the error. (c) Stage 4's held-object tracking, worth about 50 mm here and without which none of this reaches a real clip. (d) The same scripts on ARCTIC. (e) An image-based contact detector (candidates: 100DOH, Hands23, EgoHOS) and a release test are worth little on these numbers and wait. (f) A learned prior would have to beat about 90 to 125 mm on held frames, with object input, to earn its place.
 
+#### The "is holding" signal on ARCTIC: protocol (Proposed, 4 Dec 2026). Written before any number from it
+
+**Why.** Every holding number so far is from OakInk2. ARCTIC is the second dataset: other people, articulated objects held in two hands, a different head camera. The question is whether the same findings hold: the lock beats the resting constant on frames after a true hold, and no rule beats the constant over all unseen frames.
+
+**Setup.** The same script (`HOLD_ROOT=outputs/arctic-pilot pipeline/analysis/holding_signal.py`), nothing retuned by hand. The 12 ARCTIC pilot sequences that have a HaWoR body run, true object poses, HaWoR's hand after stage 6 (`clip_hawor_s6`, the clip the body run used). Thresholds and the logistic model are fitted with one subject held out at a time (7 subjects among these 12 sequences), in place of one scene. ARCTIC's object is two rigid halves, each its own object here, so a hand counts as holding the half it touches. The same definitions: contact under 30 mm, carried if the wrist stays within 50 mm in the object's frame.
+
+**Reported.** The script's rows as on OakInk2: the count of unseen hand-frames and departures, the share that follow a true hold, the ceilings (true decision with the true hand, with HaWoR's hand, with HaWoR's hand slid along its ray), and the fitted rules against the resting constant with intervals over sequences. Then the same with stage 4's estimated poses (`obj_pose_fp_true.npz`).
+
+**What would count.** "Agrees with OakInk2" if the true-decision lock with the slid hand beats the constant on frames after a true hold with an interval excluding zero. If unseen frames after a true hold are rare on ARCTIC (the hands are in view most of the time there), the test has little to say and that is the result.
+
+#### The "is holding" signal on ARCTIC: results (4 Dec 2026)
+
+All **[bench]**, `HOLD_ROOT=outputs/arctic-pilot python3 pipeline/analysis/holding_signal.py`, wrist error in mm in the camera frame. 12 sequences, 7 subjects, 4,944 unseen hand-frames, 323 departures. OakInk2's numbers from the 3 Dec results are beside them.
+
+| | OakInk2 (23 sequences) | ARCTIC (12 sequences) |
+|---|---|---|
+| Unseen hand-frames that follow a true hold | 13% | 32% |
+| Departures where the true hand is touching an object | 294 of 775 | 226 of 323 |
+| HaWoR's nearest object is that object | 239 | 136 |
+| Resting constant, all unseen frames | 270 | 364 |
+| Body candidate (OmniEgoCap), all unseen frames | 363 | 394 |
+| Lock, true decision, true hand, on frames after a true hold | 28 | 37 |
+| Lock, true decision, HaWoR's hand | 200 | 145 |
+| Lock, true decision, HaWoR's hand slid along its ray | 118 | 113 |
+| Resting constant on those frames | 246 | 354 |
+
+Fitted rules on ARCTIC (one subject held out at a time), lock from the slid hand, against the resting constant:
+
+| Rule | Precision | Recall | Frames after a true hold: rule against constant | All unseen frames against constant (95% over sequences) |
+|---|---|---|---|---|
+| Near after the slide | 55% | 59% | 104 against 374 | -57 (-109 to -10) |
+| Near + near again when next seen | 56% | 60% | 106 against 374 | -58 (-104 to -18) |
+| Logistic, all features | 53% | 58% | 118 against 374 | 313 against 364 |
+| Near after the slide, stage 4's poses (true depth, one registration) | 51% | 54% | 112 against 361 | -57 (-104 to -12) |
+
+What this says:
+
+1. **The OakInk2 finding holds on a second dataset.** With the true decision and the slid hand, the lock gives 113 mm against 354 for the constant on frames after a true hold (difference -241, interval -302 to -192). The mean slid-hand error is the same on both datasets (118 and 113 mm), though the medians differ (51 and 87 mm): OakInk2 has a few gross failures over a small typical error, ARCTIC a larger typical error.
+2. **On ARCTIC a fitted rule also wins over all unseen frames**, which it did not on OakInk2 (257 against 270, interval -31 to +4). The reason is the mix, not a better rule: a third of ARCTIC's unseen frames follow a hold, against an eighth on OakInk2. Precision is no better (51 to 59% across the rules, against 55 to 82% on OakInk2). The simplest rule, "near after the slide", does as well as any; the extra features add nothing here.
+3. **The object-choice step is weaker on ARCTIC**: HaWoR's nearest object is the truly touched one at 136 of 226 holds (60%), against 239 of 294 (81%) on OakInk2. ARCTIC's object is two halves a few centimetres apart, so the wrong half is often nearest. Locking to the wrong half of the same object costs little while the object is closed and more when it is being opened. Not split out here.
+4. **With stage 4's estimated poses the rule keeps its gain on ARCTIC** (-57 mm, interval -104 to -12), where it did not on OakInk2. Those poses are from true depth (5 mm median error on ARCTIC), so this shows the lock tolerates stage 4's error when depth is good; it says nothing about estimated depth.
+5. **Limits.** 12 sequences, 7 subjects, and one subject (02) carries about -170 mm of the all-frames gain while subject 04 goes the other way (+5 to +77 mm depending on the rule). The interval is over sequences and is wide for that reason.
+
+**Where this leaves stage 5 (Proposed).** The lock from the slid hand is the default fill after a hold, on two datasets. What remains of its error is about 115 mm on both, against about 30 to 40 mm with the true hand, so the hand's position at the last seen frame is the limit, not the holding decision or the object pose. That is the verdict the stage 5 order asked for, pending the rerun on OakInk2 with the improved object poses.
+
 ### Stage 6: global solve
 
 - **In:** everything above. **Out:** one smooth, consistent trajectory for hands, body, camera and objects.
