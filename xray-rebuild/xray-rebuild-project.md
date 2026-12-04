@@ -190,6 +190,32 @@ Each stage: what goes in, what comes out, how it is built, how it is checked, wh
 - **Check:** camera trajectory error on ARCTIC, whose egocentric camera carries mocap markers [src: research/occlusion-datasets.md]. OakInk2 and TACO also record an egocentric camera beside mocap; whether OakInk2 ships its camera pose is not confirmed. HOT3D later (see stage E).
 - **Risk:** egocentric video is mostly hands and moving objects close to the lens. SLAM needs static background. Hands and held objects must be masked out before SLAM. DROID-SLAM has no mask input. HaWoR masks hands only, from its own camera-frame MANO fit. ViPE masks the classes it is prompted with [src: candidates doc, read 30 Nov 2026]. **Proposed:** a mask step (0b) that needs no camera pose runs before stage 1. Only the 3D parts of stages 2 and 4 need the camera, so this is not circular. See "Why masks come before SLAM" in [xray-rebuild-pipeline.md](xray-rebuild-pipeline.md).
 
+#### Camera-path candidates, small sweep: protocol (Proposed, 4 Dec 2026). Written before any candidate's number
+
+**Why.** HaWoR's built-in SLAM is the only camera path tried. It meets spec row 1.1's bar (path error under 30 mm after a rigid fit, scale within 0.8 to 1.2) on 18 of 23 OakInk2 sequences and 4 of 15 on ARCTIC. The user's instruction (4 Dec): a very small sweep over the candidates first, then the full set on the winner only.
+
+**Sequences, fixed before any candidate ran.** OakInk2 `scene_01__A004_69606b9b` (every gravity method failed there) and `scene_04__A005_a669eecc` (it worked); ARCTIC `s08__box_use_02` (HaWoR's scale farthest from 1, at 0.105) and `s02__notebook_use_01` (nearest, 1.07).
+
+**Candidates [src: each repo's README, read 4 Dec 2026 through a summarising fetch; exact wording to be checked where it matters].**
+
+| Candidate | Licence | Known focal length | Metric scale | Install |
+|---|---|---|---|---|
+| HaWoR's SLAM (DROID-SLAM with Metric3D for scale) | as HaWoR | passed in | from Metric3D | done |
+| ViPE (`nvidia-vipe` on PyPI) | Code Apache-2.0; some weights non-commercial | no documented flag; it estimates intrinsics | "near-metric", from its depth model (MoGe-2 by default) | pip, with extensions compiled against CUDA 12.8 |
+| DROID-SLAM | BSD-3-Clause | `--calib` file | not claimed | compiles lietorch, pytorch_scatter and its backends |
+| VGGT | Code commercial-friendly, original checkpoint non-commercial | predicted, not an input | not stated | pip only; whether the checkpoint is gated is not clear from the README |
+| MegaSaM | Apache-2.0 | only an option to optimise focal | not stated | pinned to CUDA 11.8 and PyTorch 2.0.1, weights from Google Drive |
+
+None documents a way to pass masks for moving things. DROID-SLAM alone is HaWoR's SLAM without its scale step, so it is run only if time allows. A candidate that cannot be made to run in half a day is dropped and recorded as such.
+
+**Input to each:** the video (or its frames) and, where the candidate takes it, the focal length. Nothing else.
+
+**Scored** with `pipeline/eval_camera.py` on the same four sequences: path error after a rigid fit, path error after a fit with scale, the fitted scale, relative rotation error, share of frames with a pose; seconds per 1,000 frames; gravity from the feature-track plane on that path only for the winner.
+
+**HaWoR's row on these four** [bench]: rigid error 25, 4, 249 and 8 mm; scale 0.90, 0.94, 0.105 and 1.07. Bar met on 3 of 4; the miss is `s08__box_use_02`.
+
+**Winner.** Meets the bar on the most of the four; ties go to the lower error after the fit with scale. Four sequences cannot separate close candidates, so two within noise both go to the full set.
+
 ### Stage 2: per-frame hand observations
 
 - **In:** video, camera. **Out:** per frame and per hand: MANO parameters, 21 2D keypoints with confidence, a visibility score, left/right identity kept consistent over the clip, and an observed/inferred flag.
@@ -1399,6 +1425,7 @@ All **[bench]**, `python3 pipeline/end_to_end.py <pose file>`, 23 sequences, 35,
 | HaWoR as released, its infiller | 290 / 265 / 197 | 134 | 782 | - |
 | HaWoR, blend fill | 286 / 261 / 171 | 120 | 782 | - |
 | **(a) The chain, object poses with no depth** | 195 / 172 / 167 | 117 | 430 | 0.0% of frames |
+| (a) The chain, object poses with Metric3D depth | 196 / 174 / 169 | 118 | 432 | 1.5% |
 | (b) The chain, object poses from drawn depth | 198 / 174 / 168 | 117 | 441 | 1.2% |
 
 Chain (a) against HaWoR as released, same frames: -98 mm (95% interval over sequences -153 to -58); against the blend fill: -90 (-159 to -43).
@@ -1415,7 +1442,7 @@ One stage replaced by ground truth, variant (b) (variant (a) gives the same pict
 | Decision and object poses | 188 | -9 (-16 to -3) | 108 | 428 |
 | Hand, object poses and decision | 107 | -90 (-115 to -72) | 25 | 355 |
 
-Stage 4 on these frames: no depth, centre error median 191 mm, 23% of object-frames within 20 mm; drawn depth, median 6 mm, 70% within 20 mm.
+Stage 4 on these frames: no depth, centre error median 191 mm, 23% of object-frames within 20 mm; Metric3D depth, median 155 mm, 8% within 20 mm; drawn depth, median 6 mm, 70% within 20 mm.
 
 What this says:
 
