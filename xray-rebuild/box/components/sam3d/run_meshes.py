@@ -1,0 +1,63 @@
+"""Stage 4.3: a mesh in metres for each handled object, from one frame of the clip. SAM 3D Objects.
+
+    CONDA_PREFIX=~/xray/envs/sam3d PATH=~/xray/envs/sam3d/bin:$PATH ~/xray/envs/sam3d/bin/python box/components/sam3d/run_meshes.py \
+        <sequence folder> --masks obj_masks_found.npz [--depth depth_metric3d.npz] [--gt]
+
+Per object in --masks (N, T, H, W):
+  * The frame: among frames where the mask does not touch the image border, the one with the largest mask.
+  * SAM 3D Objects gets that frame and mask. With --depth it also gets a pointmap built from that
+    depth map and the clip's intrinsics (so its layout is in our metres); without, it uses its own depth model.
+  * Its mesh comes in a unit box; its layout `scale` (one number per axis) puts it in the pointmap's
+    units. The mesh is written scaled by that, as <sequence>/meshes/<id>/mesh.obj, where id is found_<n>.
+Writes <sequence>/objects_found.json for the MegaPose step ([{id, mesh, mesh_units, frame, scale, extents_m}]).
+Intrinsics: gt.npz's cam_K if present, else inputs.json's K (fx fy cx cy). --gt prints each mesh's
+sorted box extents against the true mesh's, matching found objects to true ones by mask overlap with
+the true first-frame prompts (obj_prompts.npz); it reads ground truth for that printout only.
+"""
+import argparse, json, os, sys
+import cv2, numpy as np, torch
+
+ap = argparse.ArgumentParser(); ap.add_argument("seq"); ap.add_argument("--masks", default="obj_masks_found.npz"); ap.add_argument("--depth", default="")
+ap.add_argument("--gt", action="store_true"); ap.add_argument("--mesh_root", default=os.path.expanduser("~/xray/datasets/oakink2/_x_object_raw/object_raw/align_ds"))
+a = ap.parse_args(); d = os.path.abspath(a.seq.rstrip("/"))
+repo = os.path.expanduser("~/xray/src/sam-3d-objects"); os.chdir(repo); sys.path.append("notebook")
+from inference import Inference  # noqa: E402
+inf = Inference("checkpoints/hf/pipeline.yaml", compile=False)
+M = np.load(d + "/" + a.masks)["masks"]; N, T, H, W = M.shape
+if os.path.exists(d + "/gt.npz"):
+    K = np.load(d + "/gt.npz")["cam_K"][0]
+else:
+    fx, fy, cx, cy = json.load(open(d + "/inputs.json"))["K"]; K = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1.0]])
+D = np.load(d + "/" + a.depth) if a.depth else None
+objs = []
+for i in range(N):
+    area = M[i].sum((1, 2)).astype(float)
+    edge = M[i, :, 0].any(1) | M[i, :, -1].any(1) | M[i, :, :, 0].any(1) | M[i, :, :, -1].any(1)
+    area[edge] *= 0.25                                     # a cut-off view is a last resort
+    t = int(area.argmax())
+    if area[t] < 300:
+        print("object %d: no usable frame" % i); continue
+    img = cv2.cvtColor(cv2.imread("%s/video/extracted_images/%04d.jpg" % (d, t)), cv2.COLOR_BGR2RGB)
+    pm = None
+    if D is not None:
+        z = cv2.resize(D["depth"][t].astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+        u, v = np.meshgrid(np.arange(W), np.arange(H))
+        # pytorch3d camera convention: x to the left, y up, z forward
+        pm = torch.from_numpy(np.stack([-(u - K[0, 2]) / K[0, 0] * z, -(v - K[1, 2]) / K[1, 1] * z, z], -1).astype(np.float32))
+    out = inf(img, M[i, t], seed=42, pointmap=pm)
+    s = out["scale"].flatten().float().cpu().numpy(); g = out["glb"]; V = np.asarray(g.vertices) * s
+    os.makedirs("%s/meshes/found_%d" % (d, i), exist_ok=True); import trimesh
+    m = trimesh.Trimesh(V, g.faces, visual=g.visual, process=False); m.export("%s/meshes/found_%d/mesh.obj" % (d, i))
+    ext = np.sort(V.max(0) - V.min(0))[::-1]
+    objs.append(dict(id="found_%d" % i, index=i, mesh="meshes/found_%d/mesh.obj" % i, mesh_units="m", frame=t, scale=s.tolist(), extents_m=ext.tolist(),
+                     translation=out["translation"].flatten().float().cpu().numpy().tolist(), rotation_wxyz=out["rotation"].flatten().float().cpu().numpy().tolist()))
+    print("object %d: frame %d, mask %d px, scale %.3f, extents %s m, %d vertices" % (i, t, M[i, t].sum(), s[0], np.round(ext, 3).tolist(), len(V)), flush=True)
+json.dump(objs, open(d + "/objects_found.json", "w"), indent=1)
+if a.gt:
+    import glob, trimesh
+    og = np.load(d + "/obj_gt.npz", allow_pickle=True); pr = np.load(d + "/obj_prompts.npz")
+    for o in objs:
+        f = pr["frame"]; iou = [(M[o["index"], f[j]] & pr["masks"][j]).sum() / max((M[o["index"], f[j]] | pr["masks"][j]).sum(), 1) if f[j] >= 0 else 0 for j in range(len(f))]
+        j = int(np.argmax(iou)); p = og["obj_points"][j]; te = np.sort(p.max(0) - p.min(0))[::-1]
+        print("%s -> true %s (mask overlap %.2f): extents %s against true %s m, ratio of the longest %.2f" % (o["id"], og["obj_ids"][j], iou[j], np.round(o["extents_m"], 3).tolist(), np.round(te, 3).tolist(), o["extents_m"][0] / te[0]))
+print("peak GPU %.1f GB" % (torch.cuda.max_memory_allocated() / 1e9))

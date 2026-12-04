@@ -10,7 +10,8 @@ SRC="$XRAY_HOME/src/sam-3d-objects"
 [ -d "$SRC" ] || git clone https://github.com/facebookresearch/sam-3d-objects.git "$SRC"
 cd "$SRC"
 [ -d "$ENV" ] || "$M" env create -y -p "$ENV" -f environments/default.yml
-export PATH="$ENV/bin:$PATH" CUDA_HOME="$ENV" TORCH_CUDA_ARCH_LIST="8.0"
+export PATH="$ENV/bin:$PATH" CUDA_HOME="$ENV" TORCH_CUDA_ARCH_LIST="8.0" FORCE_CUDA=1
+export CPATH="$ENV/targets/x86_64-linux/include:${CPATH:-}"      # where conda puts the CUDA headers
 # pip's resolver backtracks for hours on these pins; uv resolves them in seconds. The doc's second index
 # (pypi.ngc.nvidia.com) no longer resolves and is left out.
 # nvidia-pyindex only registers that dead index and does not build under uv: dropped from the requirements
