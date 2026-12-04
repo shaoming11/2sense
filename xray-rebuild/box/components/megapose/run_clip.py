@@ -37,6 +37,7 @@ ap.add_argument("--out", required=True)
 ap.add_argument("--model", default="megapose-1.0-RGB-multi-hypothesis")
 ap.add_argument("--min_px", type=int, default=300)
 ap.add_argument("--max_frames", type=int, default=0)
+ap.add_argument("--stride", type=int, default=1, help="estimate on every Nth frame; the others hold no pose (stage 6.6 fills between them)")
 a = ap.parse_args()
 
 info = NAMED_MODELS[a.model]
@@ -58,7 +59,7 @@ P = np.full((N, masks.shape[1], 4, 4), np.nan)
 reg = np.zeros((N, masks.shape[1]), bool)
 t0 = time.time()
 n_est = 0
-for t in range(T):
+for t in range(0, T, a.stride):
     dets, who = [], []
     for i in range(N):
         m = masks[i, t]

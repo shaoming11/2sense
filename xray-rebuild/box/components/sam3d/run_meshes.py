@@ -9,7 +9,8 @@ Per object in --masks (N, T, H, W):
     depth map and the clip's intrinsics (so its layout is in our metres); without, it uses its own depth model.
   * Its mesh comes in a unit box; its layout `scale` (one number per axis) puts it in the pointmap's
     units. The mesh is written scaled by that, as <sequence>/meshes/<id>/mesh.obj, where id is found_<n>.
-Writes <sequence>/objects_found.json for the MegaPose step ([{id, mesh, mesh_units, frame, scale, extents_m}]).
+Writes <sequence>/objects_found.json for the MegaPose step, obj_masks_meshed.npz (the masks of the objects that got a
+mesh, in that order) and obj_points.npz (4,000 surface points per mesh) ([{id, mesh, mesh_units, frame, scale, extents_m}]).
 Intrinsics: gt.npz's cam_K if present, else inputs.json's K (fx fy cx cy). --gt prints each mesh's
 sorted box extents against the true mesh's, matching found objects to true ones by mask overlap with
 the true first-frame prompts (obj_prompts.npz); it reads ground truth for that printout only.
@@ -29,7 +30,7 @@ if os.path.exists(d + "/gt.npz"):
 else:
     fx, fy, cx, cy = json.load(open(d + "/inputs.json"))["K"]; K = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1.0]])
 D = np.load(d + "/" + a.depth) if a.depth else None
-objs = []
+objs = []; pts = []
 for i in range(N):
     area = M[i].sum((1, 2)).astype(float)
     edge = M[i, :, 0].any(1) | M[i, :, -1].any(1) | M[i, :, :, 0].any(1) | M[i, :, :, -1].any(1)
@@ -47,12 +48,21 @@ for i in range(N):
     out = inf(img, M[i, t], seed=42, pointmap=pm)
     s = out["scale"].flatten().float().cpu().numpy(); g = out["glb"]; V = np.asarray(g.vertices) * s
     os.makedirs("%s/meshes/found_%d" % (d, i), exist_ok=True); import trimesh
-    m = trimesh.Trimesh(V, g.faces, visual=g.visual, process=False); m.export("%s/meshes/found_%d/mesh.obj" % (d, i))
+    F = np.asarray(g.faces)
+    if len(F) > 20000:                                     # MegaPose renders the mesh hundreds of times per frame: 20,000 faces is plenty
+        import open3d as o3d
+        om = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(V), o3d.utility.Vector3iVector(F)).simplify_quadric_decimation(20000)
+        V, F = np.asarray(om.vertices), np.asarray(om.triangles)
+    m = trimesh.Trimesh(V, F, process=False); m.export("%s/meshes/found_%d/mesh.obj" % (d, i))        # vertex colours are dropped (panda3d reads .obj without them)
+    g.export("%s/meshes/found_%d/sam3d.glb" % (d, i)); pts.append(np.asarray(trimesh.sample.sample_surface(m, 4000, seed=0)[0]))
     ext = np.sort(V.max(0) - V.min(0))[::-1]
     objs.append(dict(id="found_%d" % i, index=i, mesh="meshes/found_%d/mesh.obj" % i, mesh_units="m", frame=t, scale=s.tolist(), extents_m=ext.tolist(),
                      translation=out["translation"].flatten().float().cpu().numpy().tolist(), rotation_wxyz=out["rotation"].flatten().float().cpu().numpy().tolist()))
     print("object %d: frame %d, mask %d px, scale %.3f, extents %s m, %d vertices" % (i, t, M[i, t].sum(), s[0], np.round(ext, 3).tolist(), len(V)), flush=True)
 json.dump(objs, open(d + "/objects_found.json", "w"), indent=1)
+keep = [o["index"] for o in objs]          # the later steps want masks and points in the order of objects_found.json
+np.savez_compressed(d + "/obj_masks_meshed.npz", masks=M[keep], index=np.array(keep))
+np.savez_compressed(d + "/obj_points.npz", obj_points=np.array(pts), obj_ids=np.array([o["id"] for o in objs]))
 if a.gt:
     import glob, trimesh
     og = np.load(d + "/obj_gt.npz", allow_pickle=True); pr = np.load(d + "/obj_prompts.npz")

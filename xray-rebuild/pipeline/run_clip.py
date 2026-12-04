@@ -87,7 +87,7 @@ def write_points(clip, inp):
                         obj_ids=np.array([str(o.get("id", i)) for i, o in enumerate(objs)]))
 
 
-def steps(clip, inp, outline):
+def steps(clip, inp, masked_slam=True, pose_stride=3):
     K = inp.get("K")
     fx = K[0] if K else None
     mano = inp.get("mano_dir", "")
@@ -99,72 +99,106 @@ def steps(clip, inp, outline):
     body_dir = "body_in"                                     # in the clip folder; the body step copies it for OmniEgoCap
     box_body = os.path.join(SCRATCH, "body_in", name, "raw")
     objs_json = os.path.join(clip, "inputs.json")
-    s6 = "clip_hawor_s6m" if outline else "clip_hawor_s6"
-    s6_args = ["--masks", "hand_masks_sam2.npz", "--boxes", "clip_hawor/check_det_boxes.npz"] if outline else []
+
+    h23 = os.path.join(XRAY_HOME, "envs", "hands23", "bin", "python")
+    s3d_env = os.path.join(XRAY_HOME, "envs", "sam3d")
+    s3d = ["env", "CONDA_PREFIX=" + s3d_env, "CUDA_HOME=" + s3d_env, "PATH=%s/bin:%s" % (s3d_env, os.environ.get("PATH", "")), s3d_env + "/bin/python"]
+    rtmw = os.path.join(XRAY_HOME, "envs", "rtmw", "bin", "python")
+    comp = os.path.join(XR, "box", "components")
+    hc = "clip_hawor_m" if masked_slam else "clip_hawor"       # the HaWoR clip the later steps read
+    s6 = hc + "_s6g"
+    betas = inp.get("hand_betas")
+    s6_args = ["--masks", "hand_masks_sam2.npz", "--boxes", hc + "/check_det_boxes.npz"] + (["--betas", str(betas)] if betas else [])
+    prior = inp.get("prior_ckpt") or os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "checkpoints", "prior", "arctic_a.pt")
+    mega_env = "HAPPYPOSE_DATA_DIR=" + os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "weights", "megapose")
+    cam_h = inp.get("camera_height_m")
 
     return [
-        absent("masks_to_slam", ["0b.3"], "not built: HaWoR's SLAM masks hands only"),
-        absent("intrinsics", ["1.2"], "not built: K is given in inputs.json"),
+        Step("intrinsics", ["1.2"], "given", [], keys=["K"], build=lambda: "skip",
+             note="the spec's default: K measured once (checkerboard). The alternative, MoGe's estimate "
+                  "(box/components/sam3d/intrinsics_moge.py), was 38% off on the tuning clip and is not used"),
         Step("hawor", ["1.1", "1.4", "2.1", "2.3"], "box: HaWoR container", ["clip_hawor/clip.npz"],
              needs=["video.mp4"], keys=["K"], note="HaWoR uses one focal length (fx) and the image centre",
              build=lambda: None if wp is None else [
                  [hw, "xvfb-run", "-a", "python", "/xray/hawor/demo_headless.py", "--video_path", wp + "/video.mp4",
                   "--img_focal", str(fx), "--vis_mode", "cam"],
-                 [hw, "python", "/xray/hawor/to_clip.py", "--seq_folder", wp + "/video", "--out", wp + "/clip_hawor", "--focal_given"]]),
-        absent("metric_depth", ["1.3"], "not used by the default chain; every candidate misses the bar"),
+                 [hw, "python", "/xray/hawor/to_clip.py", "--seq_folder", wp + "/video", "--out", wp + "/clip_hawor", "--focal_given"],
+                 ["sudo", "chown", "-R", "%d:%d" % (os.getuid(), os.getgid()), "video", "clip_hawor"]]),
+        Step("find_objects", ["4.1", "0b.2", "4.2"], "box: hands23 and sam2 envs", ["obj_masks_found.npz"], needs=[FRAMES],
+             note="Hands23 on every third frame; its touched-object masks prompt SAM 2, one track per object",
+             build=lambda: [["bash", "-c", "cd %s && %s %s %s --stride 3" % (shlex.quote(os.path.join(XRAY_HOME, "src", "hands23_detector")), h23,
+                                                                          os.path.join(comp, "hands23", "run_seq.py"), shlex.quote(clip))],
+                            [sam2, os.path.join(comp, "sam2", "discover_objects.py"), clip]]),
+        Step("masks_to_slam", ["0b.3"], "box: HaWoR container", ["clip_hawor_m/clip.npz"],
+             needs=["clip_hawor/clip.npz", "obj_masks_found.npz"] if masked_slam else [], keys=["K"],
+             note="hands, a forearm band and the found objects are hidden from SLAM; off with --no-masked-slam",
+             build=lambda: [[os.path.join(comp, "hawor", "run_masked.sh"), clip, str(fx), "--obj", "obj_masks_found.npz"]] if masked_slam else "skip"),
         Step("kp2d", ["2.2"], "cpu", ["kp2d_mediapipe.npz"], needs=["video.mp4"],
              build=lambda: [[PY, os.path.join(PIPE, "kp2d_mediapipe.py"), "--video", "video.mp4", "--out", "kp2d_mediapipe.npz"]]),
-        Step("hand_masks", ["0b.1"], "box: sam2 env", ["hand_masks_sam2.npz"],
-             needs=["clip_hawor/check_det_boxes.npz", FRAMES] if outline else [], note="used only with --outline (row 6.2)",
-             build=lambda: [[sam2, os.path.join(XR, "box", "components", "sam2", "hand_masks.py"), "--frames", FRAMES,
-                             "--boxes", "clip_hawor/check_det_boxes.npz", "--out", "hand_masks_sam2.npz"]] if outline else "skip"),
-        Step("stage6", ["6.1"] + (["6.2"] if outline else []), "cpu", [s6 + "/clip.npz"],
-             needs=["clip_hawor/clip.npz", "kp2d_mediapipe.npz"] + (["hand_masks_sam2.npz"] if outline else []), keys=["mano_dir"],
-             build=lambda: [[PY, os.path.join(PIPE, "stage6_hands.py"), "--clip", "clip_hawor", "--kp2d", "kp2d_mediapipe.npz",
+        Step("hand_masks", ["0b.1"], "box: sam2 env", ["hand_masks_sam2.npz"], needs=[hc + "/check_det_boxes.npz", FRAMES],
+             build=lambda: [[sam2, os.path.join(comp, "sam2", "hand_masks.py"), "--frames", FRAMES,
+                             "--boxes", hc + "/check_det_boxes.npz", "--out", "hand_masks_sam2.npz"]]),
+        Step("stage6", ["6.1", "6.2", "6.3"], "cpu", [s6 + "/clip.npz"],
+             needs=[hc + "/clip.npz", "kp2d_mediapipe.npz", "hand_masks_sam2.npz"], keys=["mano_dir"],
+             note="outline term on; with hand_betas in inputs.json the hand's measured shape is held fixed so the outline sets distance (6.3)",
+             build=lambda: [[PY, os.path.join(PIPE, "stage6_hands.py"), "--clip", hc, "--kp2d", "kp2d_mediapipe.npz",
                              "--mano", mano, "--out", s6] + s6_args]),
-        Step("gravity", ["1.5"], "cpu", ["gravity_tracks.npz"], needs=["video.mp4", s6 + "/clip.npz"],
-             note="the clip stays in its SLAM frame; the body step applies this fit",
+        Step("gravity", ["1.5", "1.6", "1.7"], "cpu", ["gravity_tracks.npz"], needs=["video.mp4", s6 + "/clip.npz"],
+             note="one fit gives up, the floor below the plane when the floor is seen (1.6) and the bad-fit flag (1.7)",
              build=lambda: [[PY, os.path.join(PIPE, "gravity_tracks.py"), "--video", "video.mp4", "--clip", s6,
                              "--out", "gravity_tracks.npz"]]),
-        absent("floor", ["1.6"], "not built: camera_height_m is given in inputs.json"),
-        absent("bad_fit_flag", ["1.7"], "not built"),
+        Step("support_surfaces", ["4.5"], "cpu", ["support.npz"], needs=["gravity_tracks.npz"],
+             build=lambda: [[PY, os.path.join(PIPE, "support_surfaces.py"), "--tracks", "gravity_tracks.npz", "--out", "support.npz"]]),
+        Step("metric_depth", ["1.3"], "box: HaWoR container, then cpu", ["depth_metric3d_rs.npz"], needs=[FRAMES, "gravity_tracks.npz"], keys=["K"],
+             note="Metric3D per frame, rescaled per frame against the feature-track points",
+             build=lambda: None if wp is None else [
+                 [hw, "python", "/xray/hawor/save_depth.py", "--frames", wp + "/" + FRAMES, "--K"] + [str(k) for k in K] + ["--out", wp + "/depth_metric3d.npz"],
+                 ["sudo", "chown", "%d:%d" % (os.getuid(), os.getgid()), "depth_metric3d.npz"],
+                 [PY, os.path.join(PIPE, "depth_rescale.py"), ".", "--clip", s6, "--tracks", "gravity_tracks.npz"]]),
         absent("left_right", ["2.5"], "not scored: HaWoR's own assignment is kept"),
-        absent("find_objects", ["4.1"], "not built: object boxes are given in inputs.json"),
-        absent("mesh", ["4.3"], "not built: meshes are given in inputs.json"),
-        Step("obj_masks", ["0b.2", "4.2"], "box: sam2 env", ["obj_masks_sam2.npz"], needs=[FRAMES], keys=["objects"],
-             build=lambda: [[sam2, os.path.join(XR, "box", "components", "sam2", "object_masks_boxes.py"), "--frames", FRAMES,
-                             "--objects", objs_json, "--out", "obj_masks_sam2.npz"]]),
-        Step("obj_points", ["4.3 (given meshes)"], "cpu", ["obj_points.npz"], keys=["objects"], build=lambda: "points"),
-        Step("obj_pose", ["4.4"], "box: megapose env", ["obj_pose_megapose_rgb.npz"], needs=[FRAMES, "obj_masks_sam2.npz"],
-             keys=["objects", "K"], note="MegaPose colour only, the spec's first-to-run default; the measured end-to-end number used FoundationPose without depth",
-             build=lambda: [["env", "HAPPYPOSE_DATA_DIR=" + os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "weights", "megapose"),
-                             mega, os.path.join(XR, "box", "components", "megapose", "run_clip.py"), "--frames", FRAMES,
-                             "--K"] + [str(k) for k in (K or [])] + ["--objects", objs_json, "--masks", "obj_masks_sam2.npz",
-                                                                    "--out", "obj_pose_megapose_rgb.npz"]]),
-        absent("support_surfaces", ["4.5"], "not built"),
-        Step("stage5", ["5.1", "5.2", "5.3", "5.4"], "cpu", ["clip_final/clip.npz"],
+        Step("mesh", ["4.3"], "box: sam3d env", ["objects_found.json", "obj_masks_meshed.npz", "obj_points.npz"],
+             needs=["obj_masks_found.npz", "depth_metric3d_rs.npz"],
+             note="SAM 3D Objects on one frame per object, sized by the rescaled depth",
+             build=lambda: [s3d + [os.path.join(comp, "sam3d", "run_meshes.py"), clip, "--masks", "obj_masks_found.npz", "--depth", "depth_metric3d_rs.npz"]]),
+        Step("obj_pose", ["4.4"], "box: megapose env", ["obj_pose_megapose_rgb.npz"], needs=[FRAMES, "obj_masks_meshed.npz", "objects_found.json"],
+             keys=["K"], note="MegaPose colour only on every --pose-stride-th frame",
+             build=lambda: [["env", mega_env, mega, os.path.join(comp, "megapose", "run_clip.py"), "--frames", FRAMES,
+                             "--K"] + [str(k) for k in (K or [])] + ["--objects", "objects_found.json", "--masks", "obj_masks_meshed.npz",
+                                                                    "--out", "obj_pose_megapose_rgb.npz", "--stride", str(pose_stride)]]),
+        Step("stage5", ["5.1", "5.2", "5.3", "5.4"], "cpu", ["clip_s5/clip.npz"],
              needs=[s6 + "/clip.npz", "obj_pose_megapose_rgb.npz", "obj_points.npz"],
              note="constants from %s; they were learned on OakInk2" % os.path.relpath(PARAMS, XR),
              build=lambda: [[PY, os.path.join(PIPE, "stage5_fill.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz",
-                             "--points", "obj_points.npz", "--params", PARAMS, "--out", "clip_final"]]),
-        absent("contact_labels", ["5.5"], "not built"),
-        absent("motion_prior", ["5.6"], "not built (in scope); the resting constant fills empty hands"),
-        Step("body_inputs", ["3.1 inputs"], "cpu", [os.path.join(body_dir, "traj.npz")],
-             needs=["video.mp4", s6 + "/clip.npz"], keys=["cam_to_head", "camera_height_m"],
-             build=lambda: [[PY, os.path.join(PIPE, "body_inputs_raw.py"), "--video", "video.mp4", "--clip", s6,
-                             "--calib", str(inp.get("cam_to_head")), "--camera_height_m", str(inp.get("camera_height_m")),
-                             "--out", body_dir]]),
+                             "--points", "obj_points.npz", "--params", PARAMS, "--out", "clip_s5"]]),
+        Step("motion_prior", ["5.6"], "cpu (torch)", ["clip_prior/clip.npz"], needs=["clip_s5/clip.npz", "gravity_tracks.npz", prior],
+             note="the empty-hand unseen frames (the resting constant's) are replaced by the learned prior's sample",
+             build=lambda: [[PY, os.path.join(PIPE, "prior_fill.py"), "--clip", "clip_s5", "--gravity", "gravity_tracks.npz",
+                             "--poses", "obj_pose_megapose_rgb.npz", "--ckpt", prior, "--out", "clip_prior"]]),
+        Step("objects_in_solve", ["6.6", "6.5"], "cpu", ["obj_pose_s6.npz", "clip_final/clip.npz"], needs=["clip_prior/clip.npz", "obj_pose_megapose_rgb.npz", "objects_found.json"],
+             note="object paths cleaned and smoothed, held still while untouched; hands pushed out of objects",
+             build=lambda: [[PY, os.path.join(PIPE, "stage6_objects.py"), "--clip", "clip_prior", "--poses", "obj_pose_megapose_rgb.npz",
+                             "--meshes", "objects_found.json", "--out_poses", "obj_pose_s6.npz", "--out_clip", "clip_final"]]),
+        Step("contact_labels", ["5.5"], "cpu", ["contact_labels.npz"], needs=["clip_final/clip.npz", "obj_pose_s6.npz", "obj_points.npz"],
+             build=lambda: [[PY, os.path.join(PIPE, "contact_labels.py"), "--clip", "clip_final", "--poses", "obj_pose_s6.npz",
+                             "--points", "obj_points.npz", "--out", "contact_labels.npz"]]),
+        Step("body_inputs", ["3.1 inputs", "1.6"], "cpu", [os.path.join(body_dir, "traj.npz")],
+             needs=["video.mp4", "clip_final/clip.npz"], keys=["cam_to_head"],
+             note="camera height: the floor of 1.6 when the fit saw one, else camera_height_m from inputs.json, else 1.5 m assumed",
+             build=lambda: [[PY, os.path.join(PIPE, "body_inputs_raw.py"), "--video", "video.mp4", "--clip", "clip_final",
+                             "--calib", str(inp.get("cam_to_head")), "--camera_height_m", str(cam_h if cam_h else 1.5),
+                             "--floor_from", "gravity_tracks.npz", "--out", body_dir]]),
         Step("body", ["3.1", "3.2"], "box: OmniEgoCap container", [os.path.join(body_dir, "joints.npz")],
              needs=[os.path.join(body_dir, "traj.npz")],
              build=lambda: [["mkdir", "-p", box_body], ["cp", "-R", body_dir + "/.", box_body],
                             [os.path.join(XR, "box", "components", "omniegocap", "run_body.sh")],
                             ["cp", os.path.join(box_body, "joints.npz"), os.path.join(box_body, "smplh.npz"), body_dir + "/"]]),
-        absent("elbows_from_image", ["3.3"], "not built"),
+        Step("elbows_2d", ["3.3 input"], "box: rtmw env", ["elbows2d.npz"], needs=[FRAMES, "clip_final/clip.npz"],
+             build=lambda: [[rtmw, os.path.join(comp, "rtmw", "run_elbows.py"), clip, "--clip", "clip_final"]]),
+        Step("wrist_body_tie", ["6.4", "3.3"], "cpu", ["body_tied.npz"], needs=[os.path.join(body_dir, "joints.npz"), "elbows2d.npz", "clip_final/clip.npz"],
+             note="the body's wrists go to the hand solve's; elbows re-solved, towards the image elbow when it was detected",
+             build=lambda: [[PY, os.path.join(PIPE, "wrist_body_tie.py"), "--clip", "clip_final", "--body", os.path.join(body_dir, "joints.npz"),
+                             "--frame", os.path.join(body_dir, "frame.npz"), "--elbows2d", "elbows2d.npz", "--out", "body_tied.npz"]]),
         absent("unseen_wrists_from_body", ["3.4"], "decided: not used"),
-        absent("hand_depth", ["6.3"], "not built: the largest open error"),
-        absent("wrist_body_tie", ["6.4"], "not built"),
-        absent("contact_penetration", ["6.5"], "not built"),
-        absent("objects_in_solve", ["6.6"], "not built"),
     ]
 
 
@@ -179,7 +213,8 @@ def main():
     ap.add_argument("--from", dest="start", default="", help="start at this step")
     ap.add_argument("--force", action="store_true", help="rerun steps whose outputs exist")
     ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--outline", action="store_true", help="stage 6 with the SAM 2 outline term (row 6.2; its bar is not yet accepted)")
+    ap.add_argument("--no-masked-slam", action="store_true", help="skip row 0b.3: later steps read HaWoR's first run")
+    ap.add_argument("--pose-stride", type=int, default=3, help="MegaPose on every Nth frame (about 2.5 s per object per frame)")
     ap.add_argument("--steps", action="store_true", help="list the steps and exit")
     a = ap.parse_args()
 
@@ -188,7 +223,7 @@ def main():
     if a.clip:
         with open(os.path.join(clip, "inputs.json")) as f:
             inp = json.load(f)
-    S = steps(clip, inp, a.outline)
+    S = steps(clip, inp, not a.no_masked_slam, a.pose_stride)
     if a.steps or not a.clip:
         for s in S:
             print("%-24s rows %-22s %-28s %s" % (s.name, ",".join(s.rows), s.where, s.note if s.build is None else ", ".join(s.outputs)))

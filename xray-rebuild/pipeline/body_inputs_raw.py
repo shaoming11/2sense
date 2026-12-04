@@ -27,6 +27,7 @@ def main():
     ap.add_argument("--clip", required=True)
     ap.add_argument("--calib", required=True, help="T_cam_head 4x4 (.npy), measured once per mount")
     ap.add_argument("--camera_height_m", type=float, required=True, help="camera above the floor on the first frame")
+    ap.add_argument("--floor_from", default="", help="gravity_tracks.npz: when its fit saw a floor (row 1.6), the camera height is measured from it")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -37,7 +38,13 @@ def main():
         sys.exit("gravity fit failed: %s" % info)
     Twc = a["cam_T_world_cam"]
     M = regravity_clip.frame_from_plane(r["up_world_fused"], r["plane_d_world"], Twc[0])
-    M[2, 3] += args.camera_height_m - (M @ Twc[0])[2, 3]
+    height, src = args.camera_height_m, "given"
+    if args.floor_from and os.path.exists(args.floor_from):
+        g = np.load(args.floor_from)
+        if "floor_below_plane_m" in g.files and np.isfinite(g["floor_below_plane_m"]):
+            height, src = float(g["cam_height_above_plane"][0] - g["floor_below_plane_m"]), "measured from the floor points (row 1.6)"
+    print("camera height on the first frame: %.2f m, %s" % (height, src))
+    M[2, 3] += height - (M @ Twc[0])[2, 3]
 
     wrist = np.tile(np.eye(4), (T, 2, 1, 1))
     ok = np.isfinite(a["hand_joints"]).all(axis=(2, 3)).T

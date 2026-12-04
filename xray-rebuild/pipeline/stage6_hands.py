@@ -265,7 +265,7 @@ def fit_hand(model, a, h, target, weight, T_cam_world, K, cfg, iters, log, masks
 
 def run(clip_in, kp2d_path, mano_dir, clip_out, cfg, iters=200, holdout=0, log=print, masks_path="", boxes_path="", betas_path=""):
     meta, a = clipdata.load(clip_in)
-    cfg = dict(cfg, given_betas=np.load(betas_path) if betas_path else None)
+    cfg = dict(cfg, given_betas=np.load(betas_path).tolist() if betas_path else None)
     models = mano_torch.load_pair(mano_dir, **mano_torch.convention_for(meta))
     worst = mano_torch.check_clip(models, a)
     if worst > 0.1:
