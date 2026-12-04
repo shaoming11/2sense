@@ -31,13 +31,13 @@ Objects on the table were not harmed by either alarm (94.3% to 94.8%).
 
 **What was learned.**
 
-- See-through looked weak as a score (it ranks lost frames barely better than chance, 0.59) and still worked as an alarm, because it almost never fires wrongly (1% false alarms) and one true alarm per loss is enough. A signal can be a bad ranker and a good trigger; the offline score alone would have thrown it out.
-- Registering on every frame is the ceiling for any alarm, and it is 66%, not 100%. So about a third of the frames after the lift are lost to registration under a hand, not to failing to notice. That is the next thing to work on, and no better alarm will fix it.
-- Perfect depth with one registration still loses 47 tracks outright, more than either alarm with real depth. The alarm matters more than better depth for this failure.
+- See-through looked weak as a score (it ranks lost frames barely better than chance, 0.59) and still worked as an alarm, because it rarely fires on frames that are fine (1% of them) and one true alarm per loss is enough. A signal can be a bad ranker and a good trigger; the offline score alone would have thrown it out.
+- Registering on every frame is roughly the most an alarm can give, and it is 66%, not 100%. The missing third is mostly near misses: a quarter of frames are 20 to 50 mm off and only 5% are over 100 mm. So after a good alarm the work left is registration landing a few centimetres off under a hand, not noticing losses. Why it lands off (the sensor's depth near the hand, or the hand's cover) is not tested.
+- Perfect depth with one registration still loses 47 tracks outright, more than either alarm with real depth, but it has more frames within 20 mm (71%). Perfect depth is either right or lost; the alarm with real depth is rarely lost and often a few centimetres off. They fix different things.
 
 **Things that went wrong.** I replaced a script on the box while a run was reading it, which stopped that run a third of the way through; and the first reruns spent two hours on the subject the test does not score. Both cost time, not results. Notes in `xray-rebuild/gpu-workflow.md` section 15.
 
-**Not done.** Mask cover with a real segmenter's mask (SAM 2); both alarms together; every re-registration was handed the true mask.
+**Not done.** Mask cover with a real segmenter's mask (SAM 2); both alarms together. Every re-registration, for both alarms, was handed the true mask, so neither row is yet free of labels.
 
 ---
 

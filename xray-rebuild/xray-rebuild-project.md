@@ -494,7 +494,7 @@ All numbers [bench]. Script: `pipeline/analysis/dexycb_lost_stats.py`; signals o
 | See-through | 0.52 / 0.59 | 0.16 | 41% | 1.03% |
 | 1 minus mask cover | 0.96 / 0.95 | 0.26 | 89% | 4.64% |
 
-See-through is a poor ranker overall (0.59) but a usable alarm: when it fires it is nearly always right, and it misses the lost frames where something else sits behind the stale estimate at about the same depth.
+See-through is a poor ranker overall (0.59) but has a low false-alarm rate (1.03% of frames that are not lost), which is what an alarm needs. Its precision was not computed. Why it misses 59% of lost frames was not looked at; a guess is that something else sits behind the stale estimate at about the same depth.
 
 **Steps 2 and 3, the tracker rerun with the test in the loop.** Subject 04, all 160 videos, sensor depth, the grasped object after the lift (4,317 frames, the same frames in every row; 160 tracks) and the 458 objects on the table (32,383 frames).
 
@@ -503,7 +503,7 @@ See-through is a poor ranker overall (0.59) but a usable alarm: when it fires it
 | One registration (the 3 Dec row) | 25.8 mm | 41.1% | 74 of 160 | 160 | | 94.3% | 458 |
 | Lost test: see-through | 17.1 mm | 56.3% | 24 of 160 | 305 | +15.2 points (+7.4 to +23.2) | 94.8% | 499 |
 | Lost test: mask cover (true mask) | 15.4 mm | 62.5% | 4 of 160 | 462 | +21.4 points (+11.7 to +31.4) | 94.8% | 969 |
-| Register every frame, no tracking (ceiling) | 14.7 mm | 65.6% | 6 of 160 | 10,981 | +24.5 points (+13.9 to +35.6) | not run | |
+| Register every frame (reference) | 14.7 mm | 65.6% | 6 of 160 | 10,981 | +24.5 points (+13.9 to +35.6) | not run | |
 | Perfect depth, one registration | 8.8 mm | 70.7% | 47 of 160 | 160 | +29.6 points (+23.8 to +36.3) | 96.4% | 458 |
 
 Subject 03, where the thresholds were chosen, on the 71 grasped tracks that were rerun (about half its videos, the first in sorted order; the reruns were stopped there to do subject 04 first): 50.3% with one registration, 65.5% see-through, 79.9% mask cover, 78.8% every frame. In-sample and partial, so it only shows the same order.
@@ -511,10 +511,21 @@ Subject 03, where the thresholds were chosen, on the 71 grasped tracks that were
 **What this says.**
 
 1. **The bar is met by both tests.** Each lifts the after-lift row clearly above the one-registration row on the held-out subject (intervals exclude zero), and the table objects do not get worse (94.3% to 94.8%).
-2. **See-through is the one that can be used today.** It needs sensor depth and the tracker's own pose, no labels. It recovers about two thirds of what the every-frame ceiling recovers (15 of 24 points) with 145 extra registrations over 160 tracks, and cuts the tracks that end more than 100 mm off from 74 to 24.
-3. **Mask cover nearly reaches the ceiling (62.5% against 65.6%) with 462 registrations in place of 10,981**, but it was given the true mask, so it is an upper bound for a segmenter. It also re-registers table objects more than once each on average (969 for 458), without harm here.
-4. **Registration under a hand tops out near two thirds.** Registering afresh on every frame from a true mask gives 65.6% within 20 mm, below tracking with perfect depth (70.7%). So what is left after a good lost test is registration quality under hand cover and the sensor's depth there, not noticing the loss.
-5. **Perfect depth with one registration still ends 47 of 160 tracks more than 100 mm off**, more than either lost test with sensor depth (24 and 4). A lost test is needed whatever the depth.
+2. **See-through is the alarm that needs no labels.** The alarm itself uses sensor depth and the tracker's own pose. The registration it triggers was still given the true mask here, so the row is not yet a label-free result. It recovers about two thirds of what registering every frame recovers (15 of 24 points) with 145 extra registrations over 160 tracks, and cuts the tracks that end more than 100 mm off from 74 to 24.
+3. **Mask cover nearly matches registering every frame (62.5% against 65.6%) with 462 registrations in place of 10,981**, but it was given the true mask, so it is an upper bound for a segmenter. It also re-registers table objects more than once each on average (969 for 458), without harm here.
+4. **What is left after a good alarm is mostly near misses, not losses.** The same after-lift frames by centre error:
+
+   | Condition | under 20 mm | 20 to 50 | 50 to 100 | over 100 |
+   |---|---|---|---|---|
+   | One registration | 41.1% | 18.3% | 3.9% | 36.6% |
+   | See-through | 56.3% | 22.7% | 5.9% | 15.1% |
+   | Mask cover (true mask) | 62.5% | 26.3% | 6.5% | 4.7% |
+   | Register every frame | 65.6% | 24.9% | 4.9% | 4.6% |
+   | Perfect depth, one registration | 70.7% | 4.1% | 4.1% | 21.1% |
+
+   Registering every frame (98.9% of these frames were registered afresh; the rest failed the 300-pixel or 30% rule and were tracked) leaves 5% of frames over 100 mm off but a quarter between 20 and 50 mm. Perfect depth has almost no such band (4%): it is either right or lost. So with sensor depth and an alarm, the remaining error is registration that lands 2 to 5 cm off under a hand. Whether the sensor's depth near the hand or the hand's cover causes that is not tested; registering every frame with perfect depth would separate them (Proposed).
+5. **For outright losses the alarm does more than perfect depth.** Perfect depth with one registration ends 47 of 160 tracks more than 100 mm off (21% of frames), against 24 and 4 for the two alarms with sensor depth. For frames within 20 mm perfect depth still leads (70.7% against 56.3% and 62.5%). The two repairs fix different things.
+6. **Registering every frame is a reference, not a strict upper bound:** on subject 03 mask cover scored slightly above it (79.9% against 78.8%).
 
 **Limits.**
 
@@ -524,7 +535,7 @@ Subject 03, where the thresholds were chosen, on the 71 grasped tracks that were
 - Fixed cameras at table range, 72-frame clips. A head-worn camera moves and the hand covers more of the object.
 - DexYCB's ground truth was fitted to these depth cameras (see the 3 Dec section).
 
-**Where this leaves stage 4 (Proposed), replacing item 2 of the 3 Dec list:** keep the see-through test with re-registration in `run_pose.py` (`--lost through --lost_thr 0.16`) as the default for sensor depth. Next, in order: (a) the mask-cover test with SAM 2's mask in place of the true one, which says how much of the upper bound is real, and the same mask at re-registration; (b) both tests together (either fires); (c) carrying the object on the hand while it is held, for the frames where registration under the hand fails; (d) Metric3D rescaled per clip; (e) MegaPose.
+**Where this leaves stage 4 (Proposed), replacing item 2 of the 3 Dec list:** keep the see-through test with re-registration in `run_pose.py` (`--lost through --lost_thr 0.16`) as the default for sensor depth. Next, in order: (a) the mask-cover test with SAM 2's mask in place of the true one, which says how much of the upper bound is real, and the same mask at re-registration for both alarms, which makes the see-through row label-free; (b) both tests together (either fires); (c) carrying the object on the hand while it is held, for the frames where registration under the hand fails; (d) Metric3D rescaled per clip; (e) MegaPose.
 
 #### Stages 1 to 4: which need NVIDIA, and what runs on a Mac
 
