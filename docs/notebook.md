@@ -11,13 +11,14 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 **What ran.** The whole chain, settings frozen, 16 clips, about 8 hours. No failed steps.
 
 **Result [bench: 16 clips, one dataset].** Final mean joint error: median 124 mm (47 to 170). Seen hands 56 mm of that, out-of-view fill 40, missed 7.
-- **Held:** the prior retrained on OakInk2. Fill 286 to 164 mm, better on all 16.
+- **Held:** the prior retrained on OakInk2. Fill 286 to 164 mm, better on 15 of 16.
 - **Did not hold:** footprint depth (74 to 46 on its own 8 clips; 104 to 98 here, worse on 3), and the mesh size range (0.96 to 1.38 there; 0.65 to 1.93 here).
 
 **Chasing the seen-hand error.**
-- Seven clips, all tagged A007, read hands 16 to 25% too far. I suspected the camera intrinsics, then the given hand shape, then the labels. Checked each: slope of detected against true keypoints about the image centre is 1.0, bone lengths are within 4%, true objects drawn on the frames sit on the objects. None is the cause. The detected keypoints are spread 6 to 17% less than the true joints on those clips; why is not known.
+- Seven clips, all tagged A007, read hands 16 to 25% too far. I suspected the camera intrinsics, then the given hand shape, then the labels. Checked each: slope of detected against true keypoints about the image centre is 1.0, bone lengths are within 4%, true objects drawn on the frames sit on the objects. None is the cause, except that one clip (04 A007 34a4) does have a slope of 0.87 that I cannot explain. The detected keypoints are spread 6 to 17% less than the true joints on those clips; why is not known.
 - *Dead end:* footprint from the palm joints only. Worse everywhere, the detector's wrist is not MANO's.
-- *Found on the way (the reviewer's pointer):* a third of observed hand-frames have a HaWoR hand but no 2D keypoints, and those are the bad ones (204 and 599 mm on two clips, against 52 and 32 with keypoints). Giving them the distance of frames that have keypoints: 95 to 81 mm over all observed frames, worse on none. Offline and fitted on these same clips, so Proposed, not a result.
+- *Found on the way (the reviewer's pointer):* a third of observed hand-frames have a HaWoR hand but no 2D keypoints, and those are the bad ones (204 and 599 mm on two clips, against 52 and 32 with keypoints). Giving them the distance of the nearest frames that have keypoints: 93 to 76 mm over all observed frames, worse on 1 clip of 16. One constant distance per hand does about as well (71, worse on 3), so HaWoR's distance on those frames is close to noise. Offline and fitted on these same clips, so Proposed, not a result.
+- *Slip:* my first score of that rule was on stage 6's output, before the reach gate, and scaled the whole hand instead of moving it. The reviewer caught both; the numbers here are the rescored ones.
 
 **Lesson.** A fix that meets its bar on the clips it was shaped on is a hypothesis. Two of four did not survive 16 new clips; the one that did was the one trained on other data, not tuned on these.
 
