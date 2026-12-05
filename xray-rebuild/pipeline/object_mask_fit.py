@@ -11,8 +11,9 @@ One solve per object over all frames:
   start      the estimator's poses with each rotation replaced by the one its neighbours agree on
              (stage6_objects.smooth_object), carried to every frame.
   inside     the mesh's surface points, drawn through the camera, should land inside the mask;
-  cover      the mask's outline should have drawn points near it. Outline next to a hand mask or the image border
-             is left out (it is a cut, not the object's edge), and so is everything under a hand mask;
+  cover      the mask's outline should have drawn points near it. Outline next to a hand mask, another object's
+             mask or the image border is left out (it is a cut, not the object's edge), and so is everything under
+             a hand or another object;
   still      the position and the turn change as little as possible from frame to frame, counted linearly, so
              an object that is not being moved comes out exactly still and a moved one is not held back much;
   smooth     no sudden change of speed;
@@ -162,11 +163,22 @@ def run(a):
     cfg = dict(sigma_px=3.0, huber_px=10.0, sigma_step_m=a.sigma_step_m, sigma_turn_rad=a.sigma_turn, sigma_acc_m=0.002, sigma_logsize=a.sigma_logsize, sigma_rot_rad=1.0, sigma_depth_m=a.sigma_depth_m, iters=a.iters)
     Tw = np.full((N, T, 4, 4), np.nan); scale = np.ones(N); held = np.zeros((N, T), bool); FI = np.full((N, 2, T), np.nan); FC = np.full((N, 2, T), np.nan)
     Tw_start = np.full((N, T, 4, 4), np.nan)
+    HM_in = HM
     for o in range(N):
+        HM = HM_in
         Tw0, ok = s6o.smooth_object(np.einsum("tij,tjk->tik", Twc, P[o]), half=15)    # rotation: what the 31 estimates around agree on (about 3 s)
         if not np.isfinite(Tw0).all() or o >= len(M):
             print("object %d: no poses to start from" % o); continue
-        Tw_start[o] = Tw0; Mo = M[o][:T]; field, outl, use, cov = mask_inputs(Mo, HM, W, H); zmask = np.full(T, np.nan)
+        Tw_start[o] = Tw0; Mo = M[o][:T]; HM_all = HM_in
+        if a.others_occlude and len(M) > 1:            # another object lying across this one hides it, as a hand does: its mask is a cut, not this object's edge
+            oth = np.zeros_like(Mo); hands = np.zeros_like(Mo)
+            for j in range(len(M)):
+                if j != o:
+                    oth |= M[j][:T]
+            if HM_all is not None:
+                n_h = min(T, HM_all.shape[1]); hands[:n_h] = HM_all[0, :n_h] | HM_all[1, :n_h]
+            HM = np.stack([hands, oth & ~Mo])
+        field, outl, use, cov = mask_inputs(Mo, HM, W, H); zmask = np.full(T, np.nan)
         if D is not None:
             for t in np.where(use)[0]:
                 if t < len(D["depth"]):
@@ -235,7 +247,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     for k in ("clip", "poses", "points", "masks", "out"):
         ap.add_argument("--" + k, required=True)
-    ap.add_argument("--hand_masks", default=""); ap.add_argument("--depth", default=""); ap.add_argument("--gt", default=""); ap.add_argument("--iters", type=int, default=250)
+    ap.add_argument("--others_occlude", type=int, default=1, help="1: the other objects' masks count as occluders of this one, like hand masks (7 Dec); 0: only hands do"); ap.add_argument("--hand_masks", default=""); ap.add_argument("--depth", default=""); ap.add_argument("--gt", default=""); ap.add_argument("--iters", type=int, default=250)
     ap.add_argument("--sigma_step_m", type=float, default=0.0003, help="how freely the object moves between frames; smaller holds it stiller")
     ap.add_argument("--sigma_depth_m", type=float, default=0.05, help="how closely the centre follows the depth map's reading inside the mask")
     ap.add_argument("--sigma_turn", type=float, default=0.01, help="the same for turning (change of the rotation matrix per frame)")

@@ -4,6 +4,32 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-05 (objects): X-Ray rebuild. Four object faults on scene 3, and one cause behind three of them
+
+**The issue (the user, from the overlay of 03 A007 847b).** Rack outline wrong at the start; black box only half covered at frame 136; a cube floating by the hand; a cube on the flask.
+
+**What it was.**
+- The object finder seeds SAM 2 with the hand-object detector's mask, and those masks are sloppy. The rack's seed took in a patch of cloth. One seed was the tube and the black box together: that track is the box, then the tube, and its mesh is a cube. Three of the four faults.
+- The step that drops duplicate tracks kept the cube and dropped the track with the tube-shaped mesh.
+- SAM 2 cannot tell the glass tube from the glass flask. When the tube leaves the picture its mask sits on the flask.
+- The box's mask halves whenever the sleeve or a hand is over it, and the fit follows the mask, so a box that never moves wanders 5 cm.
+
+**What was tried.**
+- *Seed SAM 2 on the flask and subtract that track from the tube's.* Did not work: the flask's track follows the tube whenever the flask is out of view. Same confusion, both directions.
+- *Carry the flask's place between frames through depth and the camera path.* Works: 73 to 80% overlap 500 frames later. So "it was already there before the tube arrived" can be tested.
+- *First rule for that: at the place and somewhere else at once.* Wrong. It cut the clothespin where it lay on the box and the tube while held still; a long object's far end is "somewhere else".
+- *Second rule: the thing at that place was there 60 frames or more before the track got there.* Cuts the flask (64 frames of evidence) and nothing else.
+- *Treating other objects as occluders in the fit* did not fix the box on its own. The cause was the sleeve, which is in no mask.
+- *One pose while it explains the masks, judged one way only.* An occluder can take mask away but cannot add it, so only mask outside the drawn object counts against a pose. The rack and the box come out as one pose each for the whole clip.
+
+**Result [bench: one clip, the one it was built on].** The four faults are gone on the frames checked (10, 136, 330, 380, 540, 580). Resting objects move 1.2 mm a step at the 90th percentile, from 6.0. Centre error against truth is not better (225 to 257 mm): the scale is still the depth model's.
+
+**Still wrong.** The held tube's pose sits off its mask at frames 330 to 380. Only this clip was run; the thresholds were set on it.
+
+**Principle.** When evidence can only be lost one way, test one way. A mask can be hidden but not invented, so "the mask fits inside the object" is a fair test and "the object fits inside the mask" is not.
+
+---
+
 ## 2026-12-05 (depth model): X-Ray rebuild. Decision: stay with Metric3D, and why that is not the same as "most accurate"
 
 **Decided by the user:** keep Metric3D as the depth model and move on to object detection. Hand distance keeps coming from the mask and the known hand shape (`hand_mask_size.py`); the depth-then-size step (`hand_depth_scale.py`) stays off.

@@ -2006,6 +2006,40 @@ Seen hands are now the largest part, ahead of the fill.
 3. Settle the three-readings question on one clip with the dataset's own hand vertices drawn on the frames.
 4. For a capture without a given hand shape: measure the wearer's hand once. On these clips a known hand is a better ruler than the depth model by a wide margin.
 
+### Object tracks cleaned, and resting objects held still (5 Dec): `clean_tracks.py`, `obj_rest_pose.py`
+
+**Why (the user, four faults in the scene 3 overlay, 03 A007 847b).** (1) At the start the rack's outline takes in a patch of cloth and its points spread over it. (2) At frame 136 the black box's points cover only the part right of the clothespin lying across it. (3) A cube floats by the hand. (4) A cube sits on the flask.
+
+**Causes, read off the masks [bench: this one clip].**
+- *Sloppy seeds.* `discover_objects.py` seeds SAM 2 with the hand-object detector's mask. The rack's seed (frame 54) is 51,005 px against 17,000 to 28,000 for the rack elsewhere: rack plus cloth. Track 2's seed (frame 309) is the tube and the box in one mask; that track is the black box until about frame 300 and the tube after, and its mesh is a 10 cm cube. That is faults 1 and 3, and the cube in fault 4.
+- *The wrong duplicate was kept.* Tracks 2 and 4 share masks from frame 330; `obj_drop_arms.py` kept the earlier index (the cube) and dropped track 4, which had the tube-shaped mesh.
+- *SAM 2 cannot tell the glass tube from the glass flask.* With the tube out of view (frames 510 to 600) the tube's mask sits on the flask. Seeding SAM 2 on the flask does not separate them either: that track follows the tube whenever the flask is out of view. Fault 4.
+- *The fit follows a shrinking mask.* The box's mask drops from 20,000 px to 5,500 to 10,000 when the clothespin, a hand or the sleeve is over it (hand masks cover the hand only). The fitted box shrinks into what is left and its world centre wanders 5 cm, though the true box moves under 0.2 mm a frame at the 95th percentile. Fault 2.
+
+**What was built (all Proposed, not in the runner).**
+- `box/components/sam2/clean_tracks.py`, after `discover_objects.py`. Keeps the number and order of tracks, so the existing meshes and start poses still line up. Four repairs:
+  1. *Chimera.* A track that is one other track for part of the clip and a second one for another part is dropped.
+  2. *Already there.* A place where the track rests untouched is cut out of it if the seed was not at that place and the thing at that place, followed on its own by SAM 2, is at the same place 60 or more frames before the track first rested there or after it last did. The place is carried between frames through the depth map and the camera path (checked: the flask's place from frames 0 to 90 lands on it at frames 510 to 600 with 73 to 80% overlap, 8 to 13 px off centre).
+  3. *Re-seed.* SAM 2 is run again from the track's own mask on its most ordinary clean frame; kept only if it agrees with the old track.
+  4. *One pixel, one object.* Shared pixels go to the track that is smaller on that frame.
+- `pipeline/object_mask_fit.py --others_occlude 1` (now the default): another object's mask over this one is treated as a hand mask is, a cut and not an edge.
+- `pipeline/obj_rest_pose.py`, after the mask fit. One pose for an object for as long as that pose explains its masks, where "explains" looks one way only: at most 15% of the frame's mask outside the drawn object. An occluder can only take mask away, so drawn object without mask over it is allowed.
+
+**Result on the clip [bench: one clip, the one it was built on; frames looked at are named].**
+- *Clean-up.* Track 2 dropped (track 3 on 35% of its frames, then track 4 on 59%). Rack re-seeded from frame 136: largest mask 59,749 to 31,117 px. Flask cut out of the tube's track (the thing there is at that place on 64 sampled frames outside the track's stay). The clothespin lying on the box and the tube held still over the lamp were tested and left alone (0 frames each).
+- *Rest poses.* Rack and black box: one pose each for all 1,031 frames. Clothespin: one pose on frames 0 to 258 and on 865 to 926.
+- *The four faults, on frames cut from the new video.* Frame 10: rack outline and points on the rack. Frame 136: box points on both sides of the clothespin. Frames 330 and 380: no cube. Frames 540 and 580: nothing drawn on the flask.
+- *Numbers.* Resting objects' movement at the 90th percentile 6.0 to 1.2 mm a step; image step 14.7 to 18.1 px at the 90th percentile (worse); centre error against truth 225 to 257 mm over 3 scored objects (worse, and never within 20 mm). The pictures got better and the metric centre did not: the scale is still Metric3D's.
+- *An earlier version of repair 2 was wrong* and is not kept: "at this place and somewhere else at once" also cut the clothespin where it lay on the box and the tube while it was held still, because a long object's far end counts as "somewhere else".
+
+**Still wrong on this clip.**
+- The tube's pose while held (frames 330 to 380): its points sit by the fingers, off its mask. Its start poses come from the tracker run on the old masks.
+- Around frame 600 the tube is drawn by the flask's neck for a few frames with no mask: the clean-up step keeps a pose within 15 frames of a mask, and the tube comes back into view at frame 612.
+- The tube's pose at frame 230 is about 100 px from its mask.
+- The flask, the lamp cap and the test tube's contents are not objects: nothing handles them directly.
+
+**Not done.** Only this clip was run. `clean_tracks.py` takes about 10 minutes on it (one SAM 2 pass per resting place judged and per re-seed). Meshes and start poses were not remade from the cleaned masks. Thresholds (70% inside, 60 frames, 15% outside, 4 cm) were set on this clip.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
