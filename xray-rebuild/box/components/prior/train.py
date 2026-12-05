@@ -25,7 +25,7 @@ a = ap.parse_args(); hold = tuple(filter(None, a.holdout.split(",")))
 rng = np.random.default_rng(0)
 seqs = []
 for f in sorted(sum([glob.glob(d + "/*.npz") for d in a.data], [])):
-    if os.path.basename(f).startswith(hold) and hold:
+    if (os.path.basename(f).startswith(hold) and hold) or f.endswith(".skip.npz"):   # .skip.npz: make_prior_data.py's marker for a sequence it left out
         continue
     z = np.load(f); T = z["cam_T_cam_world"][::pm.STEP].astype(np.float64); J = z["hand_joints_world"][:, ::pm.STEP].astype(np.float64)
     if len(T) < pm.L + 1:
@@ -38,6 +38,7 @@ for f in sorted(sum([glob.glob(d + "/*.npz") for d in a.data], [])):
 if a.shuffle_val:                                           # validation from a random 2% of sequences, not the last files by name
     seqs = [seqs[i] for i in np.random.default_rng(1).permutation(len(seqs))]
 n_val = max(2, len(seqs) // 50); val, train = seqs[-n_val:], seqs[:-n_val]
+assert not any(s["name"].startswith(hold) for s in seqs) or not hold, "a held-out file was loaded"
 print("%d training sequences, %d validation, held out prefixes %s; observed share %.2f" % (len(train), len(val), hold, np.mean([s["vis"].mean() for s in train])), flush=True)
 
 

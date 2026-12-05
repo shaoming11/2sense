@@ -1697,6 +1697,14 @@ Both steps are in `run_clip.py` (`--footprint_depth 1` on stage 6 when the hand 
 
 **Protocol (written before the run).** OakInk2's annotation pickles are fetched without images (627 sequences, 37 GB; `box/datasets/oakink2/fetch_prior_data.sh`, converted and deleted in batches) and turned into the prior's training layout by `make_prior_data.py` (checked on one pilot sequence: joints identical to `gt.npz`). The same model and settings as `arctic_a.pt` are trained on OakInk2 minus all 24 pilot sequences plus ARCTIC minus subjects 5 to 10, validation on a random 2% of sequences. It is scored by rerunning stage 5 and the prior on sweep 2's hands for the 8 clips. **Bar:** the fill class's mean joint error, median over the 8 clips, falls from about 400 mm to under 300, and the final mean improves on at least 6 of 8 clips. **What it cannot show:** the training sequences share scenes, tasks and probably wearers with the 8 test clips, so this is an in-domain number. It says nothing about the user's own footage, where no such training data exists; there the ARCTIC-and-OakInk2 prior is simply the best available guess, and out-of-view frames should be reported with that caveat.
 
+### After sweep 1, fix 4: which frame the mesh is made from (5 Dec)
+
+**What was wrong.** Sweep 1's two worst meshes (2.60 and 4.55 times the true size, poses 0.4 and 2 m off) are not a size error in SAM 3D and not the finder grouping objects, both of which I guessed first. The masks are right on most frames (drawn and checked). `run_meshes.py` took the frame with the largest mask, and on both clips that is the frame where SAM 2's track had leaked: onto the cutting mat (mask 25,334 px against a median of 2,008), and onto a second object with a hand across the first (28,034 against 17,146).
+
+**Change.** The frame is now chosen among frames where the mask is one blob (90% of it in one piece), does not touch the image border and has no hand mask within 4 pixels; of those, the one at the 75th percentile of mask size.
+
+**Protocol (written before the run).** The mesh step alone is rerun on the 8 sweep clips after sweep 2 finishes (it needs the GPU sweep 2 is using), with sweep 1's masks and depth. **Bar:** every matched object's longest side within 0.7 to 1.4 of true (sweep 1: 10 of 12 objects), and no object that was inside that range leaves it. The spec's own bar (within 5%) stays missed either way; this only removes the gross cases. Then object pose is rerun on the clips whose mesh changed.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

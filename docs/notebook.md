@@ -20,7 +20,7 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Together:** mean final error over the 8 clips 182 to 140 mm; 7 clips better, one worse by 14 mm. Fix 2 had no protocol before its numbers and was shaped on these clips; it needs new clips before it counts.
 
-**A wrong guess corrected.** The two meshes "2.6 and 4.55 times too big" are not a mesh-size problem. The found object on those clips is a group (a small thing on a larger one) matched to the small true object. It is the object finder's grouping.
+**Two wrong guesses about the meshes "2.6 and 4.55 times too big".** First I took them for SAM 3D getting size wrong. Then, from the extents alone, for the object finder grouping a small thing with a larger one. Drawing the masks showed neither: the masks are right on most frames, and the mesh step picks the frame with the largest mask, which is exactly the frame where SAM 2's track leaked (onto the cutting mat on one clip, onto a second object on the other). The frame choice is changed to a one-blob, hand-free frame at the 75th percentile of mask size. Lesson: look at the picture before naming the cause.
 
 **Next.** What is left is mostly hands out of the image. A constant fitted on 16 other sequences beats the ARCTIC-trained prior there (250 against 327 mm), so the prior is being retrained on OakInk2's own annotations, which download without the 2 TB of images.
 - *Slip:* the download loop stopped after one batch because the container read the loop's input list. Fixed with a redirect.
