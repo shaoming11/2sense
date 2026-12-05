@@ -41,6 +41,15 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - *Checked and not the cause:* the hand joints themselves are as steady as the true ones over the 16 clips (second difference 1.3 against 1.7 mm per frame squared).
 - *Slip.* I told the user a clip "looks right" from four frames; their screenshot of the same video showed the hand mesh beside the hand and a held cup's points spraying.
 
+**Fourth pass: "fix the hand sizing, scale the mesh so its overlay matches the SAM mask" (the user).**
+- *New step, `hand_mask_size.py`.* The mesh outline is fitted to the hand's mask (scale and shift together), then the hand is moved along its camera ray and sideways until they match; measure again, stop within 3%. The hand's shape is given, so too small in the picture means too far, not too small a hand.
+- *What made the earlier attempt read 15 to 25% too near:* the mask runs on down the wrist and the mesh stops there. Both are now cut at the mesh's wrist line.
+- *Wrong turn 1.* The first run blew hands up 30 to 40% wherever they lay on the tablecloth. I blamed the image border (those hands were also cut by it) and built a rule to skip them. The real cause: I left pixels under object masks out of the comparison, and the finder had tracked the tablecloth as an object, so growing over it was free. With that fixed, border-cut hands fit fine and the skip rule is off.
+- *Wrong turn 2.* Frames with no measure first took the nearest measured scale, however far away; a hand at the start of one clip was drawn 20% too big from a scale measured 60 frames later. The change now fades out.
+- *Result on the two clips [bench: 2 clips it was built on].* Mask / mesh size on one frame in ten was off by 9 to 18%; now 3 to 4%. Offset from the mask 6 to 11 px, now 1 to 3. The size at the median was already within 4%: most of what looked like "wrong size" was the offset and the spread.
+- *Against truth it is mixed.* 82 to 67 mm on the A007 clip, 41 to 49 on the A004 clip. A mesh the size of its mask sits 5% and 15% farther than the true hand, steadily along each clip. Not explained; it matches the earlier note that keypoints on A007 clips are spread less than the true joints. Either the given hand shape is bigger than the hand in the picture or the truth is off there.
+- *Not fixed.* A mesh drawn far from its mask stays there; a mesh drawn where there is no hand has no mask to size it to. Only these two clips were run.
+
 **Still open.** How right the pose is (within 20 mm on about 0% of frames), which the tracker inherits from its start and from the mesh size. Not in the runner yet.
 
 ## 2026-12-05 (night): X-Ray rebuild. Sixteen untouched clips: one fix held, two did not, and the worst frames are ones nobody was looking at

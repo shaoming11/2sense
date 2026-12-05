@@ -1904,6 +1904,40 @@ Seen hands are now the largest part, ahead of the fill.
 
 **Proposed.** The object branch becomes MegaPose, tracker, mask fit, arm filter. Not in the runner (`run_clip.py` is the other session's). Next for the held-object case: let the size factor move further when the mask says so, and tie a held object to the hand.
 
+### Hands sized to their SAM 2 masks (5 Dec): `pipeline/hand_mask_size.py`
+
+**Why (the user, from the overlays).** "Fix the hand sizing. Scale the mesh so its overlay matches the same scale as the SAM mask." Nothing in the hand chain reads the hand's mask.
+
+**What it does (Proposed).** Runs after `fit_mano_joints.py`, on CPU, about a minute a clip.
+- **Measure.** Per hand per frame: the mesh's outline against the hand's mask, both cut at the mesh's wrist line (the mask runs on down the wrist, the mesh stops). A scale about the hand's centre and an image shift are searched together for the most overlap.
+- **Resize.** The scale, smoothed over time, moves the hand along its camera ray (distance / scale); the shift moves it sideways. The hand's shape, rotation and finger pose stay. Then it measures again and stops when the scale left over is within 3% of 1.
+- **Frames with no measure** take the change of measured frames up to 30 frames either side; farther away it fades to nothing in 15 frames.
+- Downstream, `wrist_body_tie.py` and `contact_labels.py` were rerun on the moved hands for the overlays.
+
+**Result on the two overlay clips [bench: 2 clips, the ones it was built on, so not a clean test]:**
+
+| | 04 A004 76fd | 03 A007 847b |
+|---|---|---|
+| Hand-frames measured (left, right) | 318, 453 | 521, 637 |
+| Mask / mesh size, 10th to 90th pct, before | 0.91 to 1.06 | 0.92 to 1.18 |
+| after | 0.97 to 1.03 | 0.96 to 1.03 |
+| Overlap of mesh and cut mask as drawn, median (left, right), before | 0.74, 0.75 | 0.66, 0.70 |
+| after | 0.77, 0.79 | 0.73, 0.77 |
+| Mesh centre off its mask's best fit, median px, before | 10, 6 | 11, 11 |
+| after | 1, 1 | 3, 3 |
+| Joint error against truth on measured frames, mean mm | 41 to 49 | 82 to 67 |
+| Drawn distance / true, median, measured frames | 1.02 to 1.06 | 1.18 to 1.15 |
+| Hand centre's second difference, mm per frame squared | 1.3 to 1.4 | 1.4 to 1.4 |
+
+- **The size error was smaller than the offset.** At the median the meshes were already within 4% of their masks' size; the spread (one frame in ten off by 9 to 18%) and a 6 to 11 px sideways offset were what showed.
+- **Matching the mask is not the true distance.** A mesh the size of its mask sits about 5% (A004) and 15% (A007) farther than the true hand, a steady ratio along each clip (fitted size over distance error 0.90 to 0.96 and 0.83 to 0.90 per 30-frame stretch of whole-hand frames). So on the A004 clip the step costs 8 mm of joint error, and on the A007 clip it helps only because the hands there started 18% too far with a wide spread. Not explained. It fits the 5 Dec note that detected keypoints on A007 clips are spread 6 to 17% less than the true joints: either the given hand shape is bigger than the hand in the picture, or the truth is off on those clips. Open.
+- **Two things that went wrong on the way.** (1) With pixels under object masks left out of the comparison, a tablecloth the finder had tracked as an object let the mesh grow 30 to 40% for free wherever the hand lay on it; outline over an object now costs half, and dropped tracks and masks over 8% of the image are not objects. (2) Holding the first measured scale back over 60 unmeasured frames drew a hand 20% too big; the change now fades instead.
+- **Every masked frame, not only the ones the fit accepted.** Overlap as drawn, median: 0.74 to 0.77 and 0.75 to 0.79 (76fd, left and right), 0.65 to 0.72 and 0.70 to 0.77 (847b). Frames under 0.5: 3 to 2 and 11 to 7; 153 to 33 and 27 to 11.
+- **Masked but never measured** (fitted overlap under 0.5): 1% of masked frames on 76fd; 8% (left) and 4% (right) on 847b, mostly the left hand over the rack, frames 125 to 133 and 169 to 202, where the mask is ragged.
+- **Not fixed.** A hand with no mask on a frame is only changed near a measured frame: the placed right hand at 76fd frame 90 (blurred, no mask) still sits beside the hand; 847b frames 203 to 219 left. A mesh drawn where there is no hand (847b frame 140 right, frames 840 to 900 left, behind the other arm) is untouched. Held objects still spray.
+- **Downstream.** Hand-frames labelled in contact: 92 to 80 and 174 to 119 (the hands moved, the objects did not). Wrist tie, arm-frames where the wrist is out of the arm's reach: 376 to 718 of 1,248 on 76fd (hands moved farther), 327 to 290 of 2,062 on 847b; wrist gap before the tie 44 to 56 and 27 to 48 mm.
+- **Not run:** the other 20 clips; the runner (`run_clip.py`) does not call it.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
