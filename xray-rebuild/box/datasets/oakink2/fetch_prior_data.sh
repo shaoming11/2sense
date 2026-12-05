@@ -20,7 +20,7 @@ for x in json.load(open(sys.argv[1])):
 P
 echo "$(wc -l < "$W/todo.txt") pickles to do"
 convert() { XRAY_PYTHONPATH=/src/manotorch "$XRAY_HOME/box/components/hawor/run.sh" python /xray/box/datasets/oakink2/make_prior_data.py \
-              --anno /work/oak_anno/pkl --mano /licensed/mano_v1_2 --out /work/prior_data/oakink2 2>&1 | grep -E "^(wrote|skip|FAILED)"; rm -f "$W"/pkl/*.pkl; }
+              --anno /work/oak_anno/pkl --mano /licensed/mano_v1_2 --out /work/prior_data/oakink2 < /dev/null 2>&1 | grep -E "^(wrote|skip|FAILED)"; rm -f "$W"/pkl/*.pkl; }
 i=0
 while read -r seq; do
   q="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$seq")"

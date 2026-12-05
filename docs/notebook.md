@@ -4,6 +4,27 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-05 (later): X-Ray rebuild. Two fixes from the sweep's ranking, and three things that did not work on the way
+
+**Why.** The sweep's split put depth on seen hands at 49 mm and undetected in-view hands at 36 mm of the 166, both with a measured lead.
+
+**Fix 1, hand depth.** Stage 6 now moves each candidate hand along its viewing ray until it draws as big as its 2D keypoints, before the fit. Bar written first (seen class down by 10 mm, no clip more than 5 worse): 74 to 46 mm, none worse. Every one of 16 hands was moved closer, by 2 to 13%.
+- *Slip:* I started 8 fits at once and each took all 30 cores. Load average 220, nothing finished in 25 minutes. Restarted with 3 threads each: done in 12.
+
+**Fix 2, hands in the picture that HaWoR dropped.**
+- *Dead end 1:* fill them with a straight line between the seen frames either side. It is 2 to 3 times better than the prior on those frames and much worse on out-of-view frames, and no rule from geometry could tell which is which. One clip went from 325 to 490 mm.
+- *Dead end 2:* Hands23 boxes most of these hands, so place the hand at the distance where it draws as big as the box. 1.2 to 2.7 times too far: these hands are half hidden by what they hold, and the box covers half a hand.
+- *What worked:* direction from the box, distance from the seen frames either side. 52 to 234 mm on placed frames against 210 before.
+- *Also:* Hands23's left and right label was wrong on a third of these frames on two clips. Boxes now go to the nearer missing hand.
+- A reach gate (drop observed wrists over 0.9 m from the camera) removes half the ghost hands and no good frame.
+
+**Together:** mean final error over the 8 clips 182 to 140 mm; 7 clips better, one worse by 14 mm. Fix 2 had no protocol before its numbers and was shaped on these clips; it needs new clips before it counts.
+
+**A wrong guess corrected.** The two meshes "2.6 and 4.55 times too big" are not a mesh-size problem. The found object on those clips is a group (a small thing on a larger one) matched to the small true object. It is the object finder's grouping.
+
+**Next.** What is left is mostly hands out of the image. A constant fitted on 16 other sequences beats the ARCTIC-trained prior there (250 against 327 mm), so the prior is being retrained on OakInk2's own annotations, which download without the 2 TB of images.
+- *Slip:* the download loop stopped after one batch because the container read the loop's input list. Fixed with a redirect.
+
 ## 2026-12-05: X-Ray rebuild. Eight clips through the whole chain, and the stage that looks worst is not the one that costs most
 
 **Why.** The one-clip passes gave an error list with object pose at the top. The next step in the order of work is a larger sweep, to rank stages from a distribution and not from one clip.
