@@ -2,19 +2,33 @@
 
     python pipeline/eval_chain_table.py <chain folder> [<chain folder> ...]
 
-Each cell is the first number of that row's value in the clip's scores.json (eval_chain.py --json); the
-full values stay in each file. The median is over the clips that have the row.
+Each cell is every number of that row's value in the clip's scores.json (eval_chain.py --json), joined by "/".
+Frame counts in a row's name (they differ per clip) are dropped from the name so the clips share one line.
+The median is taken per number position over the clips that have the row; a row whose clips have different
+numbers of values (4.3 mesh size: one per matched object) gets the median of all its numbers.
 """
 import json, os, re, sys
 import numpy as np
 
+NUM = r"[-+]?\d+\.?\d*"
 runs = [r.rstrip("/") for r in sys.argv[1:] if os.path.exists(r.rstrip("/") + "/scores.json")]
-S = [json.load(open(r + "/scores.json")) for r in runs]; keys = []
+
+
+def norm(k):
+    return re.sub(r"\s*\(\d+[^)]*\)", "", k)
+
+
+S = [{norm(k): v for k, v in json.load(open(r + "/scores.json")).items()} for r in runs]; keys = []
 for s in S:
     keys += [k for k in s if k not in keys]
-print("%-96s %s  median" % ("row", " ".join("%7s" % os.path.basename(r)[6:13] for r in runs)))
+print("%-78s %s  median" % ("row", " ".join("%14s" % os.path.basename(r)[6:19] for r in runs)))
 for k in keys:
-    v = []
-    for s in S:
-        m = re.search(r"[-+]?\d+\.?\d*", str(s.get(k, ""))); v.append(float(m.group()) if m else np.nan)
-    print("%-96s %s  %7.1f" % (k[:96], " ".join("%7.1f" % x if np.isfinite(x) else "      -" for x in v), np.nanmedian(v) if np.isfinite(v).any() else np.nan))
+    v = [[float(x) for x in re.findall(NUM, str(s[k]).split("  ")[0])] if k in s else [] for s in S]
+    lens = {len(x) for x in v if x}
+    if not lens:
+        continue
+    if len(lens) == 1:
+        med = "/".join("%.4g" % np.median([x[i] for x in v if x]) for i in range(lens.pop()))
+    else:
+        med = "%.4g" % np.median(np.concatenate([x for x in v if x]))
+    print("%-78s %s  %s" % (k[:78], " ".join("%14s" % ("/".join("%.4g" % y for y in x) if x else "-") for x in v), med))

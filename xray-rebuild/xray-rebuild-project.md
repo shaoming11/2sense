@@ -1592,6 +1592,68 @@ Same clip, same given inputs, **[bench: `eval_chain.py`, one clip, the tuning se
 
 **Next:** the 7 other pilot sequences through the same chain (`scratch/chain/sweep1/` on the box, started 01:43 UTC), for a distribution of these errors.
 
+### Sweep 1: the 8 OakInk2 pilot sequences through the whole chain (5 Dec)
+
+**Protocol (as run).** `run_clip.py` on the 7 pilot sequences not used for tuning, same settings as pass 3 (masked SLAM off, image elbows off, contact push not applied, MegaPose tracking every 5th frame at stride 3), plus the tuning clip's pass 3 as the eighth column. Each clip was given the video, the intrinsics, the wearer's hand shape (`hand_betas_given.npy`) and one camera-to-head calibration; HaWoR's output (`clip_hawor`) was reused from the earlier per-stage runs, so its time is not in these manifests. Everything is **[bench]** on 8 clips of one tabletop dataset, one of them the clip the chain was tuned on. Not a method result. Two limits on reading it: the stage 5 resting constant was fitted on 23 OakInk2 sequences that include all 8, and the prior was trained on ARCTIC only.
+
+**Ran or failed.** 7 of 7 new clips: 18 steps done, 0 failed, 0 blocked. Two steps are recorded as absent on every clip: left/right checking (2.5: HaWoR's own assignment is kept; scoring both hands swapped is worse on all 8 clips, 185 to 340 mm against 35 to 114) and unseen wrists from the body (3.4, decided not used; checked again below).
+
+**Table** (`pipeline/eval_chain_table.py`, fixed 5 Dec: it used to keep only the first number of a cell and split rows whose names held frame counts).
+
+| Row | 01 A004 | 01 O001 | 02 A005 | 02 A007 | 03 A007 | 04 A004 | 04 A005 | 03 A004 (tuning) | Median |
+|---|---|---|---|---|---|---|---|---|---|
+| 1.1 camera path, mm / scale | 25 / 0.90 | 9 / 1.01 | 3 / 1.00 | 7 / 0.83 | 17 / 0.82 | 8 / 1.02 | 5 / 0.93 | 9 / 0.92 | 8.5 / 0.93 |
+| 1.5 gravity, degrees | 17.1 | 3.9 | 3.8 | 2.1 | 3.0 | 1.7 | 0.4 | 0.9 | 2.6 |
+| 1.7 bad-fit flag right? | yes (raised) | yes | yes | no (raised at 2.1) | yes | yes | yes | yes | 7 of 8 |
+| 2.1 HaWoR, seen frames, mm / wrist depth | 101 / +58 | 68 / +38 | 50 / +25 | 97 / +80 | 102 / +83 | 106 / +51 | 236 / +53 | 84 / +47 | 99 / +52 |
+| 6.1 to 6.3 stage 6, seen frames | 89 / +49 | 59 / +22 | 35 / +7 | 82 / +63 | 94 / +79 | 80 / +27 | 221 / +52 | 67 / +30 | 81 / +40 |
+| After stage 5: all / in view / out of view | 198 / 128 / 433 | 156 / 54 / 556 | 197 / 106 / 474 | 176 / 109 / 444 | 142 / 119 / 244 | 212 / 105 / 523 | 275 / 146 / 654 | 91 / 75 / 395 | 187 / 108 / 459 |
+| **Final (after the prior): all / in view / out of view** | 256 / 161 / 577 | 115 / 52 / 363 | 204 / 116 / 469 | 150 / 111 / 304 | 179 / 111 / 475 | 152 / 89 / 336 | 325 / 207 / 672 | 78 / 67 / 279 | **166 / 111 / 416** |
+| 4.1 handled objects found; false tracks | 1 of 3; 3 of 4 | 2 of 2; 0 of 2 | 1 of 1; 1 of 2 | 1 of 2; 0 of 1 | 0 of 2; 0 of 1 | 1 of 1; 1 of 3 | 1 of 1; 2 of 4 | 1 of 3; 1 of 3 | |
+| 4.3 mesh longest side, estimated / true | 0.94 | 1.09, 0.82 | 4.55 | 2.60 | 1.11 | 1.03, 1.11 | 1.26, 1.36 | 1.25, 1.01 | 1.11 |
+| 4.4 object centre, MegaPose: mm / within 20 mm | 27 / 31% | 91 / 4% | 2048 / 0% | 553 / 0% | 75 / 0% | 97 / 3% | 227 / 0% | 160 / 13% | 129 / 1.5% |
+| 6.6 the same after smoothing | 28 / 35% | 90 / 5% | 2158 / 0% | 440 / 0% | 77 / 0% | 115 / 1% | 226 / 0% | 185 / 16% | 150 / 0.5% |
+| 5.5 contact F1 | 0.41 | 0.65 | 0.00 | 0.02 | 0.13 | 0.45 | 0.00 | 0.29 | 0.21 |
+| 3.1 elbows, body solve, mm | 98 | 147 | 114 | 148 | 103 | 156 | 195 | 70 | 131 |
+| 6.4 elbows after the tie | 109 | 133 | 98 | 125 | 115 | 100 | 193 | 67 | 112 |
+
+The tuning clip is the best column on the final number (78 mm against a median of 166). Most of that is not tuning: its hands are seen on 93% of hand-frames, against 45 to 77% on the other seven.
+
+**Where the final error comes from** (`pipeline/eval_budget.py`, new). Every hand-frame with a true hand goes in one class; a class's part is its share of hand-frames times its mean error, and the parts add up to the clip's mean. The chain has an estimate on 100% of hand-frames on every clip, so no clip scores better by predicting less.
+
+| Class | What it is | Share of hand-frames, median (range) | Mean error in the class, median | Part of the final mean, median (range) |
+|---|---|---|---|---|
+| fill | true hand out of the image, filled by the prior | 22% (5 to 25) | 402 mm | **80 mm** (13 to 132) |
+| seen | true hand in the image, chain has it as observed | 61% (45 to 93) | 74 mm | **49 mm** (18 to 63) |
+| missed | true hand in the image, but HaWoR gave nothing and the chain filled it | 15% (3 to 30) | 210 mm | **36 mm** (2 to 105) |
+| ghost | true hand out of the image, HaWoR reported one anyway | 0% (0 to 2) | 841 mm | 0 mm (0 to 55) |
+| lock | out of the image, grasp lock | 0% | none | 0 |
+
+So about half of the final error is hands nobody can see, three tenths is depth on hands that are seen, and two tenths is hands that are in the picture but were not detected.
+
+**Three checks run to attribute before fixing anything (diagnosis only; the first reads ground truth into the chain and is not a result).**
+
+1. **True object poses change the final number by 2 mm (166 to 164), and the lock makes out-of-view frames worse.** Stage 5 and the prior were rerun with the dataset's object poses and points and the lock threshold at 10, 30 and 60 mm. Frames the lock took out of view come out at 760 to 1,010 mm, against 400 to 500 for the constant or the prior. The reason is in the data: on these 8 clips the true hand is holding something on 0% of out-of-view frames (8% on one clip). Hands leave this camera's view empty. Where the lock does help is the missed class (in view, occluded while holding): its part drops from 36 to 19 mm with true poses. With the chain's own object poses and the lock on, one clip goes to 600 mm (locked frames 3.5 m off). **Reading:** the object branch (4.1 to 4.4) fails its own bars on every clip, and that matters for the object outputs and for contact, but it is not what limits the hand error; and the threshold of 0 in `stage5_oakink2.json` was the right fit for the rule as written. The rule needs to change (lock only on frames where the hand is expected in the image, that is, occluded), not the threshold. The planned refit is dropped.
+2. **The seen hand is the right size and too far away, and its own 2D keypoints say so.** After stage 6 with the given shape the bone lengths are within 4% of true on every clip, but the wrist is up to 30% too far and the hand's projection is 2 to 21% too small. The seen class's wrist error is +14 to +85 mm along the camera ray and 11 to 24 mm across it. Scaling each stage 6 hand along its ray until its projection is the size of MediaPipe's keypoints (no ground truth used) takes the mean joint error on the frames that have a matching detection from 60 to 43 mm (16 hands; better on 13, the same on 2, 5 mm worse on 1). The note at the top of `stage6_hands.py` says keypoints were tried as a size measure on 3 Dec and did not help; that was before the hand's shape was given. With the size fixed, the keypoints' spread does carry distance.
+3. **The body solve does not know where unseen wrists are either.** On the out-of-view frames the body solve's wrists are 235 to 703 mm off (worse than the prior on 5 of 8 clips, about equal on 3), and holding the last seen wrist fixed in the camera is 350 to 1,438 mm. Row 3.4 stays not used.
+
+Three smaller findings from the same scripts:
+- **The missed hands are mostly whole hands, not hands at the image edge:** 5 or fewer joints inside the image on 4 to 37% of them. On two clips nearly two thirds are holding an object (occluded by it). A second detector on the frames HaWoR dropped is the direct fix; Hands23's boxes are already computed on every third frame.
+- **`scene_04__A005` (the worst clip, 325 mm):** 15% of its seen frames are over 150 mm off (51 mm without them), 2% of its hand-frames are ghosts at 2.3 m, and it has the largest missed share (30%). It is gross detector failures, not left and right swapped.
+- **The prior is not a clear win on 8 clips.** On the fill frames it beats the resting constant on 5 clips and loses on 3 (`01 A004` with gravity 17 degrees off, `03 A007`, `04 A005`); median wrist error 336 to 288 mm, and the constant was fitted on these clips while the prior never saw this dataset.
+
+**Stages ranked by what they cost the final hand error.**
+1. **Hands out of view (5.3, 5.6): 80 of 166 mm.** Nothing upstream can supply these; the prior is the only tool, and it was trained on another dataset's motion. Candidates: train it on OakInk2 sequences outside the pilot; give it the body solve's shoulders; report these frames with their uncertainty and score them apart.
+2. **Hand depth on seen frames (2.1, 6.1 to 6.3): 49 mm,** almost all along the ray. Candidate with a measured gain: the footprint rescale above, inside stage 6.
+3. **Hands in view but not detected (2.1): 36 mm.** Candidates: a second detector on dropped frames; the lock restricted to these frames, which then needs object poses that work.
+4. **Ghost hands: 0 on most clips, 55 mm on one.** A gate on hands reported outside any detection.
+5. **Object size and pose (4.3, 4.4), and with them contact (5.5):** not in the hand number, but every clip misses the bars (median 150 mm, 0.5% within 20 mm; meshes 0.82 to 4.55 times true size; contact F1 0.21). The pose error follows the mesh size: the two clips with meshes 2.6 and 4.55 times too big are the two with poses 0.4 and 2 m off.
+6. **Gravity (1.5): over 3 degrees on 4 of 8 clips** (three of them 3.0 to 3.9, one 17.1 and flagged).
+
+**Slowest stages** (seconds per clip, range over the 7 new clips of 500 to 1,060 frames; box otherwise idle): object pose 113 to 607, metric depth 209 to 413, finding objects 180 to 572, stage 6 hands 71 to 192, meshes 85 to 219; everything else under 60. Whole chain without HaWoR: 15 to 30 minutes per clip. The three slowest all belong to the object branch, which is also the branch that does least for the hand number.
+
+**Next:** the footprint rescale in stage 6 (rank 2, cheapest, gain measured), then the lock rule and the ghost gate, then the prior's training data (rank 1), rerunning the sweep after each.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

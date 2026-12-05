@@ -4,6 +4,29 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-05: X-Ray rebuild. Eight clips through the whole chain, and the stage that looks worst is not the one that costs most
+
+**Why.** The one-clip passes gave an error list with object pose at the top. The next step in the order of work is a larger sweep, to rank stages from a distribution and not from one clip.
+
+**What was run.** `run_clip.py` on the 7 other OakInk2 pilot sequences, pass 3's settings, about 4 hours on the box. All 7 finished with no failed step.
+
+**What came of it.** Final mean joint error: median 166 mm, from 78 (the clip everything was tuned on) to 325 **[bench: 8 clips]**. The first table I printed was wrong in a dull way: the multi-clip script kept only the first number of each cell and split rows whose names held frame counts, so its "median" for object pose was one clip. Fixed before reading anything off it.
+
+Then, before ranking, a new scorer (`eval_budget.py`) that puts every hand-frame in a class and reports share times error. That changed the ranking:
+- Hands out of the image, filled by the prior: 22% of hand-frames, 402 mm, **80 mm of the 166**.
+- Hands seen: 61%, 74 mm, **49 mm**. Nearly all of it along the camera ray.
+- Hands in the image that HaWoR did not report: 15%, 210 mm, **36 mm**.
+- The tuning clip looks good mostly because its hands are in view 93% of the time.
+
+**Three checks before touching a stage.**
+1. Stage 5 and the prior rerun with the dataset's true object poses: the final number moves from 166 to 164. With the lock switched on it is worse out of view (locked frames 760 to 1,010 mm), because on these clips a hand that leaves the image is empty. So the planned threshold refit would have fitted 0 again, for a good reason. Dropped.
+2. The seen hand after stage 6 has the right bone lengths (within 4%) and is up to 30% too far, with a projection 2 to 21% too small. Scaling it along its ray to the size of its own 2D keypoints: 60 to 43 mm on frames with a detection. A note in the code from 3 Dec says this did not work; that was with the hand's size free.
+3. The body solve's wrists on out-of-view frames: 235 to 703 mm. No better than the prior.
+
+**Dead end avoided, not hit.** Object pose misses its bar on every clip (median 150 mm, one mesh 4.55 times too big) and I had it first on the fix list. For the hand number it is worth 2 mm.
+
+**Next.** The footprint rescale inside stage 6, the lock restricted to frames where the hand should be in the image, a gate on ghost hands, then the prior's training data. Sweep again after each.
+
 ## 2026-12-04 (late): X-Ray rebuild, the whole chain runs on one clip, and the first thing it shows is one stage breaking three others
 
 **Why.** The user stopped the row-by-row work: "you spend all your time perfecting A just to realize it doesn't work on B". New order: implement every tool, pass one clip end to end, find the errors, fix the worst stage, then a larger sweep. I offered to use stand-ins for the three hardest rows to get a first pass in hours; the answer was no, implement the real tool.
