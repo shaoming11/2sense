@@ -1876,6 +1876,34 @@ Seen hands are now the largest part, ahead of the fill.
 
 **Verdict (Proposed).** The tracker cuts the shake on nearly every clip, by a third to a half; the bar of half is met on sweep 3 and missed on sweep 1. Accuracy is unchanged within the spread. Proposed: `obj_pose_track.npz` as the input of 6.6, with `--light 3`. Not wired in: `run_clip.py` is the other session's file, so the runner's overlays still shake. Row 5.5 (contact) has not been recomputed with tracked poses. Before / after overlays for two clips are in `outputs/jitter/` (not in git; "after" is the tracker with `--light 3`).
 
+### Object jitter, second pass: the hand-masked mask fit after the tracker, and arm tracks dropped (5 Dec)
+
+**Why (the user, from the overlays).** Object points sprayed over a hand on 03 A007 847b; the toothbrush on 04 A004 76fd drawn beside its mask; "add the hand masking".
+
+**What was already there.** `pipeline/object_mask_fit.py` (written in another session of this worktree, commit `d2e3a62`): one solve per object over the whole clip that fits the mesh's size and path to its SAM 2 mask, leaves out everything under a hand mask, and starts at the depth map's distance. It had been run on one clip. It was not in the tests above.
+
+**Chain tested.** MegaPose, then `obj_track.py`, then `object_mask_fit.py --hand_masks --depth` reading the tracker's poses, then the new `pipeline/obj_drop_arms.py`: a found track is dropped when its mask touches a hand mask and the image border together on 40% of frames (a sleeve or forearm; the hand masks cover the hand only), or touches a hand on under 5% (never handled).
+
+**Result, all frames, medians over clips [bench]** (not a clean test: the tracker was adjusted on two sweep 3 clips, the arm thresholds were read off sweep 3, and which clip the mask fit was tuned on is not recorded):
+
+| | Image step p90, px | Rest speed p90, mm/step | Centre error, mm |
+|---|---|---|---|
+| *Sweep 3, 15 clips* | | | |
+| MegaPose then 6.6 (the runner now) | 12.7 | 12.4 | 184 |
+| Tracker, 6.6 `--light 3` | 6.2 | 5.8 | 156 |
+| Tracker, then mask fit | 5.8 | 1.8 | 144 |
+| *Sweep 1, 7 clips* | | | |
+| MegaPose then 6.6 | 11.9 | 11.5 | 114 |
+| Tracker, 6.6 `--light 3` | 8.0 | 8.3 | 128 |
+| Tracker, then mask fit | 7.0 | 4.2 | 67 |
+
+- Against the runner now, the tracker plus mask fit has a lower image step on 14 of 15 and 7 of 7 clips, and a centre error over 10 mm better on 11 and 6, worse on 3 and 1.
+- **The toothbrush clip (04 A004 76fd):** centre error 173 to 43 mm; drawn on its mask (frame checked). The mat track there is dropped as an arm.
+- **Arm filter:** 6 tracks dropped over the 22 clips. On sweep 3 it removes 5 of the 14 false tracks and no true one; 9 false tracks stay.
+- **Not fixed: the points over the hand on 03 A007 847b.** The masks on that clip are right (drawn and checked). The clothespin's mesh is 2.2 times too long, the fit's size factor only moves it to 0.82 of that, and while it is held nearly all of it is under the hand masks, where the fit has nothing to hold it. That is the mesh size (the depth scale) again, plus a size prior that keeps the factor near 1.
+
+**Proposed.** The object branch becomes MegaPose, tracker, mask fit, arm filter. Not in the runner (`run_clip.py` is the other session's). Next for the held-object case: let the size factor move further when the mask says so, and tie a held object to the hand.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

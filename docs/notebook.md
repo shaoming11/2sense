@@ -27,6 +27,11 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - *Frozen check on 7 other clips: smaller.* 11.9 to 8.0 px, and the centre error 14 mm worse in the median. Real, but a third, not a half.
 - *Two things that went wrong on the way.* Free PnP lost the object 20 times a clip, because a small object's distance is barely pinned by its points; a term holding the pose to the last one fixed it. And starting from one MegaPose estimate doubled the error on a clip where that estimate was bad; the start is now the estimate the neighbours agree with.
 
+**Second pass, after the user looked at the overlays.** Two things were pointed out: points sprayed over a hand, and the toothbrush drawn beside itself.
+- *I had missed a tool sitting in the repo.* Another session had written `object_mask_fit.py`, a whole-clip fit of each object to its mask that ignores pixels under hand masks. My own commits had swept it in unread. Run after the tracker it does what the tracker cannot: centre error 184 to 144 mm on 15 clips and 114 to 67 on 7 others, toothbrush clip 173 to 43.
+- *The spray on one clip was a false object,* a sleeve the finder returned as an object. New `obj_drop_arms.py` drops tracks that come into the picture attached to a hand.
+- *The spray on the other clip is not fixed.* There the masks are right; the clothespin's mesh is 2.2 times too long and the object is hidden under the hands while held, so nothing pulls it back.
+
 **Still open.** How right the pose is (within 20 mm on about 0% of frames), which the tracker inherits from its start and from the mesh size. Not in the runner yet.
 
 ## 2026-12-05 (night): X-Ray rebuild. Sixteen untouched clips: one fix held, two did not, and the worst frames are ones nobody was looking at
