@@ -1658,6 +1658,39 @@ Three smaller findings from the same scripts:
 
 **Protocol (written before the run).** `stage6_hands.py` gets `footprint_depth`: before the fit, each candidate hand is moved along its viewing ray by (spread of its projected joints at the given shape) / (spread of the detected 2D keypoints), a 15-frame running median of that factor, carried to frames without a detection from the nearest frames that have one. Needs `--betas`. Stage 6 is rerun on the 8 sweep clips from the stored `clip_hawor`, keypoints and masks, in two variants: (A) the step alone, (B) the step with the along-ray anchor on masked frames tightened from 400 to 80 mm so the outline term cannot pull the depth back. Scored with `eval_budget.py` on the stage 6 clip, seen class. **Bar:** the seen class's mean joint error, median over the 8 clips, drops from 74 mm by at least 10 mm, and no clip gets more than 5 mm worse. The better variant becomes the runner's default only if it meets the bar. All 8 clips are pilot clips and the choice of variant is made on them: tuned on pilot.
 
+**Result (fix 1).** Both variants meet the bar and differ by 1 mm or less on every clip; (A), the step alone, is the default.
+
+| Seen class, mean joint error, mm | 01 O001 | 01 A004 | 02 A007 | 02 A005 | 03 A007 | 04 A005 | 04 A004 | 03 A004 (tuning) | Median |
+|---|---|---|---|---|---|---|---|---|---|
+| Stage 6 as in sweep 1 | 48 | 89 | 82 | 34 | 94 | 110 | 58 | 67 | 74 |
+| (A) depth from the footprint | 44 | 49 | 75 | 31 | 80 | 105 | 34 | 36 | **46** |
+| Wrist error along the ray after (A), median | +22 | +12 | +67 | +8 | +68 | +46 | -6 | -12 | |
+
+The factor the step applies is 0.87 to 0.98 per hand (16 hands): every candidate was too far. Two clips keep most of their error (`02 A007`, `03 A007`, still +67 mm along the ray): there the detected keypoints themselves are 8 to 11% smaller than the true hand's projection, so the footprint says the depth is right when it is not. `04 A005` is unchanged because its error is gross frames, not depth. Stage 5 and the prior rerun on these hands (the rest of sweep 1's files unchanged): final mean per clip 109, 228, 143, 202, 169, 322, 135, 48; median 166 to 156, better on all 8.
+
+### After sweep 1, fix 2: hands HaWoR dropped, placed from Hands23's boxes; and a reach gate (5 Dec)
+
+**No protocol was written before these numbers.** The step was built and changed while looking at the 8 pilot clips with their ground truth, so everything here is tuned on pilot; sweep 2 (below) is the same 8 clips. It needs clips it has not seen before any claim.
+
+**What was tried, in order.**
+1. **Straight-line fill between the seen frames either side** is 2 to 3 times better than the prior on the missed class for gaps over 30 frames (112 to 133 mm against 264 to 425) and far worse on out-of-view frames. No rule without ground truth could tell the two apart from geometry alone (wrist inside the image; both ends 5, 10, 15% from the border): the final median stays 165 to 171 against 166, and one clip goes from 325 to 490. Knowing the truth would give 152. Dead end as a rule; it says the missed class needs image evidence.
+2. **The evidence exists.** On missed frames Hands23 (already run for 4.1 on every third frame) has a hand box on 88 to 100% of frames, and a box labelled with the right side on 42 to 100%; on out-of-view frames 0 to 12% (one clip 52%). HaWoR's own detector and the SAM 2 hand masks have nothing on these frames.
+3. **Distance from the box's size: failed.** Placing the nearest seen hand so that it draws as big as the box puts it 1.2 to 2.7 times too far (225 to 678 mm error on 7 clips). The dropped hands are mostly half hidden by what they hold, so the box covers part of a hand.
+4. **Direction from the box, distance from the seen frames either side** (`pipeline/hands_from_boxes.py`): 52 to 234 mm on the placed frames (median per clip 51 to 128), against 210 for the prior on the missed class. Hands23's left and right label was wrong on a third of these frames on two clips, so a box goes to the lacking hand whose in-between position draws nearest.
+5. **Reach gate.** On observed frames the estimated wrist is farther than 0.9 m from the camera on 0% of good frames, 3% of gross ones and 53% of ghosts (true wrists: at most 0.73 m). Those frames are dropped. 37 hand-frames on two clips.
+
+**Result** (stage 5 and the prior rerun on fix 1's hands plus this step; object files from sweep 1):
+
+| Final mean joint error, mm | 01 O001 | 01 A004 | 02 A007 | 02 A005 | 03 A007 | 04 A005 | 04 A004 | 03 A004 (tuning) | Median | Mean |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Sweep 1 | 115 | 256 | 150 | 204 | 179 | 325 | 152 | 78 | 166 | 182 |
+| Fix 1 | 109 | 228 | 143 | 202 | 169 | 322 | 135 | 48 | 156 | 170 |
+| Fix 1 and fix 2 | 98 | 180 | 115 | 174 | 162 | 198 | 149 | 46 | 156 | **140** |
+
+Fix 2 is better on 7 clips and worse on one (`04 A004`, 135 to 149): 10 of its 46 placed frames are boxes where the true hand is outside the image, and the prior then starts its fill from a wrong hand. Parts of the final mean after both fixes, median over clips: out-of-view fill 87 mm, seen 35, missed 10 (was 80, 49, 36). **Hands out of view are now well over half of what is left.**
+
+Both steps are in `run_clip.py` (`--footprint_depth 1` on stage 6 when the hand shape is given; a new step `hands_from_boxes` between stage 6 and stage 5, writing `clip_s6b`). Sweep 2 reruns the 8 clips from stage 6 through the runner to confirm these numbers and to see what the changed hands do to the object and body steps.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

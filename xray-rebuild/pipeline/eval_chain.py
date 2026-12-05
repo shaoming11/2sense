@@ -83,6 +83,10 @@ for clip, step, what in (("clip_hawor", "2.1", "HaWoR"), ("clip_hawor_m", "2.1",
     if have(clip + "/clip.npz"):
         e, ok, obs, dz = hand_err(clip); m = ok & obs
         row(step, "%s, observed frames: joint error mm / wrist depth error median mm" % what, "%.0f / %+.0f" % (e.mean(2)[m].mean(), np.median(dz[m])), "< 50 / within 20", e.mean(2)[m].mean() < 50 and abs(np.median(dz[m])) < 20)
+if have("clip_s6b/hands_from_boxes.npz"):
+    hb = np.load(R + "/clip_s6b/hands_from_boxes.npz"); e, ok, _, _ = hand_err("clip_s6b"); n = e.shape[1]; m = ok & hb["placed"][:, :n]
+    row("2.1", "hands placed from Hands23 boxes: hand-frames / joint error mm / of them true hand out of the image; dropped as out of reach",
+        "%d / %.0f / %d; %d" % (m.sum(), e.mean(2)[m].mean() if m.any() else np.nan, (m & ~inview[:, :n]).sum(), hb["dropped"].sum()), "")
 lab = np.load(R + "/clip_s5/stage5_labels.npz")["label"] if have("clip_s5/stage5_labels.npz") else None
 for clip, what in (("clip_s5", "after stage 5 (lock and constant)"), ("clip_final", "final (after the prior)")):
     if have(clip + "/clip.npz"):

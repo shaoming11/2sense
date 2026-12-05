@@ -108,7 +108,8 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
     hc = "clip_hawor_m" if masked_slam else "clip_hawor"       # the HaWoR clip the later steps read
     s6 = hc + "_s6g"
     betas = inp.get("hand_betas")
-    s6_args = ["--masks", "hand_masks_sam2.npz", "--boxes", hc + "/check_det_boxes.npz"] + (["--betas", str(betas)] if betas else [])
+    s6_args = ["--masks", "hand_masks_sam2.npz", "--boxes", hc + "/check_det_boxes.npz"] + (["--betas", str(betas), "--footprint_depth", "1"] if betas else [])
+    s6b = "clip_s6b"                                           # the stage 6 clip after hands_from_boxes.py: what stage 5 reads
     prior = inp.get("prior_ckpt") or os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "checkpoints", "prior", "arctic_a.pt")
     mega_env = "HAPPYPOSE_DATA_DIR=" + os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "weights", "megapose")
     cam_h = inp.get("camera_height_m")
@@ -140,7 +141,7 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                              "--boxes", hc + "/check_det_boxes.npz", "--out", "hand_masks_sam2.npz"]]),
         Step("stage6", ["6.1", "6.2", "6.3"], "cpu", [s6 + "/clip.npz"],
              needs=[hc + "/clip.npz", "kp2d_mediapipe.npz", "hand_masks_sam2.npz"], keys=["mano_dir"],
-             note="outline term on; with hand_betas in inputs.json the hand's measured shape is held fixed so the outline sets distance (6.3)",
+             note="outline term on; with hand_betas in inputs.json the hand's measured shape is held fixed and the candidate is first moved along its ray to the 2D keypoints' size (6.3)",
              build=lambda: [[PY, os.path.join(PIPE, "stage6_hands.py"), "--clip", hc, "--kp2d", "kp2d_mediapipe.npz",
                              "--mano", mano, "--out", s6] + s6_args]),
         Step("gravity", ["1.5", "1.6", "1.7"], "cpu", ["gravity_tracks.npz"], needs=["video.mp4", s6 + "/clip.npz"],
@@ -170,10 +171,13 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "The contact push on the hands (6.5) is computed but not applied: it made hands worse on the first full pass",
              build=lambda: [[PY, os.path.join(PIPE, "stage6_objects.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz",
                              "--meshes", "objects_found.json", "--out_poses", "obj_pose_s6.npz", "--out_clip", "clip_s6_objects"]]),
+        Step("hands_from_boxes", ["2.1"], "cpu", [s6b + "/clip.npz"], needs=[s6 + "/clip.npz", "hands23.npz"],
+             note="observed wrists farther than 0.9 m from the camera are dropped; hands HaWoR gave nothing for are placed from Hands23's hand boxes (direction from the box, distance from the seen frames either side)",
+             build=lambda: [[PY, os.path.join(PIPE, "hands_from_boxes.py"), "--clip", s6, "--boxes", "hands23.npz", "--out", s6b]]),
         Step("stage5", ["5.1", "5.2", "5.3", "5.4"], "cpu", ["clip_s5/clip.npz"],
-             needs=[s6 + "/clip.npz", "obj_pose_s6.npz", "obj_points.npz"],
+             needs=[s6b + "/clip.npz", "obj_pose_s6.npz", "obj_points.npz"],
              note="constants from %s; they were learned on OakInk2" % os.path.relpath(PARAMS, XR),
-             build=lambda: [[PY, os.path.join(PIPE, "stage5_fill.py"), "--clip", s6, "--poses", "obj_pose_s6.npz",
+             build=lambda: [[PY, os.path.join(PIPE, "stage5_fill.py"), "--clip", s6b, "--poses", "obj_pose_s6.npz",
                              "--points", "obj_points.npz", "--params", PARAMS, "--out", "clip_s5"]]),
         Step("motion_prior", ["5.6"], "cpu (torch)", ["clip_final/clip.npz"], needs=["clip_s5/clip.npz", "gravity_tracks.npz", prior],
              note="the empty-hand unseen frames (the resting constant's) are replaced by the learned prior's sample; this is the final hand clip",
