@@ -6,7 +6,9 @@ HaWoR reports no hand on some frames where the hand is plainly in the image. Han
 every --stride-th frame) boxes most of them. A box says where the hand is in the image and how big it draws;
 with the hand's size known, that fixes its distance. Before anything else, an observed hand whose wrist is farther from the camera than --reach_m is dropped: an arm
 cannot reach there from a head camera, so it is not the wearer's hand (HaWoR reporting a hand that is not in the
-image). Then, per frame that has boxes:
+image). With --nokp_distance 1 (PROPOSED, off by default), an observed hand on a frame where the 2D keypoint detector
+found nothing is then moved along its viewing ray to the distance of the nearest frames in time that do have keypoints:
+on sweep 3 those frames were the worst observed ones. Only hand_joints moves. Then, per frame that has boxes:
 
   1. A hand the clip already has on this frame takes the box its projected joints overlap most (IoU >= 0.2).
      Those pairs also give, per clip, the usual ratio of the box's size to the joints' own bounding box, and
@@ -52,6 +54,18 @@ def run(a):
     seen = (c["hand_source"] >= clipdata.OBSERVED_FROM) & np.isfinite(c["hand_joints"]).all((2, 3))
     far = seen & (np.linalg.norm(Jc[:, :, 0], axis=2) > a.reach_m)   # 0. farther than an arm reaches from a head camera: not the wearer's hand
     seen &= ~far
+    moved = np.zeros((2, T), bool)
+    if a.nokp_distance and "hand_kp2d" in c:                         # 0b. observed, but no 2D keypoints on this frame: distance from the frames that have them
+        kp = c["hand_kp2d"]; haskp = np.isfinite(kp).all((2, 3)) & (np.abs(kp).sum((2, 3)) > 0)
+        for h in (0, 1):
+            k = np.where(seen[h] & haskp[h])[0]
+            if not len(k):
+                continue
+            cen = Jc[h].mean(1); r = np.linalg.norm(cen, axis=1)
+            for t in np.where(seen[h] & ~haskp[h])[0]:
+                i = np.searchsorted(k, t); lo = k[max(i - 1, 0)]; hi = k[min(i, len(k) - 1)]
+                rn = r[lo] if (hi == lo or t < lo or t > hi) else r[lo] + (r[hi] - r[lo]) * (t - lo) / (hi - lo)
+                Jc[h, t] += cen[t] * (rn / r[t] - 1); moved[h, t] = True   # along its own ray; the hand's size and pose stay
     proj = lambda J: (J @ K.T)[:, :2] / np.maximum((J @ K.T)[:, 2:], 1e-6)   # noqa: E731
     d = np.load(a.boxes, allow_pickle=True); stride = int(d["stride"]); frames = {}
     for f, s, b, sc in zip(d["frame"], d["side"], d["hand_box"], d["hand_score"]):
@@ -72,6 +86,8 @@ def run(a):
         if k in out:
             out[k][far] = np.nan
     out["hand_source"][far] = clipdata.SOURCE_MISSING
+    if moved.any():
+        Twc0 = c["cam_T_world_cam"]; out["hand_joints"][moved] = (np.einsum("tij,htnj->htni", Twc0[:, :3, :3], Jc) + Twc0[None, :, None, :3, 3])[moved]
     if "hand_observed" in out:
         out["hand_observed"] = out["hand_source"] >= clipdata.OBSERVED_FROM
     if len(ratio) < 20:
@@ -121,9 +137,10 @@ def run(a):
         if "hand_observed" in out:
             out["hand_observed"] = src >= clipdata.OBSERVED_FROM
         print("hands from boxes: placed %d hand-frames (%.1f%%) from %d calibration pairs; box / joints size %.2f" % (placed.sum(), 100 * placed.mean(), len(ratio), r))
-    meta = copy.deepcopy(meta); meta["hands_from_boxes"] = {"boxes": os.path.basename(a.boxes), "placed_hand_frames": int(placed.sum()), "dropped_out_of_reach": int(far.sum()), "reach_m": a.reach_m, "calibration_pairs": len(ratio),
+    meta = copy.deepcopy(meta); meta["hands_from_boxes"] = {"boxes": os.path.basename(a.boxes), "placed_hand_frames": int(placed.sum()), "dropped_out_of_reach": int(far.sum()), "moved_no_keypoints": int(moved.sum()), "reach_m": a.reach_m, "calibration_pairs": len(ratio),
                                                            "note": "placed frames have hand_joints only; their MANO parameter fields are as the input clip left them"}
-    clipdata.save(a.out, meta, out); np.savez_compressed(os.path.join(a.out, "hands_from_boxes.npz"), placed=placed, dropped=far)
+    clipdata.save(a.out, meta, out); np.savez_compressed(os.path.join(a.out, "hands_from_boxes.npz"), placed=placed, dropped=far, moved=moved)
+    print("hands from boxes: %d observed hand-frames without 2D keypoints moved to their neighbours' distance" % moved.sum())
     print("hands from boxes: dropped %d observed hand-frames farther than %.2f m from the camera" % (far.sum(), a.reach_m))
     if a.gt and placed.any():
         gt = np.load(a.gt + "/gt.npz"); G = gt["cam_T_cam_world"]; n = min(T, len(G)); Jt = np.einsum("tij,htnj->htni", G[:n, :3, :3], np.nan_to_num(gt["hand_joints_world"][:, :n])) + G[None, :n, None, :3, 3]
@@ -144,4 +161,5 @@ if __name__ == "__main__":
         ap.add_argument("--" + k, required=True)
     ap.add_argument("--min_score", type=float, default=0.7); ap.add_argument("--gate_px", type=float, default=300.0, help="a box farther than this from where the hand would be is not that hand"); ap.add_argument("--gt", default="")
     ap.add_argument("--reach_m", type=float, default=0.9, help="an observed wrist farther than this from the camera is dropped (true wrists on the pilot clips: at most 0.73 m)")
+    ap.add_argument("--nokp_distance", type=int, default=0, help="1 = an observed hand with no 2D keypoints on a frame is moved along its ray to the distance of the nearest frames in time that have keypoints (hand_joints only). PROPOSED, off until the clean test")
     run(ap.parse_args())

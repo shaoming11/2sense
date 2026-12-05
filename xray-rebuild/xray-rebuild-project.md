@@ -1788,6 +1788,12 @@ Seen hands are now the largest part, ahead of the fill.
 3. Metric scale (camera path 0.82; meshes too big): feeds the object branch, not the hand number.
 4. Object finder and object pose: far from their bars on every clip, and the slowest steps, but true object poses moved the hand number by 2 mm on sweep 1.
 
+### After sweep 3, fix 5: observed hands with no 2D keypoints (5 Dec, Proposed)
+
+**Change.** `hands_from_boxes.py --nokp_distance 1`: after the reach gate, an observed hand on a frame with no 2D keypoint detection is moved along its viewing ray to the distance of the nearest frames in time that have keypoints (interpolated between the two neighbours; the nearest one at the ends). Hand size and pose stay. Off by default.
+
+**Protocol (written before the run).** 8 OakInk2 sequences outside the 24 pilot ones: `make_sample.py --per_scene 8` (the same size rule that picked the 24) minus the 24, so 2 per scene. Hand branch only: HaWoR, 2D keypoints, hand masks, stage 6 with footprint depth, Hands23, then `hands_from_boxes.py` twice, rule off and on. Scored on observed hand-frames with a true hand (mean joint error, camera frame), per clip. These sequences are in the prior's training set, which does not matter here: the prior never moves an observed frame (0.0 mm on all 16 sweep 3 clips). **Bar:** median over clips of the observed-frame mean error down by 10 mm or more, and no clip more than 5 mm worse. If met, the rule becomes the runner's default. Also reported, not part of the bar: the A007 ratio check on whichever of the 8 carry that tag.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
