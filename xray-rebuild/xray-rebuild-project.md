@@ -1506,7 +1506,7 @@ What this says:
 
 #### First full pass on one clip: results (4 Dec 2026, late)
 
-**It runs end to end.** `run_clip.py` finished 20 steps on `scene_03__A004` with nothing failed, from the video plus the three given inputs. Wall time 93 minutes for a 36 s clip [bench: `manifest.json`]: stage 6 hands 37 min, MegaPose 16 min (with tracking; 71 min [calc: 357 s per 30 frames] without), metric depth 13 min, finding objects 11 min, masked SLAM 5 min, 2D elbows 4 min, meshes 3 min, the rest under 3 min together. Overlay: `outputs/chain/scene_03__A004/overlay.mp4` (four frames in `docs/notebook-img/2026-12-04-xray-first-full-pass.jpg`).
+**It runs end to end.** `run_clip.py` finished 20 steps on `scene_03__A004` with nothing failed, from the video plus the three given inputs. Read that with its limits: one of the 20 is the intrinsics step, which does nothing; HaWoR's first run was copied from the earlier pilot run, not rerun; and it took four starts, each resumed after a bug of mine (below). Wall time of the steps that ran, 93 minutes for a 36 s clip [bench: `manifest.json`], without HaWoR's first run and with the prior's training sharing the box, so the shares are rough: stage 6 hands 37 min, MegaPose 16 min (with tracking; 71 min [calc: 357 s per 30 frames] without), metric depth 13 min, finding objects 11 min, masked SLAM 5 min, 2D elbows 4 min, meshes 3 min, the rest under 3 min together. Overlay: `outputs/chain/scene_03__A004/overlay.mp4` (four frames in `docs/notebook-img/2026-12-04-xray-first-full-pass.jpg`).
 
 All numbers **[bench: `eval_chain.py`, one clip, the tuning sequence]**. None is a result for the method.
 
@@ -1545,7 +1545,15 @@ All numbers **[bench: `eval_chain.py`, one clip, the tuning sequence]**. None is
 
 **Found while building, each costing a rerun:** the discovery script re-read its detections file inside a loop (ten times slower); MegaPose could not load a mesh from a relative path and then hung instead of exiting (its renderer workers never stop), so the script now exits hard; the box had no GPU OpenGL library, so MegaPose rendered in software until `libnvidia-gl-580` was installed; the prior fill had an array-shape bug; the final clip drops the MANO fields the body inputs need.
 
-**Next loop (Proposed):** fix 4.1 (a size cap is in; the missed sticks need a look at Hands23's detections), gate the contact push and the elbow tie on a confidence that the thing they pull towards is right, rerun this clip, then the 8 pilot sequences.
+**Follow-up checks the same night (all [bench], same clip).**
+- *Is the elbow result just the contact push?* No. With the body and the tie rerun on the hands from before the push: tying wrists alone is neutral (71 to 72 mm); adding the image elbows makes it 123 mm. So the image elbows (3.3) are what hurts, not the tie (6.4) and not the push. RTMW's "elbow" from a head camera is probably where the forearm leaves the image; not checked by eye yet. Image elbows are now off unless asked for.
+- *Object pose, split by object.* The rack (mesh size ratio 0.96): 57 mm median, +20 mm along the viewing ray, 14 mm across. The stick (ratio 1.23, 0.6% of the image): 295 mm, +276 mm along the ray, 44 mm across; its size error alone predicts +137 mm, so about half is something else. Colour-only pose is usable on the large object and not on the small one.
+- *Is the given hand shape read correctly?* Wrist-to-middle-fingertip length: true 173.4 and 171.1 mm (left, right); from the given shape 177.0 and 171.4; from HaWoR's own shape 177.1 and 176.7. Right is correct; left is 2% long, a convention difference between the two MANO wrappers that flipping the first shape direction does not fix. So "the fixed shape did not help" is fair for the right hand and slightly handicapped for the left.
+- *The prior, split.* The 159 empty-hand fill frames are 56 where the true hand is in view (the detector missed it) and 103 where it is out of view. Wrist error, resting constant then prior: in view 396 to 62 mm; out of view 352 to 232 mm.
+- *Did Hands23 see the two missed sticks?* Yes: 34 and 86 of its 548 contact detections lie mostly inside the two sticks' true tracks. They were lost in the grouping step: the three handled pieces move together (0.23 m each, the sticks sit in the holder), the first prompt's mask covered more than one piece, and its track then counted the sticks' detections as explained. So "1 of 3 found" is partly a question of what counts as one object when pieces move as one.
+- *The assumed 1.5 m camera height* happens to equal the truth on this clip (1.50 m), so the body number is not penalised by the missing floor here.
+
+**Second pass, started the same night:** object tracks over 8% of the image are dropped; object paths are gap-filled and smoothed before stage 5, so the lock has a pose on every frame; the contact push is computed but not applied; image elbows are off. Not yet fixed: the two missed sticks, the stick's pose, hand depth.
 
 ## 5. Who does what
 
