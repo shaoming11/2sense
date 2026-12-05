@@ -1742,6 +1742,50 @@ After the three fixes, parts of the final mean, median over clips: seen 35 mm, o
 
 **Bar met:** all 13 matched objects are within 0.7 to 1.4 (0.96 to 1.38), and none that was inside left. Seven are within 5%, the spec's own bar. Still wrong and not touched by this fix: the false tracks (the mat or table found as a 0.5 to 0.7 m flat object on three clips), which are the object finder's.
 
+### Sweep 3: the 16 OakInk2 pilot sequences no fix was shaped on (5 Dec)
+
+**What ran.** The whole chain (`scratch/sweep3.sh`, outputs `scratch/chain/sweep3/`), settings frozen before the run: footprint depth (fix 1), hands from boxes and the reach gate (fix 2), the prior trained on OakInk2 (fix 3), the new mesh frame choice (fix 4), the in-view lock rule (inactive, threshold 0). None of these 16 sequences was used to shape a fix; all 24 pilot sequences were held out of the prior's training. Still the same dataset as the prior's training data. All numbers below **[bench: 16 clips, one dataset]**. The 8 clips of sweep 1 and these 16 are different sets, so their numbers are not compared with each other here; every before / after below is inside this run.
+
+**Steps.** 16 of 16 clips: 19 steps done, 0 failed, 0 blocked.
+
+**Final hand error (mean joint error per clip, camera frame).** Median over clips 124 mm, mean 117, range 47 to 170. In view 103 (median), out of view 171.
+
+**Where it comes from** (`eval_budget.py`; a class's part = its share of hand-frames x its mean error; median over clips):
+
+| Class | Share | Mean error mm | Part of the final mean, mm |
+|---|---|---|---|
+| Seen (in view, observed) | 68% | 94 | 56 |
+| Fill (out of view, prior) | 24% | 168 | 40 |
+| Missed (in view, filled) | 6% | 154 | 7 |
+| Ghost (out of view, observed) | 0% | 700 | 1 |
+
+Seen hands are now the largest part, ahead of the fill.
+
+**Each fix on these clips (in-run rows):**
+- **Fix 1, footprint depth: bar not met here.** Observed frames, HaWoR as is to after stage 6: joint error 104 to 98 mm (median), wrist distance error 82 to 67. Better on 13 clips, worse on 3; on 01 A001 it went 101 to 130. On the 8 clips it was shaped on it gave 74 to 46 with none worse. The gain did not carry over.
+- **Fix 2, hands from boxes.** 18 to 192 hand-frames placed per clip, joint error on them 54 to 292 mm (median 116); over 250 on 4 clips. The missed class is 7 mm of the final. No row in this run shows the chain without it.
+- **Fix 3, the prior.** Out-of-view fill, wrist error: 286 mm with the constant to 164 with the prior (median); better on all 16. Final mean over all frames: 174 to 124 (median), better on 15, 2 mm worse on 03 A001. In-view error got worse with the prior on 4 clips (01 A001 135 to 155, 04 A005 93 to 140, 03 A007 ff22 146 to 166, 03 A001 121 to 150): the prior also refills in-view gaps.
+- **Fix 4, mesh frame choice: the 0.96 to 1.38 range did not hold.** 20 matched objects: 0.65 to 1.93 of true size, median 1.3, 3 within 5%. Most are 20 to 40% too big.
+
+**Why seen hands are off: two things found, one not explained.**
+1. *Seven clips with the task tag A007 put seen hands 16 to 25% too far* (wrist distance estimated / true on frames with 2D keypoints; the other nine clips: 0.92 to 1.11). Checked and ruled out: the camera intrinsics (detected keypoints against projected true joints about the image centre: slope 0.98 to 1.07 on 15 clips), the given hand shape (bone lengths 0.98 to 1.04 of true; the A007 clips have the same shape values as A001 and A004), and the labels (true object points drawn on frames of two A007 clips sit on the objects). What is measured: on those clips the detected 2D keypoints are spread 6 to 17% less than the true joints draw, so the footprint step pushes the hand away; HaWoR alone is also 83 to 114 mm too far there. The hands in those clips are curled round small tools. **Cause not established.** A palm-only footprint (wrist and four knuckles) is worse: 0.65 to 0.92 everywhere, because the detector's wrist is not MANO's wrist.
+2. *Observed frames with no 2D keypoints.* 5 to 63% of a clip's observed hand-frames have a HaWoR hand but no keypoint detection. On 13 of 16 clips they are worse than the frames with keypoints; on 01 A001 and 03 A001 they are 204 and 599 mm against 52 and 32 (73% and 69% of them over 150 mm).
+   - *Offline test, no rerun, shaped on these 16 clips so not a clean result:* give each such frame the camera distance of the nearest frames in time that do have keypoints, direction kept. With a 30-frame limit: little change (better on 5, worse on 2). With no limit: mean error over all observed frames 95 to 81 mm (median), better on 12, worse on none. **Proposed** as the next fix; it needs sequences outside these 24 for a clean test.
+
+**The object branch, by its own rows** (the hand split above does not see it):
+- 4.1 object finder: no truly handled object found on 5 of 16 clips; a median of 1 in 2 found tracks matches no true object.
+- 4.4 object pose: centre error median 165 mm; within 20 mm on 0% of frames (median), best clip 30%.
+- 6.6 object refinement: about the same as 4.4 (171 mm); worse on 3 clips (04 A004 85 to 172, 04 A007 34a4 442 to 686, 03 A007 233b 334 to 417).
+- 5.5 contact: precision 0.92, recall 0.19 (median).
+- 1.1 camera path: scale median 0.82, so the scene is read about 20% too large on most clips; the meshes being 20 to 40% too big fits that, not tested. One clip (04 A007 a4cf) has scale 0.28 and gravity 27 degrees off; the bad-fit flag (1.7) did fire on it.
+- 3.1 / 6.4 elbow: 130 mm from the body solve, 108 after the wrist tie (median).
+
+**Ranking after sweep 3 (Proposed).**
+1. Seen-hand distance (56 mm of 124): first the frames without keypoints (measured lead above), then the A007 group (cause not found).
+2. Out-of-view fill (40 mm): the prior, already retrained; in-domain only.
+3. Metric scale (camera path 0.82; meshes too big): feeds the object branch, not the hand number.
+4. Object finder and object pose: far from their bars on every clip, and the slowest steps, but true object poses moved the hand number by 2 mm on sweep 1.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

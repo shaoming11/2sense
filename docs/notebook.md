@@ -4,6 +4,23 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-05 (night): X-Ray rebuild. Sixteen untouched clips: one fix held, two did not, and the worst frames are ones nobody was looking at
+
+**Why.** Four fixes were shaped on 8 clips. The other 16 pilot clips are the first place to see which of them are real.
+
+**What ran.** The whole chain, settings frozen, 16 clips, about 8 hours. No failed steps.
+
+**Result [bench: 16 clips, one dataset].** Final mean joint error: median 124 mm (47 to 170). Seen hands 56 mm of that, out-of-view fill 40, missed 7.
+- **Held:** the prior retrained on OakInk2. Fill 286 to 164 mm, better on all 16.
+- **Did not hold:** footprint depth (74 to 46 on its own 8 clips; 104 to 98 here, worse on 3), and the mesh size range (0.96 to 1.38 there; 0.65 to 1.93 here).
+
+**Chasing the seen-hand error.**
+- Seven clips, all tagged A007, read hands 16 to 25% too far. I suspected the camera intrinsics, then the given hand shape, then the labels. Checked each: slope of detected against true keypoints about the image centre is 1.0, bone lengths are within 4%, true objects drawn on the frames sit on the objects. None is the cause. The detected keypoints are spread 6 to 17% less than the true joints on those clips; why is not known.
+- *Dead end:* footprint from the palm joints only. Worse everywhere, the detector's wrist is not MANO's.
+- *Found on the way (the reviewer's pointer):* a third of observed hand-frames have a HaWoR hand but no 2D keypoints, and those are the bad ones (204 and 599 mm on two clips, against 52 and 32 with keypoints). Giving them the distance of frames that have keypoints: 95 to 81 mm over all observed frames, worse on none. Offline and fitted on these same clips, so Proposed, not a result.
+
+**Lesson.** A fix that meets its bar on the clips it was shaped on is a hypothesis. Two of four did not survive 16 new clips; the one that did was the one trained on other data, not tuned on these.
+
 ## 2026-12-05 (later): X-Ray rebuild. Two fixes from the sweep's ranking, and three things that did not work on the way
 
 **Why.** The sweep's split put depth on seen hands at 49 mm and undetected in-view hands at 36 mm of the 166, both with a measured lead.
