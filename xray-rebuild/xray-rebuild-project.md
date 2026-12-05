@@ -1697,6 +1697,17 @@ Both steps are in `run_clip.py` (`--footprint_depth 1` on stage 6 when the hand 
 
 **Protocol (written before the run).** OakInk2's annotation pickles are fetched without images (627 sequences, 37 GB; `box/datasets/oakink2/fetch_prior_data.sh`, converted and deleted in batches) and turned into the prior's training layout by `make_prior_data.py` (checked on one pilot sequence: joints identical to `gt.npz`). The same model and settings as `arctic_a.pt` are trained on OakInk2 minus all 24 pilot sequences plus ARCTIC minus subjects 5 to 10, validation on a random 2% of sequences. It is scored by rerunning stage 5 and the prior on sweep 2's hands for the 8 clips. **Bar:** the fill class's mean joint error, median over the 8 clips, falls from about 400 mm to under 300, and the final mean improves on at least 6 of 8 clips. **What it cannot show:** the training sequences share scenes, tasks and probably wearers with the 8 test clips, so this is an in-domain number. It says nothing about the user's own footage, where no such training data exists; there the ARCTIC-and-OakInk2 prior is simply the best available guess, and out-of-view frames should be reported with that caveat.
 
+**Two checks on the ARCTIC-trained prior before replacing it (sweep 1's files, the prior rerun).** Fill-class mean joint error per clip, mm:
+
+| | 01 O001 | 01 A004 | 02 A007 | 02 A005 | 03 A007 | 04 A005 | 04 A004 | 03 A004 | Median |
+|---|---|---|---|---|---|---|---|---|---|
+| As run (estimated up, estimated object poses) | 335 | 577 | 304 | 468 | 475 | 504 | 299 | 279 | 402 |
+| True up direction given (diagnosis) | 346 | 631 | 302 | 464 | 468 | 505 | 319 | 278 | 405 |
+| No object poses given | 429 | 537 | 458 | 373 | 321 | 519 | 224 | 150 | 401 |
+
+- **Gravity is not why the prior loses on `01 A004`:** with the true up direction it is worse there, and nothing moves elsewhere. So the 1.7 bad-fit flag has nothing to switch in the prior; it stays unread.
+- **Object poses do not help it and do not hurt it on the median, but single clips swing by up to 150 mm either way.** The prior's out-of-view answer on one clip is that unstable. A per-clip difference under about 150 mm on this class means nothing; only the 8-clip median and the count of clips are read.
+
 ### After sweep 1, fix 4: which frame the mesh is made from (5 Dec)
 
 **What was wrong.** Sweep 1's two worst meshes (2.60 and 4.55 times the true size, poses 0.4 and 2 m off) are not a size error in SAM 3D and not the finder grouping objects, both of which I guessed first. The masks are right on most frames (drawn and checked). `run_meshes.py` took the frame with the largest mask, and on both clips that is the frame where SAM 2's track had leaked: onto the cutting mat (mask 25,334 px against a median of 2,008), and onto a second object with a hand across the first (28,034 against 17,146).
