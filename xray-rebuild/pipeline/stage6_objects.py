@@ -127,6 +127,8 @@ def run(a):
             elif lab[h, t] == 1 and 0.0 < dist[TIPS].min() < 0.015:
                 k = TIPS[int(dist[TIPS].argmin())]; shift[h, t] = -nw[k] * sd[k]
     sm = np.array([[shift[h, max(0, t - 2):t + 3].mean(0) for t in range(T)] for h in (0, 1)])
+    if not a.push:              # measured only: on the first full pass the push made hands worse (82 to 118 mm) because the object poses were wrong
+        would = sm.copy(); sm = np.zeros_like(sm)
     out = dict(c); out["hand_joints"] = J + sm[:, :, None]
     for k in ("hand_transl",):
         if k in out:
@@ -137,7 +139,9 @@ def run(a):
         np.savez_compressed(os.path.join(a.out_clip, "stage5_labels.npz"), **np.load(os.path.join(a.clip, "stage5_labels.npz")))
     np.savez_compressed(a.out_poses, T_cam_obj=Pc, T_world_obj=Tw, held=held, obj_ids=po["obj_ids"], registered=np.isfinite(P).all((2, 3)),
                         vis_px=po["vis_px"] if "vis_px" in po.files else np.zeros((N, T)))
-    print("objects: %d, poses before %d, after %d; hand-frames moved %d, mean move %.1f mm" % (N, np.isfinite(P).all((2, 3)).sum(), np.isfinite(Pc).all((2, 3)).sum(),
+    if not a.push:
+        sm = would
+    print("objects: %d, poses before %d, after %d; hand-frames the contact push %s: %d, mean move %.1f mm" % (N, np.isfinite(P).all((2, 3)).sum(), np.isfinite(Pc).all((2, 3)).sum(), "moved" if a.push else "would move (not applied)",
           (np.linalg.norm(sm, axis=2) > 1e-4).sum(), 1000 * np.linalg.norm(sm, axis=2)[np.linalg.norm(sm, axis=2) > 1e-4].mean() if (np.linalg.norm(sm, axis=2) > 1e-4).any() else 0))
     if a.gt:
         gt = np.load(a.gt + "/gt.npz"); og = np.load(a.gt + "/obj_gt.npz", allow_pickle=True); G = gt["cam_T_cam_world"]; n = min(T, len(G))
@@ -152,5 +156,5 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     for k in ("clip", "poses", "meshes", "out_poses", "out_clip"):
         ap.add_argument("--" + k, required=True)
-    ap.add_argument("--gt", default="")
+    ap.add_argument("--gt", default=""); ap.add_argument("--push", action="store_true", help="apply the 6.5 contact push to the hands (off: object paths only)")
     run(ap.parse_args())

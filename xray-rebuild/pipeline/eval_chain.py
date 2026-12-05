@@ -84,7 +84,7 @@ for clip, step, what in (("clip_hawor", "2.1", "HaWoR"), ("clip_hawor_m", "2.1",
         e, ok, obs, dz = hand_err(clip); m = ok & obs
         row(step, "%s, observed frames: joint error mm / wrist depth error median mm" % what, "%.0f / %+.0f" % (e.mean(2)[m].mean(), np.median(dz[m])), "< 50 / within 20", e.mean(2)[m].mean() < 50 and abs(np.median(dz[m])) < 20)
 lab = np.load(R + "/clip_s5/stage5_labels.npz")["label"] if have("clip_s5/stage5_labels.npz") else None
-for clip, what in (("clip_s5", "after stage 5 (lock and constant)"), ("clip_prior", "after the prior"), ("clip_final", "final")):
+for clip, what in (("clip_s5", "after stage 5 (lock and constant)"), ("clip_final", "final (after the prior)")):
     if have(clip + "/clip.npz"):
         e, ok, obs, _ = hand_err(clip); n = e.shape[1]; iv = inview[:, :n]
         row("E", "%s: joint error mm, all / in view / out of view" % what, "%.0f / %.0f / %.0f" % (e.mean(2)[ok].mean(), e.mean(2)[ok & iv].mean(), e.mean(2)[ok & ~iv].mean() if (ok & ~iv).any() else np.nan), "")

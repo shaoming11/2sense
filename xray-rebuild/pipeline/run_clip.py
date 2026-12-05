@@ -87,7 +87,7 @@ def write_points(clip, inp):
                         obj_ids=np.array([str(o.get("id", i)) for i, o in enumerate(objs)]))
 
 
-def steps(clip, inp, masked_slam=True, pose_stride=3, pose_track=0):
+def steps(clip, inp, masked_slam=True, pose_stride=3, pose_track=5, image_elbows=False):
     K = inp.get("K")
     fx = K[0] if K else None
     mano = inp.get("mano_dir", "")
@@ -165,19 +165,20 @@ def steps(clip, inp, masked_slam=True, pose_stride=3, pose_track=0):
              build=lambda: [["env", mega_env, mega, os.path.join(comp, "megapose", "run_clip.py"), "--frames", FRAMES,
                              "--K"] + [str(k) for k in (K or [])] + ["--objects", "objects_found.json", "--masks", "obj_masks_meshed.npz",
                                                                     "--out", "obj_pose_megapose_rgb.npz", "--stride", str(pose_stride), "--track", str(pose_track)]]),
+        Step("objects_in_solve", ["6.6", "6.5"], "cpu", ["obj_pose_s6.npz"], needs=[s6 + "/clip.npz", "obj_pose_megapose_rgb.npz", "objects_found.json"],
+             note="object paths cleaned, gaps filled and smoothed, held still while untouched, BEFORE stage 5 so the lock has a pose on every frame. "
+                  "The contact push on the hands (6.5) is computed but not applied: it made hands worse on the first full pass",
+             build=lambda: [[PY, os.path.join(PIPE, "stage6_objects.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz",
+                             "--meshes", "objects_found.json", "--out_poses", "obj_pose_s6.npz", "--out_clip", "clip_s6_objects"]]),
         Step("stage5", ["5.1", "5.2", "5.3", "5.4"], "cpu", ["clip_s5/clip.npz"],
-             needs=[s6 + "/clip.npz", "obj_pose_megapose_rgb.npz", "obj_points.npz"],
+             needs=[s6 + "/clip.npz", "obj_pose_s6.npz", "obj_points.npz"],
              note="constants from %s; they were learned on OakInk2" % os.path.relpath(PARAMS, XR),
-             build=lambda: [[PY, os.path.join(PIPE, "stage5_fill.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz",
+             build=lambda: [[PY, os.path.join(PIPE, "stage5_fill.py"), "--clip", s6, "--poses", "obj_pose_s6.npz",
                              "--points", "obj_points.npz", "--params", PARAMS, "--out", "clip_s5"]]),
-        Step("motion_prior", ["5.6"], "cpu (torch)", ["clip_prior/clip.npz"], needs=["clip_s5/clip.npz", "gravity_tracks.npz", prior],
-             note="the empty-hand unseen frames (the resting constant's) are replaced by the learned prior's sample",
+        Step("motion_prior", ["5.6"], "cpu (torch)", ["clip_final/clip.npz"], needs=["clip_s5/clip.npz", "gravity_tracks.npz", prior],
+             note="the empty-hand unseen frames (the resting constant's) are replaced by the learned prior's sample; this is the final hand clip",
              build=lambda: [[PY, os.path.join(PIPE, "prior_fill.py"), "--clip", "clip_s5", "--gravity", "gravity_tracks.npz",
-                             "--poses", "obj_pose_megapose_rgb.npz", "--ckpt", prior, "--out", "clip_prior"]]),
-        Step("objects_in_solve", ["6.6", "6.5"], "cpu", ["obj_pose_s6.npz", "clip_final/clip.npz"], needs=["clip_prior/clip.npz", "obj_pose_megapose_rgb.npz", "objects_found.json"],
-             note="object paths cleaned and smoothed, held still while untouched; hands pushed out of objects",
-             build=lambda: [[PY, os.path.join(PIPE, "stage6_objects.py"), "--clip", "clip_prior", "--poses", "obj_pose_megapose_rgb.npz",
-                             "--meshes", "objects_found.json", "--out_poses", "obj_pose_s6.npz", "--out_clip", "clip_final"]]),
+                             "--poses", "obj_pose_s6.npz", "--ckpt", prior, "--out", "clip_final"]]),
         Step("contact_labels", ["5.5"], "cpu", ["contact_labels.npz"], needs=["clip_final/clip.npz", "obj_pose_s6.npz", "obj_points.npz"],
              build=lambda: [[PY, os.path.join(PIPE, "contact_labels.py"), "--clip", "clip_final", "--poses", "obj_pose_s6.npz",
                              "--points", "obj_points.npz", "--out", "contact_labels.npz"]]),
@@ -195,9 +196,9 @@ def steps(clip, inp, masked_slam=True, pose_stride=3, pose_track=0):
         Step("elbows_2d", ["3.3 input"], "box: rtmw env", ["elbows2d.npz"], needs=[FRAMES, "clip_final/clip.npz"],
              build=lambda: [[rtmw, os.path.join(comp, "rtmw", "run_elbows.py"), clip, "--clip", "clip_final"]]),
         Step("wrist_body_tie", ["6.4", "3.3"], "cpu", ["body_tied.npz"], needs=[os.path.join(body_dir, "joints.npz"), "elbows2d.npz", "clip_final/clip.npz"],
-             note="the body's wrists go to the hand solve's; elbows re-solved, towards the image elbow when it was detected",
+             note="the body's wrists go to the hand solve's and the elbow follows by two-bone IK. Image elbows (3.3) only with --image-elbows: on the first full pass they made elbows worse (71 to 123 mm)",
              build=lambda: [[PY, os.path.join(PIPE, "wrist_body_tie.py"), "--clip", "clip_final", "--body", os.path.join(body_dir, "joints.npz"),
-                             "--frame", os.path.join(body_dir, "frame.npz"), "--elbows2d", "elbows2d.npz", "--out", "body_tied.npz"]]),
+                             "--frame", os.path.join(body_dir, "frame.npz"), "--out", "body_tied.npz"] + (["--elbows2d", "elbows2d.npz"] if image_elbows else [])]),
         absent("unseen_wrists_from_body", ["3.4"], "decided: not used"),
     ]
 
@@ -214,7 +215,8 @@ def main():
     ap.add_argument("--force", action="store_true", help="rerun steps whose outputs exist")
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-masked-slam", action="store_true", help="skip row 0b.3: later steps read HaWoR's first run")
-    ap.add_argument("--pose-track", type=int, default=0, help="MegaPose: full search every Nth estimated frame, refine the last pose in between (0 = full search every time)")
+    ap.add_argument("--image-elbows", action="store_true", help="row 3.3: pull elbows towards RTMW's 2D elbows in the tie")
+    ap.add_argument("--pose-track", type=int, default=5, help="MegaPose: full search every Nth estimated frame, refine the last pose in between (0 = full search every time)")
     ap.add_argument("--pose-stride", type=int, default=3, help="MegaPose on every Nth frame (about 2.5 s per object per frame)")
     ap.add_argument("--steps", action="store_true", help="list the steps and exit")
     a = ap.parse_args()
@@ -224,7 +226,7 @@ def main():
     if a.clip:
         with open(os.path.join(clip, "inputs.json")) as f:
             inp = json.load(f)
-    S = steps(clip, inp, not a.no_masked_slam, a.pose_stride, a.pose_track)
+    S = steps(clip, inp, not a.no_masked_slam, a.pose_stride, a.pose_track, a.image_elbows)
     if a.steps or not a.clip:
         for s in S:
             print("%-24s rows %-22s %-28s %s" % (s.name, ",".join(s.rows), s.where, s.note if s.build is None else ", ".join(s.outputs)))
