@@ -4,6 +4,8 @@
         --out_poses obj_pose_s6.npz --out_clip <clip out> [--gt <sequence folder>]
 
 6.6, object paths (per object, in the clip's world):
+  * (only with --parallax_scale, a dead end so far) the mesh's size from the camera's own motion: one factor per object
+    on the pose translations and the mesh. Printed either way;
   * a pose is dropped when its centre is more than 8 cm from the running median of the 15 poses around it;
   * gaps are filled (position linearly, rotation by slerp), and before the first and after the last
     pose the object keeps that pose;
@@ -54,6 +56,25 @@ def surface(meshes, seq):
     return out
 
 
+def parallax_scale(Twc, Tc):
+    """Mesh scale from the camera's own motion. A colour-only pose puts the object on the right viewing ray but
+    at a distance set by the mesh's size: a mesh k times too big sits k times too far. For an object at rest
+    the true world position p is fixed, so over the frames  cam_t + s * (R_t x_t) = p  with one s (= 1/k) and
+    one p; solved by robust least squares (frames where the object is moving fall out as outliers).
+    Returns s (multiply the pose translations and the mesh by it), the share of inlier frames, and the
+    spread of world positions before and after (m)."""
+    ok = np.isfinite(Tc).all((1, 2)); o = Twc[ok, :3, 3]; d = np.einsum("tij,tj->ti", Twc[ok, :3, :3], Tc[ok, :3, 3])
+    if ok.sum() < 30 or np.linalg.norm(o - o.mean(0), axis=1).max() < 0.10:      # too few poses, or the camera barely moved
+        return 1.0, 0.0, np.nan, np.nan
+    A = np.zeros((len(o) * 3, 4)); A[:, 0] = d.reshape(-1); A[:, 1:] = -np.tile(np.eye(3), (len(o), 1)); b = -o.reshape(-1); w = np.ones(len(o))
+    for _ in range(15):
+        W = np.repeat(w, 3); x = np.linalg.lstsq(A * W[:, None], b * W, rcond=None)[0]
+        r = np.linalg.norm((A @ x - b).reshape(-1, 3), axis=1); w = 1.0 / np.maximum(r, 0.01)
+    inl = r < 0.03
+    before = np.linalg.norm((o + d) - np.median(o + d, 0), axis=1)
+    return float(x[0]), float(inl.mean()), float(np.median(before)), float(np.median(r))
+
+
 def smooth_object(Tw, win=9):
     T = len(Tw); ok = np.isfinite(Tw).all((1, 2)); c = Tw[:, :3, 3]
     if ok.sum() < 3:
@@ -80,7 +101,14 @@ def smooth_object(Tw, win=9):
 def run(a):
     meta, c = clipdata.load(a.clip); Twc = c["cam_T_world_cam"]; Tcw = np.linalg.inv(Twc); T = len(Twc)
     po = np.load(a.poses); P = np.full((po["T_cam_obj"].shape[0], T, 4, 4), np.nan); n = min(T, po["T_cam_obj"].shape[1]); P[:, :n] = po["T_cam_obj"][:, :n]
-    N = len(P); Tw_raw = np.einsum("tij,otjk->otik", Twc, P); S = surface(a.meshes, os.path.dirname(os.path.abspath(a.poses)))
+    N = len(P); S = surface(a.meshes, os.path.dirname(os.path.abspath(a.poses))); scale = np.ones(N)
+    for o in range(N):                                   # mesh size from parallax (see parallax_scale); applied when most frames agree
+        k, share, before, after = parallax_scale(Twc, P[o])
+        use = a.parallax_scale and share >= 0.4 and 0.5 <= k <= 2.0
+        print("object %d: parallax scale %.2f, %d%% of frames within 3 cm of one resting position (spread %.0f -> %.0f mm)%s" % (o, k, 100 * share, 1000 * before, 1000 * after, "" if use else "  NOT applied"))
+        if use:
+            scale[o] = k; P[o, :, :3, 3] *= k; S[o] = (S[o][0] * k, S[o][1], cKDTree(S[o][0] * k))
+    Tw_raw = np.einsum("tij,otjk->otik", Twc, P)
     J = c["hand_joints"].copy(); lab = np.zeros((2, T), int)
     if os.path.exists(os.path.join(a.clip, "stage5_labels.npz")):
         lab = np.load(os.path.join(a.clip, "stage5_labels.npz"))["label"]
@@ -137,7 +165,7 @@ def run(a):
     clipdata.save(a.out_clip, meta, out)
     if os.path.exists(os.path.join(a.clip, "stage5_labels.npz")):
         np.savez_compressed(os.path.join(a.out_clip, "stage5_labels.npz"), **np.load(os.path.join(a.clip, "stage5_labels.npz")))
-    np.savez_compressed(a.out_poses, T_cam_obj=Pc, T_world_obj=Tw, held=held, obj_ids=po["obj_ids"], registered=np.isfinite(P).all((2, 3)),
+    np.savez_compressed(a.out_poses, T_cam_obj=Pc, T_world_obj=Tw, held=held, obj_ids=po["obj_ids"], registered=np.isfinite(P).all((2, 3)), mesh_scale=scale,
                         vis_px=po["vis_px"] if "vis_px" in po.files else np.zeros((N, T)))
     if not a.push:
         sm = would
@@ -156,5 +184,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     for k in ("clip", "poses", "meshes", "out_poses", "out_clip"):
         ap.add_argument("--" + k, required=True)
-    ap.add_argument("--gt", default=""); ap.add_argument("--push", action="store_true", help="apply the 6.5 contact push to the hands (off: object paths only)")
+    ap.add_argument("--gt", default=""); ap.add_argument("--parallax_scale", action="store_true", help="apply the mesh scale from camera parallax (off: on the tuning clip the head moves too little, and the fit collapses to scale 0.01 to 0.3)")
+    ap.add_argument("--push", action="store_true", help="apply the 6.5 contact push to the hands (off: object paths only)")
     run(ap.parse_args())
