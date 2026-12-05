@@ -20,6 +20,8 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - *Found on the way (the reviewer's pointer):* a third of observed hand-frames have a HaWoR hand but no 2D keypoints, and those are the bad ones (204 and 599 mm on two clips, against 52 and 32 with keypoints). Giving them the distance of the nearest frames that have keypoints: 93 to 76 mm over all observed frames, worse on 1 clip of 16. One constant distance per hand does about as well (71, worse on 3), so HaWoR's distance on those frames is close to noise. Offline and fitted on these same clips, so Proposed, not a result.
 - *Slip:* my first score of that rule was on stage 6's output, before the reach gate, and scaled the whole hand instead of moving it. The reviewer caught both; the numbers here are the rescored ones.
 
+**The clean test of that rule (same night).** 8 sequences outside the 24, hand steps only, 35 minutes. Observed-frame error 75 to 70 mm, one clip 9 mm worse. Bar (10 mm, none more than 5 worse) not met; the rule stays off. The same run killed my A007 idea: two clips with other tags are just as far off.
+
 **Lesson.** A fix that meets its bar on the clips it was shaped on is a hypothesis. Two of four did not survive 16 new clips; the one that did was the one trained on other data, not tuned on these.
 
 ## 2026-12-05 (later): X-Ray rebuild. Two fixes from the sweep's ranking, and three things that did not work on the way

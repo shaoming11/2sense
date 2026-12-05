@@ -1794,6 +1794,21 @@ Seen hands are now the largest part, ahead of the fill.
 
 **Protocol (written before the run).** 8 OakInk2 sequences outside the 24 pilot ones: `make_sample.py --per_scene 8` (the same size rule that picked the 24) minus the 24, so 2 per scene. Hand branch only: HaWoR, 2D keypoints, hand masks, stage 6 with footprint depth, Hands23, then `hands_from_boxes.py` twice, rule off and on. Scored on observed hand-frames with a true hand (mean joint error, camera frame), per clip. These sequences are in the prior's training set, which does not matter here: the prior never moves an observed frame (0.0 mm on all 16 sweep 3 clips). **Bar:** median over clips of the observed-frame mean error down by 10 mm or more, and no clip more than 5 mm worse. If met, the rule becomes the runner's default. Also reported, not part of the bar: the A007 ratio check on whichever of the 8 carry that tag.
 
+**Result (fix 5): bar not met; the rule stays off.** 8 new sequences (`scratch/chain/sweep4/`), observed hand-frames with a true hand, mean joint error mm **[bench: 8 clips, one dataset]**:
+
+| | 01 A007 3229 | 01 A001 9e46 | 02 A002 fd02 | 02 A004 43bb | 03 A007 7124 | 03 A001 1be0 | 04 A008 ff07 | 04 A001 604e | median |
+|---|---|---|---|---|---|---|---|---|---|
+| Rule off | 120 | 68 | 81 | 37 | 96 | 66 | 57 | 87 | 75 |
+| Rule on | 115 | 57 | 80 | 37 | 92 | 59 | 57 | 96 | 70 |
+| Frames without keypoints | 58% | 48% | 14% | 3% | 20% | 13% | 33% | 56% | |
+| Distance estimated / true, keypoint frames | 1.20 | 1.00 | 1.19 | 1.05 | 1.17 | 1.07 | 1.03 | 1.19 | |
+
+- Median down 5 mm (bar: 10), and 04 A001 is 9 mm worse (bar: none more than 5). Better on 5, same on 2, worse on 1. The offline gain on sweep 3's clips (93 to 76) was three times what the new clips show.
+- **The too-far group is not the A007 tag.** Both new A007 clips are at 1.17 and 1.20, but so are 02 A002 and 04 A001 (1.19). Four of these 8 clips and seven of sweep 3's 16 read hands 16 to 25% too far; what they share is still not known.
+- The rule's limit is visible on 04 A001: where the keypoint frames are themselves 19% too far, copying their distance to the other frames spreads the error.
+
+**What this leaves as the largest part (Proposed):** the distance of seen hands on about half the clips, with or without keypoints. It is a bias in the frames that do have keypoints, so no rule that borrows from them can remove it.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
