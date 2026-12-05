@@ -59,7 +59,9 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - *What came out of it anyway.* Turn the number round: divide the depth map by the factor (so the known hand sets the scale) and Metric3D at the objects goes from 0.83 to 1.34 to 0.91 to 1.21, within 7% on 10 of 12 clips. The hand is the better ruler. This is the scale the object meshes are waiting for.
 - *Not settled.* The dataset's hand truth says the hands are 5 to 20% nearer than both the mask-with-known-shape and Metric3D-relative-to-the-objects say. Two against one, but the two could share a cause. Drawn on one clip, the true joints run past the fingertips.
 - *Side result.* `hand_mask_size.py` on the 14 clips it was not built on: 91 to 67 mm on measured frames, better on 12, worse on 2.
-- *Blocked.* Trying other depth models (MoGe-2, Depth Pro, UniDepthV2) needs installs on the box, which the permission check stopped. Waiting on the user.
+- *Blocked, then cleared for one.* Installing other depth models on the box was stopped by the permission check; the user then said "just test MoGe-2".
+- *MoGe-2, same 16 clips [bench].* Worse than Metric3D: hands at 0.98 to 1.84 of true per clip (Metric3D 0.89 to 1.48), hand error after the step 78 to 188 mm, worse on 15. I first drew three frames where it looked right (0.96 to 1.08) while the clip number said 30% too far, and suspected my own call. It was neither: its scale swings inside a clip, right when the cup is in view, 30 to 60% too far over bare tabletop.
+- *The ruler lead survives a second model.* Divided by the hand's factor, MoGe-2 at the objects is 0.87 to 1.14 of true, like Metric3D. Two depth models, two different errors, one correction.
 
 **Still open.** How right the pose is (within 20 mm on about 0% of frames), which the tracker inherits from its start and from the mesh size. Not in the runner yet.
 

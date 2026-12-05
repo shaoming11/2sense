@@ -1970,7 +1970,25 @@ Seen hands are now the largest part, ahead of the fill.
 - At the hand masks, against the true palm joints less 1 cm: 0.86 to 1.52 per hand (16 clips). Shrinking the mask 15 px instead of 7 changes this by 0.02 at most, so it is not background leaking in at the edge.
 - `depth_metric3d_rs.npz` (rescaled per frame against feature tracks), run through the step on the two overlay clips only: 76fd k 0.937, joint error 54 to 35 mm, distance / true 0.99; 847b k 1.246, 76 to 183 mm, the same failure as without the rescale. Not run on the other 14.
 
-**A lead, not a result: the hand as the ruler for the depth map [calc from the two bench measures above].** The direct comparison first: the known-shape hand sized to its mask is 1.05 to 1.20 of the true distance per clip; Metric3D at the same hands is 0.86 to 1.52. Dividing Metric3D's reading at the objects by k (the hand's size from its mask and its given shape, against the depth map) brings Metric3D / true at the objects from 0.83 to 1.34 down to 0.91 to 1.21, median 1.03, 10 of 12 clips within 7% (was 3). The outlier is 03 A007 233b (1.32 to 1.21), where k differs most between the halves of the clip (0.26). So on this evidence the hand of known shape fixes the depth map's scale, not the other way round. Object mesh size and object distance both hang on that scale (item 2 of the jitter work: size 1.29 of true, depth 1.20). Not yet applied to the objects. Read it as a lead: the 7% line was picked after seeing the numbers, the hand and object medians come from different frames of each clip, and the per-clip object ratios were copied by hand from the script's printout into the division.
+**A lead, not a result: the hand as the ruler for the depth map [calc from the two bench measures above].** The direct comparison first: the known-shape hand sized to its mask is 1.05 to 1.20 of the true distance per clip; Metric3D at the same hands is 0.86 to 1.52. Dividing Metric3D's reading at the objects by k (the hand's size from its mask and its given shape, against the depth map) brings Metric3D / true at the objects from 0.83 to 1.34 down to 0.91 to 1.21, median 1.03, 10 of 12 clips within 7% (was 3). The outlier is 03 A007 233b (1.32 to 1.21), where k differs most between the halves of the clip (0.26). So on this evidence the hand of known shape fixes the depth map's scale, not the other way round. Object mesh size and object distance both hang on that scale (item 2 of the jitter work: size 1.29 of true, depth 1.20). Not yet applied to the objects. Read it as a lead: the 7% line was picked after seeing the numbers, and the hand and object medians come from different frames of each clip. (The table is now made by `pipeline/analysis/depth_scale_table.py` from the two scripts' outputs; same numbers.) MoGe-2 shows the same thing, below.
+
+**MoGe-2 as the depth source (5 Dec, asked for by the user: "just test MoGe-2") [bench: the same 16 clips; the two overlay clips on every frame, the other 14 on every 2nd].** `box/components/depth/save_depth_moge2.py`: MoGe-2 ViT-L (`Ruicheng/moge-2-vitl`), given the true field of view, run with the MoGe code that came with MINT in the sam3d environment (plus MoGe's pinned `utils3d`, installed beside the environment on the filesystem). Writes `depth_moge2.npz` in each sweep 3 clip folder.
+
+| | Metric3D | MoGe-2 |
+|---|---|---|
+| Depth / true at the hands, per clip (median over clips) | 0.89 to 1.48 (1.28) | 0.98 to 1.84 (1.37) |
+| Depth / true at the objects, 12 clips (median) | 0.83 to 1.34 (1.14) | 0.90 to 1.60 (1.27) |
+| k from the step (median) | 0.84 to 1.25 (1.10) | 0.91 to 1.48 (1.26) |
+| k, first half against second half of a clip: median, largest | 0.06, 0.26 | 0.10, 0.39 |
+| Hand joint error after the step, median over clips (before: 78 mm) | 113 mm | 188 mm |
+| Clips better / worse | 3 / 13 | 1 / 15 |
+| Objects after dividing by k: depth / true (median); clips within 10% | 0.91 to 1.21 (1.03); 11 of 12 (was 3) | 0.87 to 1.14 (0.98); 9 of 12 (was 3) |
+
+- **MoGe-2 is the worse ruler here.** It reads these tabletop scenes farther than Metric3D does, and its scale moves more within a clip. On 76fd it has the hand right (0.96 to 1.08 of true) on frames with the cup in view and 1.3 to 1.6 on frames that are mostly flat tabletop; the whole image's median depth goes from 0.56 to 1.01 m over the clip while Metric3D's stays within 0.53 to 0.75.
+- Checked that it is not the call: half or full precision, and the field of view given or left to the model (it estimates a focal length of 563 to 665 px against the true 606), move the image's median depth by 0 to 10%, not 30 to 60%.
+- Its depth edges at the hand are sharper than Metric3D's (one sheet of three frames looked at). Shape is not the problem; scale is.
+- **The ruler lead holds with a second model.** Dividing by k brings MoGe-2 at the objects to 0.87 to 1.14 of true, as it does Metric3D. So whichever depth model is used, the known-shape hand sets its scale better than the model does.
+- Not run: `moge-2-vitl-normal`; Depth Pro and UniDepthV2 (the user asked for MoGe-2 only).
 
 **Three readings of the hand's distance, and they do not agree. Open.**
 - The dataset's hand truth.
@@ -1979,7 +1997,7 @@ Seen hands are now the largest part, ahead of the fill.
 - The second and third agree with each other to about 7% on 10 of 12 clips, which is what the ruler result above says in other words. Either the hand truth (or the given shape made from it) is 5 to 20% off on these clips, or Metric3D reads a hand farther than the object beside it and the mask-sized hand is off by a similar amount for another reason. Drawn on frames of 847b, the true joints run past the fingertips of the hands in the picture (frames 100, 300); on 76fd they overshoot less (frames 200, 520). That is one clip each and could also be the 6 to 11 px offset noted under stage 6.
 
 **Proposed next, in order:**
-1. Score other depth sources at the hand with `depth_vs_truth.py` before any is used: MoGe-2, Depth Pro, UniDepthV2 (each given the true focal length). The bar is to beat what the known-shape hand already does: distance / true 1.14 at the median clip, 1.05 to 1.20 across clips. Installing them on the box needs the user's go-ahead (blocked this session).
+1. A depth source that beats the known-shape hand (distance / true 1.14 at the median clip, 1.05 to 1.20 across clips). Two monocular models have now failed that by a wide margin, so the likelier sources are a depth sensor or stereo at capture; Depth Pro and UniDepthV2 are untested and can be scored with `depth_vs_truth.py` if wanted.
 2. Apply 1/k to the object branch (mesh size and depth-in-pose) and score with the object evals.
 3. Settle the three-readings question on one clip with the dataset's own hand vertices drawn on the frames.
 4. For a capture without a given hand shape: measure the wearer's hand once. On these clips a known hand is a better ruler than the depth model by a wide margin.
