@@ -1697,6 +1697,23 @@ Both steps are in `run_clip.py` (`--footprint_depth 1` on stage 6 when the hand 
 
 **Protocol (written before the run).** OakInk2's annotation pickles are fetched without images (627 sequences, 37 GB; `box/datasets/oakink2/fetch_prior_data.sh`, converted and deleted in batches) and turned into the prior's training layout by `make_prior_data.py` (checked on one pilot sequence: joints identical to `gt.npz`). The same model and settings as `arctic_a.pt` are trained on OakInk2 minus all 24 pilot sequences plus ARCTIC minus subjects 5 to 10, validation on a random 2% of sequences. It is scored by rerunning stage 5 and the prior on sweep 2's hands for the 8 clips. **Bar:** the fill class's mean joint error, median over the 8 clips, falls from about 400 mm to under 300, and the final mean improves on at least 6 of 8 clips. **What it cannot show:** the training sequences share scenes, tasks and probably wearers with the 8 test clips, so this is an in-domain number. It says nothing about the user's own footage, where no such training data exists; there the ARCTIC-and-OakInk2 prior is simply the best available guess, and out-of-view frames should be reported with that caveat.
 
+**Result (fix 3).** 626 of 627 annotation files converted (one has no run of 300 frames with both hands). Trained on 690 sequences (590 OakInk2 with the 24 pilot sequences held out, 100 ARCTIC), 20,000 steps, 57 minutes beside sweep 2; validation on 14 random held-out-of-training sequences 83 mm on unobserved hand-frames. Checkpoint `checkpoints/prior/oakink2_arctic_a.pt`. Scored on fix 1 and 2's hands (object files from sweep 1):
+
+| mm | 01 O001 | 01 A004 | 02 A007 | 02 A005 | 03 A007 | 04 A005 | 04 A004 | 03 A004 (tuning) | Median | Mean |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Final, ARCTIC prior | 98 | 180 | 115 | 174 | 162 | 198 | 149 | 46 | 156 | 140 |
+| **Final, OakInk2 and ARCTIC prior** | 65 | 142 | 81 | 137 | 91 | 139 | 169 | 40 | **114** | **108** |
+| Fill class, ARCTIC prior | 294 | 527 | 255 | 463 | 478 | 419 | 370 | 255 | 395 | |
+| Fill class, new prior | 130 | 414 | 88 | 364 | 110 | 176 | 514 | 118 | 153 | |
+| Out-of-view filled frames, wrist: new prior | 112 | 359 | 80 | 313 | 97 | 151 | 442 | 101 | 131 | |
+| The same frames, one constant fitted on the same 602 training files (the floor) | 336 | 324 | 289 | 288 | 264 | 277 | 317 | 258 | 288 | |
+
+**Bar met:** fill class 395 to 153 mm (bar: under 300), final better on 7 of 8 clips (bar: 6). It beats the floor on 5 clips by a wide margin and loses on 3. The result is two-sided: on five clips the prior knows where the hands went (80 to 151 mm), on three it does not (313 to 442 mm, worse than the constant). The floor from the whole training set (288 mm) is weaker than the 250 mm quoted above from the 16 other pilot sequences, which share tasks with the test clips.
+
+**How to read 80 to 150 mm for a hand nobody can see.** These wearers put their hands down in the same places sequence after sequence, and the training set holds other sequences of the same scenes, tasks and probably people. That is what an in-domain prior buys, and it is the whole of the gain. It is not evidence about footage from another rig, room or person. `run_clip.py`'s default prior is now this checkpoint (it keeps ARCTIC subjects 5 to 10 held out, so it is also valid there).
+
+After the three fixes, parts of the final mean, median over clips: seen 35 mm, out-of-view fill 35, missed 6, ghost 2.
+
 **Two checks on the ARCTIC-trained prior before replacing it (sweep 1's files, the prior rerun).** Fill-class mean joint error per clip, mm:
 
 | | 01 O001 | 01 A004 | 02 A007 | 02 A005 | 03 A007 | 04 A005 | 04 A004 | 03 A004 | Median |

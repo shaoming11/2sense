@@ -110,7 +110,7 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
     betas = inp.get("hand_betas")
     s6_args = ["--masks", "hand_masks_sam2.npz", "--boxes", hc + "/check_det_boxes.npz"] + (["--betas", str(betas), "--footprint_depth", "1"] if betas else [])
     s6b = "clip_s6b"                                           # the stage 6 clip after hands_from_boxes.py: what stage 5 reads
-    prior = inp.get("prior_ckpt") or os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "checkpoints", "prior", "arctic_a.pt")
+    prior = inp.get("prior_ckpt") or os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "checkpoints", "prior", "oakink2_arctic_a.pt")   # OakInk2 minus the 24 pilot sequences, ARCTIC minus s05 to s10
     mega_env = "HAPPYPOSE_DATA_DIR=" + os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "weights", "megapose")
     cam_h = inp.get("camera_height_m")
 
