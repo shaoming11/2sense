@@ -5,16 +5,17 @@
 The runner's folder is a copy of a pilot sequence without its ground truth that run_clip.py has run
 on (at least up to the stage5 step). The stage 5 inputs (its stage 6 clip and its pose file) are read
 from the stage5 command recorded in the runner's manifest.json, so the test follows the runner's file
-names: on 4 Dec stage 6 writes clip_hawor_m_s6g (clip_hawor_s6g with --no-masked-slam), stage 5
-reads obj_pose_megapose_rgb.npz and writes clip_s5. When the manifest has no stage5 command (a
-folder where stage5_fill.py was run by hand), the clip is the first of those names present, else
-clip_hawor_s6.
+names: since 5 Dec stage 6 writes clip_hawor_m_s6g (clip_hawor_s6g with --no-masked-slam),
+hands_from_boxes.py turns that into clip_s6b, and stage 5 reads clip_s6b and obj_pose_megapose_rgb.npz
+and writes clip_s5. When the manifest has no stage5 command (a folder where stage5_fill.py was run by
+hand), the clip is the first of S6_NAMES present.
 
 Checks, in the order the data flows:
   1. kp2d_mediapipe.npz equals the stored one (same detector, same video). Gating.
   2. The runner's stage 6 clip against the stored clip_hawor_s6 the end-to-end number was measured
-     on. Reported, not gating: since 4 Dec stage 6 adds the outline term and a fixed hand shape
-     (rows 6.2, 6.3) and may read the masked SLAM run (0b.3), so it is not meant to match.
+     on. Reported, not gating: since 4 Dec stage 6 adds the outline term, a fixed hand shape and
+     footprint depth (rows 6.2, 6.3), may read the masked SLAM run (0b.3) and is followed by
+     hands_from_boxes, so it is not meant to match.
   3. clip_s5's hands equal end_to_end.py's chain fed the runner's own stage 6 hands, poses and object
      points, with the same threshold and resting constant (params/stage5_oakink2.json). Exact; gating.
 Then it scores clip_s5 and, when present, clip_final (after the motion prior and the object solve)
@@ -34,7 +35,7 @@ import clipdata  # noqa: E402
 import stage5_fill  # noqa: E402
 from test_stage5_equiv import e2e_definitions  # noqa: E402
 
-S6_NAMES = ("clip_hawor_m_s6g", "clip_hawor_s6g", "clip_hawor_s6")
+S6_NAMES = ("clip_s6b", "clip_hawor_m_s6g", "clip_hawor_s6g", "clip_hawor_s6")
 
 
 def stage5_inputs(run):
