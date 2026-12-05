@@ -1584,7 +1584,7 @@ Same clip, same given inputs, **[bench: `eval_chain.py`, one clip, the tuning se
 
 **Error list after pass 3, largest first.**
 1. **Object pose (4.4, 4.3): 185 mm median, 16% within 20 mm.** The small stick carries most of it (mesh 1.25 times too big, and colour-only depth). 20 mm at 0.6 m needs the object's size right to 3%; nothing in the chain measures size that well. Candidates: the hand as the known-size reference while it holds the object; a second look at SAM 3D's frame choice.
-2. **Hands out of view: 279 mm.** The lock never fires on this clip; the prior carries those frames.
+2. **Hands out of view: 279 mm.** The lock never fires, and it cannot: the fitted threshold in `pipeline/params/stage5_oakink2.json` is 0.0 m (found 5 Dec, from the other chat's note). It was fitted on FoundationPose's no-depth poses over 23 sequences, where never locking was the best choice. So rows 5.1, 5.2 and 5.4 are switched off in the chain by a constant, not tested and failed. Refit with `fit_stage5_params.py` on the chain's own poses after the sweep.
 3. **Hand depth in view (6.3): +30 mm.**
 4. **Finding objects (4.1): 1 of 3 by the dataset's count,** with the caveat that the three pieces move as one.
 5. **Contact (5.5): F1 0.29,** recall 0.18: it inherits the object pose.
