@@ -17,7 +17,8 @@ Checks, in the order the data flows:
      footprint depth (rows 6.2, 6.3), may read the masked SLAM run (0b.3) and is followed by
      hands_from_boxes, so it is not meant to match.
   3. clip_s5's hands equal end_to_end.py's chain fed the runner's own stage 6 hands, poses and object
-     points, with the same threshold and resting constant (params/stage5_oakink2.json). Exact; gating.
+     points, with the same threshold, resting constant and in-view rule (params/stage5_oakink2.json).
+     Exact; gating.
 Then it scores clip_s5 and, when present, clip_final (after the motion prior and the object solve)
 against the sequence's ground truth (mean joint error, camera frame). Only this test reads truth.
 """
@@ -33,7 +34,7 @@ PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE)
 import clipdata  # noqa: E402
 import stage5_fill  # noqa: E402
-from test_stage5_equiv import e2e_definitions  # noqa: E402
+from test_stage5_equiv import chain_in_view, e2e_definitions  # noqa: E402
 
 S6_NAMES = ("clip_s6b", "clip_hawor_m_s6g", "clip_hawor_s6g", "clip_hawor_s6")
 
@@ -66,7 +67,7 @@ def main():
 
     s6_name, pose_name = stage5_inputs(run)
     assert s6_name and os.path.exists(os.path.join(run, s6_name, "clip.npz")), "no stage 6 clip in %s" % run
-    _, s6 = clipdata.load(os.path.join(run, s6_name))
+    m6, s6 = clipdata.load(os.path.join(run, s6_name))
     if os.path.exists(seq + "/clip_hawor_s6/clip.npz"):
         _, s6_ref = clipdata.load(seq + "/clip_hawor_s6")
         e = np.abs(s6["hand_joints"] - s6_ref["hand_joints"])
@@ -80,10 +81,12 @@ def main():
     q["hw"], q["seen"] = stage5_fill.hands_in_camera(s6)                    # the runner's stage 6
     q["T_est"] = stage5_fill.pad_poses(np.load(os.path.join(run, pose_name))["T_cam_obj"], q["T"])
     p = json.load(open(os.path.join(PIPE, "params", "stage5_oakink2.json")))
-    H_ref, _ = ns["chain"](q, set(), p["hold_threshold_m"], p["rest_wrist_cam_m"])
+    view = (s6["cam_K"], m6["image_size"]) if p.get("lock_only_in_view") else (None, None)
+    H_ref, _ = chain_in_view(ns, q, p["hold_threshold_m"], p["rest_wrist_cam_m"], *view)
     H_s5 = hands_cam(run + "/clip_s5")
     d3 = np.nanmax(np.abs(H_s5 - H_ref))
-    print("3. clip_s5 (from %s, %s) against end_to_end.chain: max difference %.3g m" % (s6_name, pose_name, d3))
+    print("3. clip_s5 (from %s, %s; in-view rule %s) against end_to_end.chain: max difference %.3g m" % (
+        s6_name, pose_name, "on" if view[0] is not None else "off", d3))
     ok &= bool(d3 < 1e-9)
 
     for name in ("clip_s5", "clip_final"):

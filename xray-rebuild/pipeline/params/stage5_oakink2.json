@@ -12,9 +12,15 @@
    0.22194464456330176
   ]
  ],
+ "lock_only_in_view": true,
  "contact_m": 0.03,
  "fit_unseen_wrist_error_mm": 266.0,
- "source": "fitted on 23 OakInk2 sequences (oakink2-pilot, object poses obj_pose_fp_none.npz, hands clip_hawor_s6) by fit_stage5_params.py on 2026-12-04; learned from this dataset's ground truth, so the resting constant is not expected to transfer to other footage (spec row 5.3)",
+ "other_rule": {
+  "lock_only_in_view": false,
+  "hold_threshold_m": 0.0,
+  "fit_unseen_wrist_error_mm": 266.0
+ },
+ "source": "fitted on 23 OakInk2 sequences (oakink2-pilot, object poses obj_pose_fp_none.npz, hands clip_hawor_s6) by fit_stage5_params.py on 2026-12-05; learned from this dataset's ground truth, so the resting constant is not expected to transfer to other footage (spec row 5.3)",
  "sequences": [
   "scene_01__A001_c635c44e",
   "scene_01__A004_69606b9b",

@@ -11,10 +11,15 @@ with no swaps; spec rows 5.1 to 5.3), written so it reads nothing but its inputs
     nearest distance after the slide is `dsnap`.
   * If dsnap <= hold_threshold_m and the object has a pose on frame t, the slid hand is carried with
     the object ("grasp lock", source code INFILLED, label 1).
+  * With lock_only_in_view (params), the lock is kept only when the carried hand projects inside the
+    image on frame t (any joint in front of the camera and inside the image, the clip's cam_K and
+    image_size): a hand hidden in view, not one that has left it. Added 5 Dec after sweep 1: with
+    true object poses, locked frames out of view were 760 to 1,010 mm off, because on the OakInk2
+    pilot clips a hand that leaves the image is empty.
   * Otherwise the wrist goes to the resting constant (camera frame) with the last observed hand's
     shape, or the next observed one if there is none before (label 2).
 
-Both constants come from --params, which records where they were fitted. Nothing here reads gt.npz.
+The constants and the switch come from --params, which records where they were fitted. Nothing here reads gt.npz.
 
 Inputs
   --clip     a clip (pipeline/clipdata.py): hand_joints in its world, hand_source, cam_T_world_cam
@@ -65,6 +70,15 @@ def hands_in_camera(a):
     return hw, seen
 
 
+def in_view(J, K, size):
+    """Whether a hand (..., 21, 3), camera frame, has any joint in front of the camera and inside the image."""
+    z = J[..., 2]
+    uv = J @ np.asarray(K).T
+    uv = uv[..., :2] / np.where(np.abs(uv[..., 2:]) < 1e-9, 1e-9, uv[..., 2:])
+    W, Hh = size
+    return ((z > 0) & (uv[..., 0] >= 0) & (uv[..., 0] < W) & (uv[..., 1] >= 0) & (uv[..., 1] < Hh)).any(-1)
+
+
 def pad_poses(T_cam_obj, T):
     To = np.full((T_cam_obj.shape[0], T, 4, 4), np.nan)
     n = min(T, T_cam_obj.shape[1])
@@ -92,16 +106,24 @@ def departures(hw, seen, To, pts):
     return out
 
 
-def fill(hw, seen, To, deps, thr, rest):
-    """Hands in the camera frame (2, T, 21, 3), label (2, T), locked object (2, T)."""
+def fill(hw, seen, To, deps, thr, rest, view=None):
+    """Hands in the camera frame (2, T, 21, 3), label (2, T), locked object (2, T), and the number of
+    locks refused because the carried hand was out of view. view = (K, (width, height)) turns the
+    in-view rule on; None leaves it off (the measured chain's rule)."""
     ok = np.isfinite(To).all((2, 3))
     H = hw.copy()
     lab = np.zeros(seen.shape, int)
     obj = np.full(seen.shape, -1)
+    refused = 0
     for h, t, t0, o, ds, sc in deps:
+        carried = None
         if o >= 0 and ds <= thr and ok[o, t]:
             M = To[o, t] @ np.linalg.inv(To[o, t0])
-            H[h, t] = (hw[h, t0] * sc) @ M[:3, :3].T + M[:3, 3]
+            carried = (hw[h, t0] * sc) @ M[:3, :3].T + M[:3, 3]
+            if view is not None and not in_view(carried, *view):
+                carried, refused = None, refused + 1
+        if carried is not None:
+            H[h, t] = carried
             lab[h, t] = 1
             obj[h, t] = o
         else:
@@ -112,7 +134,7 @@ def fill(hw, seen, To, deps, thr, rest):
                 shape = hw[h, t + later[0]] - hw[h, t + later[0], 0] if len(later) else np.zeros((21, 3))
             H[h, t] = np.asarray(rest[h]) + shape
             lab[h, t] = 2
-    return H, lab, obj
+    return H, lab, obj, refused
 
 
 def run(clip_in, poses, points, params, clip_out):
@@ -124,7 +146,12 @@ def run(clip_in, poses, points, params, clip_out):
     with open(params) as f:
         p = json.load(f)
     deps = departures(hw, seen, To, pts)
-    H, lab, obj = fill(hw, seen, To, deps, p["hold_threshold_m"], p["rest_wrist_cam_m"])
+    view = None
+    if p.get("lock_only_in_view", False):
+        if "cam_K" not in a:
+            sys.exit("lock_only_in_view needs cam_K in the clip")
+        view = (a["cam_K"], tuple(meta["image_size"]))
+    H, lab, obj, refused = fill(hw, seen, To, deps, p["hold_threshold_m"], p["rest_wrist_cam_m"], view)
 
     filled = lab > 0
     Hw = np.stack([to_cam(a["cam_T_world_cam"], H[h]) for h in (0, 1)])
@@ -142,12 +169,13 @@ def run(clip_in, poses, points, params, clip_out):
     meta["fields"] = {k: v for k, v in meta.get("fields", {}).items() if k in out}
     meta["fields"]["hand_joints"] = {"stage": 5, "producer": "stage5_fill.py",
                                      "status": "estimated; unseen frames filled by grasp lock or resting constant",
-                                     "params": os.path.basename(params), "params_source": p.get("source", "")}
+                                     "params": os.path.basename(params), "params_source": p.get("source", ""),
+                                     "lock_only_in_view": view is not None}
     clipdata.save(clip_out, meta, out)
     np.savez_compressed(os.path.join(clip_out, "stage5_labels.npz"), label=lab, object=obj)
     n = seen.size
-    print("stage 5: observed %.1f%%, lock %.1f%%, constant %.1f%% of hand-frames" % (
-        100 * (lab == 0).sum() / n, 100 * (lab == 1).sum() / n, 100 * (lab == 2).sum() / n))
+    print("stage 5: observed %.1f%%, lock %.1f%%, constant %.1f%% of hand-frames; in-view rule %s, %d locks refused out of view" % (
+        100 * (lab == 0).sum() / n, 100 * (lab == 1).sum() / n, 100 * (lab == 2).sum() / n, "on" if view is not None else "off", refused))
     return H, lab, obj
 
 
