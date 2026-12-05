@@ -134,12 +134,23 @@ def run(a):
         Twc = c["cam_T_world_cam"]; Jw = np.einsum("tij,htnj->htni", Twc[:, :3, :3], Jn) + Twc[None, :, None, :3, 3]
         out["hand_joints"] = np.where(placed[..., None, None], Jw, out["hand_joints"])
         src = out["hand_source"].copy(); src[placed] = clipdata.SOURCE_IMAGE_INTERP; out["hand_source"] = src
-        if "hand_observed" in out:
-            out["hand_observed"] = src >= clipdata.OBSERVED_FROM
+    bridged = np.zeros((2, T), bool)
+    if a.bridge > 0:                                              # 5. a short gap between two frames that have the hand: straight line in the world, not the prior
+        for h in (0, 1):
+            k = np.where(np.isfinite(out["hand_joints"][h]).all((1, 2)) & (out["hand_source"][h] >= clipdata.OBSERVED_FROM))[0]
+            for t0, t1 in zip(k[:-1], k[1:]):
+                if 1 < t1 - t0 <= a.bridge + 1:
+                    for t in range(t0 + 1, t1):
+                        w = (t - t0) / (t1 - t0); out["hand_joints"][h, t] = (1 - w) * out["hand_joints"][h, t0] + w * out["hand_joints"][h, t1]; bridged[h, t] = True
+        out["hand_source"][bridged] = clipdata.SOURCE_IMAGE_INTERP
+    if "hand_observed" in out:
+        out["hand_observed"] = out["hand_source"] >= clipdata.OBSERVED_FROM
+    if len(ratio) >= 20:
         print("hands from boxes: placed %d hand-frames (%.1f%%) from %d calibration pairs; box / joints size %.2f" % (placed.sum(), 100 * placed.mean(), len(ratio), r))
     meta = copy.deepcopy(meta); meta["hands_from_boxes"] = {"boxes": os.path.basename(a.boxes), "placed_hand_frames": int(placed.sum()), "dropped_out_of_reach": int(far.sum()), "moved_no_keypoints": int(moved.sum()), "reach_m": a.reach_m, "calibration_pairs": len(ratio),
                                                            "note": "placed frames have hand_joints only; their MANO parameter fields are as the input clip left them"}
-    clipdata.save(a.out, meta, out); np.savez_compressed(os.path.join(a.out, "hands_from_boxes.npz"), placed=placed, dropped=far, moved=moved)
+    clipdata.save(a.out, meta, out); np.savez_compressed(os.path.join(a.out, "hands_from_boxes.npz"), placed=placed, dropped=far, moved=moved, bridged=bridged)
+    print("hands from boxes: %d hand-frames bridged across gaps of %d frames or fewer" % (bridged.sum(), a.bridge))
     print("hands from boxes: %d observed hand-frames without 2D keypoints moved to their neighbours' distance" % moved.sum())
     print("hands from boxes: dropped %d observed hand-frames farther than %.2f m from the camera" % (far.sum(), a.reach_m))
     if a.gt and placed.any():
@@ -161,5 +172,6 @@ if __name__ == "__main__":
         ap.add_argument("--" + k, required=True)
     ap.add_argument("--min_score", type=float, default=0.7); ap.add_argument("--gate_px", type=float, default=300.0, help="a box farther than this from where the hand would be is not that hand"); ap.add_argument("--gt", default="")
     ap.add_argument("--reach_m", type=float, default=0.9, help="an observed wrist farther than this from the camera is dropped (true wrists on the pilot clips: at most 0.73 m)")
+    ap.add_argument("--bridge", type=int, default=0, help="N > 0: a gap of N frames or fewer between two frames that have the hand is filled by a straight line in the world (hand_joints only), so the hand does not jump to the prior's guess and back. PROPOSED, off until tested")
     ap.add_argument("--nokp_distance", type=int, default=0, help="1 = an observed hand with no 2D keypoints on a frame is moved along its ray to the distance of the nearest frames in time that have keypoints (hand_joints only). PROPOSED, off until the clean test")
     run(ap.parse_args())

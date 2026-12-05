@@ -32,6 +32,15 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - *The spray on one clip was a false object,* a sleeve the finder returned as an object. New `obj_drop_arms.py` drops tracks that come into the picture attached to a hand.
 - *The spray on the other clip is not fixed.* There the masks are right; the clothespin's mesh is 2.2 times too long and the object is hidden under the hands while held, so nothing pulls it back.
 
+**Third pass: "scale the mesh so it matches the SAM mask" (the user, twice).**
+- *Why it was still broken.* The mask fit started the size at the mesh step's value and held it near there. A clothespin 2.7 times too long only came down to 2.2, and the excess hid under the hand masks, where the fit charges nothing.
+- *The loop, now in `object_mask_fit.py`.* On frames that show the whole object with no hand on it: drawn area against mask area gives a size; fit; measure again; resize and refit with the size held; up to two rounds. On the two clips looked at, 7 of 8 objects end at 0.97 to 1.05 of their mask's width.
+- *Where it fails.* The test-tube rack: its drawn mesh covers 0.60 of its mask and resizing made that 0.34, because the pose is wrong, not the size. A guard keeps the earlier fit when a round makes the match worse.
+- *Clean-up in `obj_drop_arms.py`.* A second track of the same thing is dropped (masks overlap 0.8); a pose is removed where the track has no mask within 15 frames (two objects were being drawn 100 to 150 frames before they appear).
+- *Three dead ends on the hands.* (1) Bridging short gaps between detections: the bridged frames are worse than the prior's fill (211 against 136 mm), the detections beside a gap are the unreliable ones; left in as `--bridge`, off. (2) Hand distance from the hand mask's size: reads 15 to 25% too near, the mask takes in wrist. (3) Sliding the hand onto its mask: the drawn centre moved away from the true one on most clips; code removed.
+- *Checked and not the cause:* the hand joints themselves are as steady as the true ones over the 16 clips (second difference 1.3 against 1.7 mm per frame squared).
+- *Slip.* I told the user a clip "looks right" from four frames; their screenshot of the same video showed the hand mesh beside the hand and a held cup's points spraying.
+
 **Still open.** How right the pose is (within 20 mm on about 0% of frames), which the tracker inherits from its start and from the mesh size. Not in the runner yet.
 
 ## 2026-12-05 (night): X-Ray rebuild. Sixteen untouched clips: one fix held, two did not, and the worst frames are ones nobody was looking at

@@ -16,7 +16,9 @@ One solve per object over all frames:
   still      the position and the turn change as little as possible from frame to frame, counted linearly, so
              an object that is not being moved comes out exactly still and a moved one is not held back much;
   smooth     no sudden change of speed;
-  size       the size factor stays near 1 (the mesh step's size) and the turn stays near the start;
+  size       the size factor starts at, and stays near, the factor that makes the drawn mesh cover as much picture
+             as its mask on the frames that show the whole object (mask_size; 5 Dec: held near 1 before, a mesh
+             2.2 times too long stayed 1.8 times too long and spilled over the hand); the turn stays near the start;
   depth      with --depth, the object's centre stays near the metric depth map's reading inside the mask plus
              half the object's thickness. Without it, one camera cannot tell bigger from closer, and the size
              factor only moves as far as the camera's own motion can show.
@@ -62,13 +64,52 @@ def mask_inputs(M, HM, W, H):
     return field, outl, use, cov
 
 
-def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log):
+def mask_size(Tw0, pts, K, Tcw, Mo, HM, log):
+    """The size factor that makes the drawn mesh cover as much picture as its mask, at the start poses' distance.
+    Only frames where the whole object is in view are used: a mask of 300 px or more that touches neither a hand
+    mask (dilated) nor the image border. Per frame the factor is sqrt(mask area / drawn area), the drawn area being
+    the surface points rasterised and closed; the median over frames is applied and the loop repeats until the
+    median is within 2% of 1. Returns (factor, frames used); (1, 0) when fewer than 5 frames qualify."""
+    T, H, W = Mo.shape; k = np.ones((15, 15), np.uint8); mean = pts.mean(0); fr = []
+    for t in range(0, T, 3):
+        m = Mo[t]
+        if m.sum() < 300 or m[:3].any() or m[-3:].any() or m[:, :3].any() or m[:, -3:].any():
+            continue
+        if HM is not None and t < HM.shape[1] and (m & (cv2.dilate((HM[0, t] | HM[1, t]).astype(np.uint8), k) > 0)).any():
+            continue
+        fr.append(t)
+    if len(fr) < 5:
+        log("  size from the mask: only %d frames show the whole object; not applied" % len(fr)); return 1.0, len(fr)
+    fr = np.array(fr)[np.linspace(0, len(fr) - 1, min(len(fr), 60)).astype(int)]; s = 1.0; area = np.array([Mo[t].sum() for t in fr], float)
+    for it in range(6):
+        r = []
+        for t, am in zip(fr, area):
+            Xc = (Tw0[t, :3, :3] @ (s * (pts - mean) + mean).T).T + Tw0[t, :3, 3]; Xc = Xc @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
+            if (Xc[:, 2] < 0.05).any():
+                continue
+            uv = np.round((Xc @ K.T)[:, :2] / Xc[:, 2:]).astype(int); ok = (uv[:, 0] >= 0) & (uv[:, 0] < W) & (uv[:, 1] >= 0) & (uv[:, 1] < H)
+            if ok.mean() < 0.8:
+                continue
+            im = np.zeros((H, W), np.uint8); im[uv[ok, 1], uv[ok, 0]] = 1; kk = int(max(5, 3 * np.sqrt(am / len(pts)))) | 1
+            ad = cv2.morphologyEx(im, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kk, kk))).sum()
+            if ad >= 50:
+                r.append(np.sqrt(am / ad))
+        if len(r) < 5:
+            break
+        m_ = float(np.median(r)); s = float(np.clip(s * m_, 0.2, 5.0))
+        if abs(np.log(m_)) < 0.02:
+            break
+    log("  size from the mask: factor %.3f from %d frames that show the whole object" % (s, len(fr)))
+    return s, len(fr)
+
+
+def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0):
     T = len(Tw0); tt = lambda x: torch.as_tensor(x, dtype=torch.float64)  # noqa: E731
     P = tt(pts[np.linspace(0, len(pts) - 1, NPTS).astype(int)]); mean = tt(pts.mean(0)); thick = float(np.sort(pts.max(0) - pts.min(0))[0])
     R0, c0 = tt(Tw0[:, :3, :3]), tt(Tw0[:, :3, 3]); Rc, tc = tt(Tcw[:, :3, :3]), tt(Tcw[:, :3, 3]); Kt = tt(K)
     u = torch.as_tensor(np.where(use)[0]); uc = torch.as_tensor(np.where(cov)[0]); Fd = torch.as_tensor(field[use])[:, None].double(); O = tt(outl[cov])
     Hf, Wf = field.shape[1:]; zm = tt(np.nan_to_num(zmask)); zok = tt(np.isfinite(zmask).astype(float))
-    pos = c0.clone().requires_grad_(True); rot = torch.zeros(T, 3, dtype=torch.float64).add_(1e-6).requires_grad_(True); ls = torch.zeros((), dtype=torch.float64, requires_grad=True)
+    pos = c0.clone().requires_grad_(True); rot = torch.zeros(T, 3, dtype=torch.float64).add_(1e-6).requires_grad_(True); ls0 = float(np.log(s0)); ls = torch.full((), ls0, dtype=torch.float64, requires_grad=True)
     hub = lambda d, k: torch.where(d < k, d ** 2, 2 * k * d - k * k)  # noqa: E731
 
     def draw():
@@ -90,7 +131,7 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log):
         v = pos[1:] - pos[:-1]; w = Rall[1:] - Rall[:-1]            # the whole rotation's change, not only the correction's: the start itself shakes
         out["still"] = (torch.sqrt((v ** 2).sum(1) + 1e-10).mean() / cfg["sigma_step_m"] + torch.sqrt((w ** 2).sum((1, 2)) + 1e-10).mean() / cfg["sigma_turn_rad"]) * T / max(len(u), 1)
         out["smooth"] = (pos[2:] - 2 * pos[1:-1] + pos[:-2]).pow(2).sum(1).mean() / cfg["sigma_acc_m"] ** 2 * T / max(len(u), 1)
-        out["size"] = ls ** 2 / cfg["sigma_logsize"] ** 2 + (rot ** 2).sum(1).mean() / cfg["sigma_rot_rad"] ** 2
+        out["size"] = (ls - ls0) ** 2 / cfg["sigma_logsize"] ** 2 + (rot ** 2).sum(1).mean() / cfg["sigma_rot_rad"] ** 2
         if zok.sum() > 0:
             out["depth"] = (zok * (cc[:, 2] - zm - 0.5 * s * thick) ** 2).sum() / zok.sum() / cfg["sigma_depth_m"] ** 2
         return out, d_in, d_cov
@@ -140,7 +181,20 @@ def run(a):
             thick = float(np.sort(pts[o].max(0) - pts[o].min(0))[0]); cc = np.einsum("tij,tj->ti", Tcw[:, :3, :3], np.einsum("tij,j->ti", Tw0[:, :3, :3], pts[o].mean(0)) + Tw0[:, :3, 3]) + Tcw[:, :3, 3]
             f = (zmask[k] + 0.5 * thick) / cc[k, 2]; f = np.array([np.median(f[max(0, i - 7):i + 8]) for i in range(len(k))]); f = np.interp(np.arange(T), k, f)
             Tw0 = Tw0.copy(); Tw0[:, :3, 3] += np.einsum("tij,tj->ti", Twc[:, :3, :3], (f - 1)[:, None] * cc)
-        Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, cfg, print)
+        s0 = 1.0 if a.no_mask_size else mask_size(Tw0, pts[o], K, Tcw, Mo, HM, print)[0]
+        Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, cfg, print, s0)
+        best = None                                            # the loop: measure the fitted mesh against its mask, resize, fit again with the size held
+        for rnd in range(0 if a.no_mask_size else a.size_rounds + 1):
+            f, nfr = mask_size(Tw[o], scale[o] * pts[o], K, Tcw, Mo, HM, lambda *_: None)
+            print("  round %d: the fitted mesh draws %.2f of its mask's width on %d whole-object frames" % (rnd, 1 / f, nfr))
+            if nfr < 5:
+                break
+            if best is not None and abs(np.log(f)) >= best[0]:     # resizing made the match worse (the pose is what is wrong, not the size): keep the earlier fit
+                print("  no better than the round before; that fit is kept"); Tw[o], scale[o], FI[o], FC[o] = best[1]; break
+            best = (abs(np.log(f)), (Tw[o].copy(), scale[o], FI[o].copy(), FC[o].copy()))
+            if abs(np.log(f)) < 0.05 or rnd == a.size_rounds:
+                break
+            Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, sigma_logsize=0.03), print, scale[o] * f)
         cen = np.einsum("tij,j->ti", Tw[o][:, :3, :3], scale[o] * pts[o].mean(0)) + Tw[o][:, :3, 3]
         held[o] = np.linalg.norm(cen[np.clip(np.arange(T) + 5, 0, T - 1)] - cen[np.clip(np.arange(T) - 5, 0, T - 1)], axis=1) > a.rest_m
         t = 0
@@ -186,5 +240,7 @@ if __name__ == "__main__":
     ap.add_argument("--sigma_depth_m", type=float, default=0.05, help="how closely the centre follows the depth map's reading inside the mask")
     ap.add_argument("--sigma_turn", type=float, default=0.01, help="the same for turning (change of the rotation matrix per frame)")
     ap.add_argument("--rest_m", type=float, default=0.004, help="a fitted centre that moves less than this over 10 frames is at rest and gets one pose")
-    ap.add_argument("--sigma_logsize", type=float, default=0.3, help="how far the size factor may leave 1 (log units)")
+    ap.add_argument("--sigma_logsize", type=float, default=0.3, help="how far the size factor may leave the mask's size (log units)")
+    ap.add_argument("--size_rounds", type=int, default=2, help="after the fit, how many times to re-measure the drawn mesh against its mask on whole-object frames, resize and fit again with the size held there")
+    ap.add_argument("--no_mask_size", action="store_true", help="the fit as it was before 5 Dec: the size factor starts at 1 and is held near 1")
     run(ap.parse_args())

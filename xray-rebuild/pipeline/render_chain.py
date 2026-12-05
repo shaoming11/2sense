@@ -59,7 +59,8 @@ while True:
         continue
     if M is not None:
         for i in range(len(M)):
-            cs, _ = cv2.findContours(M[i, t].astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE); cv2.drawContours(img, cs, -1, (255, 80, 0), 1)
+            if i >= len(P) or np.isfinite(P[i]).any():      # a track the clean-up dropped (no pose on any frame) gets no outline either
+                cs, _ = cv2.findContours(M[i, t].astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE); cv2.drawContours(img, cs, -1, (255, 80, 0), 1)
     for i in range(len(P)):
         if i < len(pts) and np.isfinite(P[i, t]).all():
             uv, f = proj(pts[i] @ P[i, t, :3, :3].T + P[i, t, :3, 3])
