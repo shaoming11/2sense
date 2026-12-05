@@ -4,7 +4,8 @@
         --out $XRAY_FS/checkpoints/prior/arctic_a.pt [--steps 30000]
 
 --data: folders of npz files written by make_prior_data.py (several folders allowed).
---holdout: file-name prefixes (subject or scene) left out of training; the last 2% of training files' windows are a validation split.
+--holdout: file-name prefixes (subject, scene or sequence) left out of training; the last 2% of training files' windows are a validation split
+(--shuffle_val: a random 2% instead).
 Each training window: a random start, 96 frames at 10 fps. A hand is "observed" on a frame when at
 least 11 of its 21 joints project inside the image in front of the camera (what a hand estimator
 could see). On top of that, with probability 0.5 a random span of 1 to 6 s of one hand is hidden,
@@ -19,7 +20,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import prior_model as pm  # noqa: E402
 
 ap = argparse.ArgumentParser(); ap.add_argument("--data", nargs="+", required=True); ap.add_argument("--holdout", default=""); ap.add_argument("--out", required=True)
-ap.add_argument("--steps", type=int, default=30000); ap.add_argument("--batch", type=int, default=128); ap.add_argument("--lr", type=float, default=2e-4)
+ap.add_argument("--steps", type=int, default=30000); ap.add_argument("--batch", type=int, default=128); ap.add_argument("--lr", type=float, default=2e-4); ap.add_argument("--shuffle_val", action="store_true")
 a = ap.parse_args(); hold = tuple(filter(None, a.holdout.split(",")))
 rng = np.random.default_rng(0)
 seqs = []
@@ -34,6 +35,8 @@ for f in sorted(sum([glob.glob(d + "/*.npz") for d in a.data], [])):
     uv = jc @ K.T; uv = uv[..., :2] / np.where(np.abs(uv[..., 2:]) < 1e-6, 1e-6, uv[..., 2:])
     vis = ((uv[..., 0] >= 0) & (uv[..., 0] < w) & (uv[..., 1] >= 0) & (uv[..., 1] < h) & (jc[..., 2] > 0.05)).sum(2) >= 11
     seqs.append(dict(T=T, J=J, vis=vis, up=z["up_axis"].astype(np.float64), obj=z["obj_T_world"][:, ::pm.STEP, :3, 3].astype(np.float64), name=os.path.basename(f)))
+if a.shuffle_val:                                           # validation from a random 2% of sequences, not the last files by name
+    seqs = [seqs[i] for i in np.random.default_rng(1).permutation(len(seqs))]
 n_val = max(2, len(seqs) // 50); val, train = seqs[-n_val:], seqs[:-n_val]
 print("%d training sequences, %d validation, held out prefixes %s; observed share %.2f" % (len(train), len(val), hold, np.mean([s["vis"].mean() for s in train])), flush=True)
 

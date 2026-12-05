@@ -1691,6 +1691,12 @@ Fix 2 is better on 7 clips and worse on one (`04 A004`, 135 to 149): 10 of its 4
 
 Both steps are in `run_clip.py` (`--footprint_depth 1` on stage 6 when the hand shape is given; a new step `hands_from_boxes` between stage 6 and stage 5, writing `clip_s6b`). Sweep 2 reruns the 8 clips from stage 6 through the runner to confirm these numbers and to see what the changed hands do to the object and body steps.
 
+### After sweep 1, fix 3: the motion prior trained on the dataset it is used on (5 Dec)
+
+**Why.** After fixes 1 and 2, hands out of the image are 87 of about 155 mm. Two measurements say in-domain data is worth having. The spread of the true out-of-view wrist about its one best constant position is about 245 mm over the 24 pilot sequences (camera frame; a gravity-aligned frame is no tighter). A constant fitted only on out-of-view frames of the 16 pilot sequences outside the sweep gets 250 mm median wrist error on the sweep's out-of-view filled frames, against 327 for the ARCTIC-trained prior (better or equal on 7 of 8 clips). The stage 5 constant in use was fitted on all unseen frames, in view and out, which is two different populations.
+
+**Protocol (written before the run).** OakInk2's annotation pickles are fetched without images (627 sequences, 37 GB; `box/datasets/oakink2/fetch_prior_data.sh`, converted and deleted in batches) and turned into the prior's training layout by `make_prior_data.py` (checked on one pilot sequence: joints identical to `gt.npz`). The same model and settings as `arctic_a.pt` are trained on OakInk2 minus all 24 pilot sequences plus ARCTIC minus subjects 5 to 10, validation on a random 2% of sequences. It is scored by rerunning stage 5 and the prior on sweep 2's hands for the 8 clips. **Bar:** the fill class's mean joint error, median over the 8 clips, falls from about 400 mm to under 300, and the final mean improves on at least 6 of 8 clips. **What it cannot show:** the training sequences share scenes, tasks and probably wearers with the 8 test clips, so this is an in-domain number. It says nothing about the user's own footage, where no such training data exists; there the ARCTIC-and-OakInk2 prior is simply the best available guess, and out-of-view frames should be reported with that caveat.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
