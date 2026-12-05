@@ -1936,7 +1936,51 @@ Seen hands are now the largest part, ahead of the fill.
 - **Masked but never measured** (fitted overlap under 0.5): 1% of masked frames on 76fd; 8% (left) and 4% (right) on 847b, mostly the left hand over the rack, frames 125 to 133 and 169 to 202, where the mask is ragged.
 - **Not fixed.** A hand with no mask on a frame is only changed near a measured frame: the placed right hand at 76fd frame 90 (blurred, no mask) still sits beside the hand; 847b frames 203 to 219 left. A mesh drawn where there is no hand (847b frame 140 right, frames 840 to 900 left, behind the other arm) is untouched. Held objects still spray.
 - **Downstream.** Hand-frames labelled in contact: 92 to 80 and 174 to 119 (the hands moved, the objects did not). Wrist tie, arm-frames where the wrist is out of the arm's reach: 376 to 718 of 1,248 on 76fd (hands moved farther), 327 to 290 of 2,062 on 847b; wrist gap before the tie 44 to 56 and 27 to 48 mm.
-- **Not run:** the other 20 clips; the runner (`run_clip.py`) does not call it.
+- **Not run:** the runner (`run_clip.py`) does not call it. The other 14 sweep 3 clips were run later the same day (next section).
+
+**The same step on the 14 sweep 3 clips it was not built on (5 Dec, settings unchanged) [bench: 14 clips, one dataset].** Mask / mesh size after: 0.96 to 1.07 at the 10th and 90th percentile on every hand. Mean joint error on measured frames, median over clips: 91 to 67 mm, better on 12, worse on 2 (27 to 41 and 38 to 43). Over all frames: 134 to 110 mm. The sized hands still sit 5 to 20% farther than the true hands (distance / true on observed frames, median per clip, all 16 clips).
+
+### Hand distance from a depth map, hand size from the mask (5 Dec): `pipeline/hand_depth_scale.py`
+
+**Why (the user, after the sized overlays).** "The mesh doesn't fix depth, but at least it is the right scale now. Use the depth model to estimate distance, then scale the hand from that." A mask fixes size over distance only: a hand 10% bigger and 10% farther draws the same. `hand_mask_size.py` takes the size from the given hand shape and lets the distance follow. This step does the reverse.
+
+**What it does (Proposed, not in the runner).** Runs after `hand_mask_size.py`, on CPU, seconds per clip.
+- **Measure.** On each measured hand-frame, over the pixels inside both the mask and the mesh outline (each shrunk 7 px): the median of depth map / depth of the mesh's visible surface.
+- **One factor per clip.** k is the median of those over the clip, both hands together. A hand does not change size, and the depth map's error at the hand changes from frame to frame (10th to 90th percentile of the per-frame ratio is about 0.9 to 1.1 of its median on the steadier clips and 0.85 to 1.3 on the worst), so a per-frame factor would make the hand pulse in depth.
+- **Apply.** Every hand on every frame is scaled by k about the camera centre: k times as far and k times as big. The clip gets a new field `hand_scale` (2,); vertices = `hand_scale` x MANO(transl 0) + `hand_transl`, applied in `render_compare.clip_vertices`. The drawing does not change: the largest move of a projected vertex is 0.0000 px on all 16 clips [bench].
+- **Depth source is a slot.** `--depth` takes any file in `depth_metric3d.npz`'s layout.
+
+**Result with Metric3D as the depth source, 16 sweep 3 clips [bench: 16 clips, one dataset; observed hand-frames; truth read only to score]:**
+
+| | Before (mask-sized, given shape) | After (Metric3D distance) |
+|---|---|---|
+| Hand distance / true, median per clip, median over clips (range) | 1.14 (1.05 to 1.20) | 1.24 (0.96 to 1.46) |
+| Mean joint error per clip, median over clips | 78 mm | 113 mm |
+| Clips better / worse | | 3 / 13 |
+
+- k runs from 0.84 to 1.25 over the clips (median 1.10). Within a clip, k from the first half and from the second half differ by 0.03 to 0.26 (median 0.06).
+- The three clips it helps: 01 A008 4aef (100 to 68 mm), 04 A004 76fd (54 to 48), 01 O001 8ec6 (44 to 42).
+- On the two overlay clips. 76fd: k 0.987; arm-frames out of reach 718 to 646 of 1,248; contact hand-frames 80 to 85. 847b: k 1.253; joint error 76 to 186 mm; out of reach 290 to 839 of 2,062; contact 119 to 364. More contact on 847b is not a sign it is right: the objects there were sized and placed from the same depth map, so hands scaled to it land on them.
+- **Not adopted.** The step does what it says; Metric3D is not a good enough ruler.
+
+**Why: Metric3D's scale is wrong by a different factor on each clip** (`pipeline/analysis/depth_vs_truth.py`) [bench]:
+- At the objects' truth-prompted masks, against the true object surface (12 clips that have them): Metric3D / true is 0.83 to 1.34 per clip, median 1.14; 3 of 12 within 7%. The object labels are the ones checked by drawing on two A007 clips.
+- At the hand masks, against the true palm joints less 1 cm: 0.86 to 1.52 per hand (16 clips). Shrinking the mask 15 px instead of 7 changes this by 0.02 at most, so it is not background leaking in at the edge.
+- `depth_metric3d_rs.npz` (rescaled against feature tracks) is no better at the hand on the two clips tried.
+
+**What the same number is good for: the hand as the ruler for the depth map [calc from the two bench measures above].** Dividing Metric3D's reading at the objects by k (the hand's size from its mask and its given shape, against the depth map) brings Metric3D / true at the objects from 0.83 to 1.34 down to 0.91 to 1.21, median 1.03, 10 of 12 clips within 7% (was 3). The outlier is 03 A007 233b (1.32 to 1.21), where k differs most between the halves of the clip (0.26). So on this evidence the hand of known shape fixes the depth map's scale, not the other way round. Object mesh size and object distance both hang on that scale (item 2 of the jitter work: size 1.29 of true, depth 1.20). Not yet applied to the objects.
+
+**Three readings of the hand's distance, and they do not agree. Open.**
+- The dataset's hand truth.
+- The mask with the given shape: 5 to 20% farther than truth on every clip.
+- Metric3D's hand reading relative to the truth-labelled objects in the same clip: 0 to 27% farther than truth (median about 7%).
+- The second and third agree with each other to about 7% on 10 of 12 clips, which is what the ruler result above says in other words. Either the hand truth (or the given shape made from it) is 5 to 20% off on these clips, or Metric3D reads a hand farther than the object beside it and the mask-sized hand is off by a similar amount for another reason. Drawn on frames of 847b, the true joints run past the fingertips of the hands in the picture (frames 100, 300); on 76fd they overshoot less (frames 200, 520). That is one clip each and could also be the 6 to 11 px offset noted under stage 6.
+
+**Proposed next, in order:**
+1. Score other depth sources at the hand with `depth_vs_truth.py` before any is used: MoGe-2, Depth Pro, UniDepthV2 (each given the true focal length). The bar is to beat what the known-shape hand already does: distance / true 1.14 at the median clip, 1.05 to 1.20 across clips. Installing them on the box needs the user's go-ahead (blocked this session).
+2. Apply 1/k to the object branch (mesh size and depth-in-pose) and score with the object evals.
+3. Settle the three-readings question on one clip with the dataset's own hand vertices drawn on the frames.
+4. For a capture without a given hand shape: measure the wearer's hand once. On these clips a known hand is a better ruler than the depth model by a wide margin.
 
 ## 5. Who does what
 

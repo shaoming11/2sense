@@ -38,6 +38,8 @@ def clip_vertices(folder, mano_dir):
             t = lambda k: torch.as_tensor(a[k][h][ok], dtype=torch.float64)  # noqa: E731
             with torch.no_grad():
                 vw = models[h](t("hand_global_orient"), t("hand_pose"), t("hand_betas"), t("hand_transl"))[0].numpy()
+            if "hand_scale" in a:                          # hand_depth_scale.py: the hand's size against its MANO shape
+                tr = a["hand_transl"][h][ok][:, None]; vw = a["hand_scale"][h] * (vw - tr) + tr
             v[ok] = np.einsum("tij,tnj->tni", Tcw[ok, :3, :3], vw) + Tcw[ok, None, :3, 3]
         out.append(v)
     return meta, a, out, [m.faces for m in models]

@@ -68,6 +68,7 @@ FIELDS = {
     "hand_betas": ((2, "T", 10), "f"),
     "hand_transl": ((2, "T", 3), "f"),       # MANO's translation parameter, NOT the wrist position
     "hand_joints": ((2, "T", 21, 3), "f"),   # HAND_JOINTS order; joint 0 is the wrist
+    "hand_scale": ((2,), "f"),               # optional. Hand size against the MANO shape, one per hand: vertices = hand_scale * MANO(orient, pose, betas, transl = 0) + hand_transl
     "hand_source": ((2, "T"), "u"),          # SOURCE_* per hand per frame
     "hand_observed": ((2, "T"), "b"),        # hand_source >= OBSERVED_FROM
     # 2D evidence from a keypoint detector, in the image. Independent of the 3D estimate.
