@@ -4,6 +4,40 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-05 (depth model): X-Ray rebuild. Decision: stay with Metric3D, and why that is not the same as "most accurate"
+
+**Decided by the user:** keep Metric3D as the depth model and move on to object detection. Hand distance keeps coming from the mask and the known hand shape (`hand_mask_size.py`); the depth-then-size step (`hand_depth_scale.py`) stays off.
+
+**What was compared [bench: 16 OakInk2 clips, one lab setup; objects on the 12 clips with truth-prompted masks].** Metric3D, MoGe-2, UniDepthV2 and Depth Pro, each given the true camera. MoGe-2 and UniDepthV2 are out: worse than Metric3D at the hands and at the objects. The real choice is Metric3D against Depth Pro.
+
+| | Metric3D | Depth Pro |
+|---|---|---|
+| Depth / true at the hands, median clip (range) | 1.28 (0.89 to 1.48) | 1.16 (0.93 to 1.54) |
+| Depth / true at the objects, typical error per clip | 17% | 11% |
+| ... worst clip | 1.34 | 1.56 |
+| ... clips within 10% of true | 3 of 12 | 4 of 12 |
+| Same, after dividing by the hand's size factor: typical error | 5% | 9% |
+| ... worst clip | 1.21 | 1.48 |
+| ... clips within 10% of true | 11 of 12 | 9 of 12 |
+| Hand error if hand distance is taken from it (78 mm without) | 113 mm | 89 mm |
+
+"Typical error" is the median over clips of how far the per-clip ratio is from 1 [calc from the bench ratios].
+
+**The logic.**
+1. *Used raw, Depth Pro is a little better, and it does not matter.* 11% against 17% at the objects, with a worse worst case. Both are far outside what a grasp needs, and 4 clips against 3 within 10% is inside the noise of 12 clips. Neither can be used raw.
+2. *So the scale has to come from somewhere else, and the hand of known shape is the best ruler we have* (1.05 to 1.20 of true on every clip, against 0.89 to 1.54 for the models).
+3. *Once the hand sets the scale, the question changes.* It is no longer "whose metres are right" but "whose error is one number for the whole frame", because one number is all a single ruler can fix. Metric3D's error is like that: where it is wrong at the objects it is wrong by about the same factor at the hands, so dividing by the hand's factor takes it from 17% to 5%. Depth Pro's is less so: on the three clips where it reads objects 1.4 to 1.6 too far it reads the hands only 1.15 to 1.54 too far, so the correction leaves 9%.
+4. *Metric3D is already in the chain.* HaWoR's camera path takes its scale from Metric3D, every clip has its depth on every frame, and the object meshes are sized from it. Swapping would mean rerunning all of that for a model that is worse after correction.
+
+**So: Metric3D, because its error is the kind that can be corrected, not because it is the most accurate.** The principle: when every option is wrong, pick the one whose error has the simplest shape.
+
+**What this does not settle.**
+- The hand correction is not applied to the objects yet. The 5% is a calculation from two measurements on different frames of each clip, not a pipeline result.
+- One dataset, one green-cloth lab, 480p. Depth Pro was run on every 2nd frame. Its frame-to-frame flicker, speed and licence were not checked.
+- All four models read these look-down tabletop views too far at the median clip. A depth sensor or stereo pair at capture is still the only thing on the list that would give distance directly.
+
+---
+
 ## 2026-12-05 (late night): X-Ray rebuild. Issue: the objects shake in the overlay
 
 **The issue (reported by the user).** In the overlay videos the reconstructed objects jitter from frame to frame, including objects that are lying still.
