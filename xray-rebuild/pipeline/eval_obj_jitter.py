@@ -30,7 +30,7 @@ import clipdata  # noqa: E402
 
 ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--poses", nargs="+", required=True); ap.add_argument("--masks", default="obj_masks_meshed.npz")
 ap.add_argument("--gt", default=""); ap.add_argument("--true_objects", action="store_true"); ap.add_argument("--stride", type=int, default=3); ap.add_argument("--full", type=int, default=5)
-ap.add_argument("--clip", default="clip_final"); ap.add_argument("--json", default=""); a = ap.parse_args()
+ap.add_argument("--on", default="", help="score every file only on the object-frames where this pose file has a pose"); ap.add_argument("--clip", default="clip_final"); ap.add_argument("--json", default=""); a = ap.parse_args()
 R = a.run.rstrip("/"); st = a.stride
 _, c = clipdata.load(R + "/" + a.clip) if os.path.exists(R + "/" + a.clip) else clipdata.load(R + "/clip_hawor"); Twc = c["cam_T_world_cam"]; K = c["cam_K"]; K = K[0] if K.ndim == 3 else K
 gt = og = None
@@ -50,6 +50,8 @@ q = lambda x, p: float(np.nanpercentile(x, p)) if np.isfinite(x).any() else floa
 res = {}
 for pf in a.poses:
     P = np.load(R + "/" + pf, allow_pickle=True)["T_cam_obj"].astype(float); N, T = P.shape[:2]; T = min(T, len(Twc)); P = P[:, :T]
+    if a.on:
+        Q = np.load(R + "/" + a.on, allow_pickle=True)["T_cam_obj"]; n_ = min(T, Q.shape[1]); P[:, n_:] = np.nan; P[:, :n_][~np.isfinite(Q[:, :n_]).all((2, 3))] = np.nan
     tc = P[:, ::st, :3, 3]; uv = tc @ K.T; uv = uv[..., :2] / np.where(np.abs(uv[..., 2:]) > 1e-6, uv[..., 2:], np.nan)
     tw = np.einsum("tij,otj->oti", Twc[:T:st, :3, :3], tc) + Twc[None, :T:st, :3, 3]
     r = {"object_frames": int(np.isfinite(tc).all(2).sum())}

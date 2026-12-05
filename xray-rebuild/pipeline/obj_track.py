@@ -3,7 +3,7 @@
     python pipeline/obj_track.py --frames <folder of numbered .jpg> --K fx fy cx cy --objects objects_found.json \
         --masks obj_masks_meshed.npz --init obj_pose_megapose_rgb.npz --out obj_pose_track.npz [--hand_masks hand_masks_sam2.npz]
 
-Why: a pose tool that makes a fresh guess per frame gives an object that shakes (6 Dec: the steps that end on
+Why: a pose tool that makes a fresh guess per frame gives an object that shakes (5 Dec: the steps that end on
 MegaPose's full search move 3 times as far against the mask as the others). Here the pose tool is asked once,
 and after that the pose comes from pixels that were followed from one frame to the next.
 
@@ -17,7 +17,7 @@ Per object:
   3. Forwards to the end and backwards to the start: the points are followed with KLT (pyramidal Lucas-Kanade),
      kept only if following them back lands within 1 px, they are still on the (dilated) object mask and not on a
      hand mask. The frame's pose is the one that draws the points' mesh positions on their pixels: PnP with RANSAC
-     replaced 6 Dec by a least-squares fit started from the previous pose, with a term that holds the pose where it
+     replaced 5 Dec by a least-squares fit started from the previous pose, with a term that holds the pose where it
      was unless the pixels say otherwise (--prior: a small object's distance is barely pinned by its points, and
      free PnP let it slide along the ray). Points over 3 px are dropped for good.
   4. Every --refill frames, or when fewer than --min_keep points are left, new corners are added and put on the

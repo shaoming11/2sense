@@ -127,8 +127,8 @@ def run(a):
         lab = np.load(os.path.join(a.clip, "stage5_labels.npz"))["label"]
     Tw = np.full_like(Tw_raw, np.nan); held = np.zeros((N, T), bool)
     for o in range(N):
-        Tw[o], ok = smooth_object(Tw_raw[o], medoid=not a.no_rest)
-        if not np.isfinite(Tw[o]).all():
+        Tw[o], ok = smooth_object(Tw_raw[o], win=a.light, medoid=False) if a.light else smooth_object(Tw_raw[o], medoid=not a.no_rest)
+        if not np.isfinite(Tw[o]).all() or a.light:
             continue
         still = np.zeros(T, bool)
         if not a.no_rest:                                              # at rest: the centre goes nowhere over 2/3 s, whether or not a hand is near
@@ -214,6 +214,7 @@ if __name__ == "__main__":
         ap.add_argument("--" + k, required=True)
     ap.add_argument("--gt", default=""); ap.add_argument("--parallax_scale", action="store_true", help="apply the mesh scale from camera parallax (off: on the tuning clip the head moves too little, and the fit collapses to scale 0.01 to 0.3)")
     ap.add_argument("--no_rest", action="store_true", help="the object smoothing as it was before 5 Dec: rotations averaged, an object frozen only while no hand is near")
+    ap.add_argument("--light", type=int, default=0, help="N > 0, for poses that are already steady (obj_track.py): only drop poses 8 cm off their neighbours, fill gaps and smooth over N frames (1 = no smoothing). No rotation picking, no holding at rest or while untouched")
     ap.add_argument("--rest_m", type=float, default=0.008, help="an object whose centre moves less than this over 20 frames is at rest and gets one pose")
     ap.add_argument("--push", action="store_true", help="apply the 6.5 contact push to the hands (off: object paths only)")
     run(ap.parse_args())

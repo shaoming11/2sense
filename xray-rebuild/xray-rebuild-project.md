@@ -1809,7 +1809,7 @@ Seen hands are now the largest part, ahead of the fill.
 
 **What this leaves as the largest part (Proposed):** the distance of seen hands on about half the clips, with or without keypoints. It is a bias in the frames that do have keypoints, so no rule that borrows from them can remove it.
 
-### Object jitter (6 Dec): what was measured, and the tracker's protocol
+### Object jitter (5 Dec): what was measured, and the tracker's protocol
 
 **The issue (the user).** Objects shake in the overlay, including objects lying still. The overlay draws `obj_pose_s6.npz` (after the 6.6 smoothing).
 
@@ -1827,7 +1827,7 @@ Seen hands are now the largest part, ahead of the fill.
 
 - **The full search is the main source in MegaPose's raw poses:** steps that end on a full search (every 5th estimate) move 2.7 to 3.4 times as far against the mask as the refinement steps.
 - **After 6.6 the median is zero (objects at rest are held) and what is left is the tail:** on one step in ten the object moves 9 to 21 mm, 3 to 5 times the camera path's own floor.
-- **Item 3 (depth in the pose step) is not a lever with the depth we have.** Even with true masks and true meshes, FoundationPose on Metric3D depth is as shaky as MegaPose on colour and no more accurate. Metric3D's depth on an object's pixels changes by 1.5% from one frame to the next (median over 25 objects), which is 7 mm at half a metre. With true depth the same tool is steady and accurate where it keeps its track. So this row waits for steadier depth (a depth sensor on the rig, or a video depth model); not built into the chain.
+- **Item 3 (depth in the pose step) is not a lever with the depth we have.** Even with true masks and true meshes, FoundationPose on Metric3D depth is as shaky as MegaPose on colour (16 to 46 mm/step at the 90th percentile; the point tracker below gets 4 to 9 on the same clips). Its centre error is not compared here: those files cover all seven true objects, the chain's only the found ones. Metric3D's depth on an object's pixels changes by 1.5% from one frame to the next (median over 25 objects), which is 7 mm at half a metre. With true depth the same tool is steady and accurate where it keeps its track. So this row waits for steadier depth (a depth sensor on the rig, or a video depth model); not built into the chain.
 - **Item 2 (mesh size): the size error is the depth scale error.** Over 25 matched objects on sweep 3, size is 1.29 of true (median) and Metric3D's depth on the object at the mesh frame is 1.20 of true; size over depth is 1.01. The rescaled depth and the as-is depth give the same (1.20, 1.21). The mesh is already sized from that depth, so there is no cheap switch: the fix is a right metric scale, and the chain has no source for one that is not also about 20% off on these clips (hands read 16 to 25% too far on half of them). Open.
 
 **Item 1, built: `pipeline/obj_track.py` (Proposed).** Not the pose tool's own tracking: image points on the object are followed through the video and the pose is solved from them.
@@ -1855,7 +1855,26 @@ Seen hands are now the largest part, ahead of the fill.
 - **Not changed by this:** accuracy. Within 20 mm is still about 0% of frames; the tracker inherits MegaPose's start pose and the mesh's size.
 - Cost: about 35 s a clip on CPU, after MegaPose. MegaPose is now only needed for the start and the restarts, so its stride could go up; not tested.
 
-**Verdict (Proposed).** Three of four bars met; the image-step one missed at 0.57. Proposed: use `obj_pose_track.npz` as the input of 6.6 in the runner. Not wired in: `run_clip.py` is the other session's file. Before / after overlays for two clips are in `outputs/jitter/` (not in git).
+**Where the image-step bar was lost: in 6.6, not in the tracker.** The tracker alone is at 6.1 px; 6.6 on top takes it to 7.3. The step was built to tame MegaPose's jumps (rotation picking, 9-frame smoothing, holding at rest); on poses that are already steady it moves them against the pixels. `stage6_objects.py --light N` was added: outlier drop, gap fill and an N-frame smoothing only. Picked on the sweep 3 clips, so checked again below.
+
+**Both variants, all frames, medians over clips [bench]:**
+
+| | Image step p90, px | Rest speed p90, mm/step | Centre error, mm |
+|---|---|---|---|
+| *Sweep 3, the 14 clips the tracker was not adjusted on* | | | |
+| MegaPose then 6.6 (now) | 11.7 | 12.1 | 190 |
+| Tracker then 6.6 | 6.4 | 2.9 | 155 |
+| Tracker then 6.6 `--light 3` | 5.6 | 6.0 | 156 |
+| *Sweep 1, 7 clips, every setting frozen* | | | |
+| MegaPose then 6.6 (now) | 11.9 | 11.5 | 114 |
+| Tracker then 6.6 | 10.2 | 5.0 | 128 |
+| Tracker then 6.6 `--light 3` | 8.0 | 8.3 | 128 |
+
+- Image step is lower with the tracker on 13 of 14 and 7 of 7 clips (light), 12 of 14 and 7 of 7 (full 6.6).
+- **The frozen check is weaker than the first run.** On sweep 1 neither variant halves either number (image 0.67 and 0.86 of now; rest 0.72 and 0.43), and the median centre error is 14 mm worse (better by over 10 mm on 5 or 6 clips of 7, worse on 1 or 2).
+- The two variants trade: full 6.6 holds resting objects stiller in the world; light follows the pixels more closely, which is what the overlay shows.
+
+**Verdict (Proposed).** The tracker cuts the shake on nearly every clip, by a third to a half; the bar of half is met on sweep 3 and missed on sweep 1. Accuracy is unchanged within the spread. Proposed: `obj_pose_track.npz` as the input of 6.6, with `--light 3`. Not wired in: `run_clip.py` is the other session's file, so the runner's overlays still shake. Row 5.5 (contact) has not been recomputed with tracked poses. Before / after overlays for two clips are in `outputs/jitter/` (not in git; "after" is the tracker with `--light 3`).
 
 ## 5. Who does what
 
