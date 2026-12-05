@@ -29,6 +29,8 @@ Green hands are seen, magenta are filled by the prior, cyan points are object me
 
 **Next.** Fix the object finder, gate the push and the tie on whether what they pull towards can be trusted, rerun the clip, then the 8 pilot sequences for a distribution.
 
+**Later the same night: two more passes.** Dropping object tracks larger than 8% of the image and not applying the contact push took the final error from 118 to 72 mm. Then the masked SLAM turned out to break gravity (13 to 20 degrees off for every seed, because half as many feature points triangulate on its path), so it went off by default: 78 mm, gravity 0.9 degrees, elbows 70 to 67 mm after the tie. The elbow damage in pass 1 was the image elbows, not the tie and not the push (checked by rerunning the body on the hands from before the push). A try at getting mesh size from camera parallax collapsed: the head moves too little. What is left, largest first: object pose (185 mm median; the small stick's mesh is 1.25 times too big), hands out of view (279 mm), hand depth (+30 mm). The 7 other pilot sequences are running through the same chain.
+
 ## 2026-12-04: X-Ray rebuild. Three camera-path methods on four clips: the one already in use wins, and none fixes the real problem
 
 About `xray-rebuild/`. Numbers are **[bench]**. Table: `xray-rebuild/xray-rebuild-project.md`, stage 1, "Camera-path candidates, small sweep: results".

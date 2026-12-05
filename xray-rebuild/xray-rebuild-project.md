@@ -1555,6 +1555,43 @@ All numbers **[bench: `eval_chain.py`, one clip, the tuning sequence]**. None is
 
 **Second pass, started the same night:** object tracks over 8% of the image are dropped; object paths are gap-filled and smoothed before stage 5, so the lock has a pose on every frame; the contact push is computed but not applied; image elbows are off. Not yet fixed: the two missed sticks, the stick's pose, hand depth.
 
+#### Passes 2 and 3 on the same clip (5 Dec 2026, early)
+
+Same clip, same given inputs, **[bench: `eval_chain.py`, one clip, the tuning sequence]**.
+
+| | Pass 1 | Pass 2 | Pass 3 |
+|---|---|---|---|
+| What changed | first run | object tracks over 8% of the image dropped; object paths gap-filled before stage 5; contact push not applied; image elbows off | masked SLAM off |
+| Object tracks found; of them, no true object | 5; 3 | 3; 1 | 3; 1 |
+| Camera path used: rigid error, scale | 40 mm, 0.58 (masked) | 29 mm, 1.05 (masked) | 9 mm, 0.92 (HaWoR's first run) |
+| Gravity angle | 1.9 degrees | 12.6 | 0.9 |
+| Stage 6 hands on observed frames: joint error, wrist depth | 71 mm, +32 | 65, +28 | 67, +30 |
+| Mesh size ratio (stick, rack) | 1.23, 0.96 | 1.21, 1.09 | 1.25, 1.01 |
+| Object centre error after 6.6, median; within 20 mm | 179 mm; 14% | 212; 0% | 185; 16% |
+| Wrist error on the 159 empty-hand fill frames, after the prior | 172 mm | 121 | 168 |
+| Elbow error: body solve, then after the tie | 70, 109 mm | 80, 73 | 70, 67 |
+| Contact F1 | 0.35 | 0.22 | 0.29 |
+| **Final mean joint error, all hand-frames (in view, out of view)** | **118 mm** (110, 291) | **72** (66, 195) | **78** (67, 279) |
+| Wall time of the steps that ran | 93 min (box shared with training) | 43 min | not comparable (reused pass 2's masks and depth) |
+
+**What the three passes say.**
+- **Dropping the false object tracks and not applying the contact push took the final error from 118 to 72 to 78 mm.** Both were cross-stage failures no single-stage test showed.
+- **Masked SLAM (0b.3) is off by default now.** With clean masks it meets the path bar (29 mm, scale 1.05, against 9 mm and 0.92 unmasked), but half as many feature points triangulate on its path (1,525 against 3,492) and gravity lands 13 to 20 degrees off for every random seed, against 1 to 2 degrees on the unmasked path. It stays an option for ARCTIC, where the unmasked SLAM's scale fails.
+- **The bad-fit flag (1.7) did its job in passes 2 and 3:** raised on the 12.6 degree fit, quiet on the 0.9 degree one. Pass 1's false alarm stands.
+- **Stage 6 took 4 minutes, not 37,** once the prior's training was off the box.
+- **Pass 2 against pass 3 on the prior (121 against 168 mm) is 103 out-of-view hand-frames on one clip:** not a difference to read anything into.
+- **Mesh scale from camera parallax: tried, dead end.** An object at rest should sit at one world position from every camera position, which fixes the mesh's size without any depth. On this clip the head moves too little against the pose noise: the fit collapses to a scale of 0.01 to 0.3. Left in `stage6_objects.py` behind `--parallax_scale`, off.
+
+**Error list after pass 3, largest first.**
+1. **Object pose (4.4, 4.3): 185 mm median, 16% within 20 mm.** The small stick carries most of it (mesh 1.25 times too big, and colour-only depth). 20 mm at 0.6 m needs the object's size right to 3%; nothing in the chain measures size that well. Candidates: the hand as the known-size reference while it holds the object; a second look at SAM 3D's frame choice.
+2. **Hands out of view: 279 mm.** The lock never fires on this clip; the prior carries those frames.
+3. **Hand depth in view (6.3): +30 mm.**
+4. **Finding objects (4.1): 1 of 3 by the dataset's count,** with the caveat that the three pieces move as one.
+5. **Contact (5.5): F1 0.29,** recall 0.18: it inherits the object pose.
+6. **No floor from a tabletop view (1.6).**
+
+**Next:** the 7 other pilot sequences through the same chain (`scratch/chain/sweep1/` on the box, started 01:43 UTC), for a distribution of these errors.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
