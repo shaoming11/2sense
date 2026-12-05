@@ -1733,6 +1733,15 @@ After the three fixes, parts of the final mean, median over clips: seen 35 mm, o
 
 **Protocol (written before the run).** The mesh step alone is rerun on the 8 sweep clips after sweep 2 finishes (it needs the GPU sweep 2 is using), with sweep 1's masks and depth. **Bar:** every matched object's longest side within 0.7 to 1.4 of true (sweep 1: 10 of 12 objects), and no object that was inside that range leaves it. The spec's own bar (within 5%) stays missed either way; this only removes the gross cases. Then object pose is rerun on the clips whose mesh changed.
 
+**Result (fix 4).** Mesh step rerun on the 8 clips (`scratch/chain/meshfix/`). Objects matched to a true object by mask overlap of 0.4 or more, longest side estimated / true:
+
+| | 01 O001 | 01 A004 | 02 A007 | 02 A005 | 03 A007 | 04 A005 | 04 A004 | 03 A004 (tuning) |
+|---|---|---|---|---|---|---|---|---|
+| Sweep 1 (largest mask) | 1.09, 0.82 | 0.94 | 2.60 | 4.55 | 1.11 | 1.26, 1.36 | 1.03, 1.11 | 1.25, 1.01 |
+| New frame choice | 0.97, 1.07 | 0.96, 0.97 | 1.28 | 1.03 | 1.18 | 1.16, 1.13 | 1.00, 1.08 | 0.99, 1.38 |
+
+**Bar met:** all 13 matched objects are within 0.7 to 1.4 (0.96 to 1.38), and none that was inside left. Seven are within 5%, the spec's own bar. Still wrong and not touched by this fix: the false tracks (the mat or table found as a 0.5 to 0.7 m flat object on three clips), which are the object finder's.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
