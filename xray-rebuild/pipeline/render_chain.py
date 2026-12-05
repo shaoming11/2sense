@@ -3,8 +3,9 @@
     python pipeline/render_chain.py <chain clip folder> [--out overlay.mp4] [--stride 2]
 
 Drawn per frame:
-  hands   the final clip's 21 joints with bones: green = seen on this frame, yellow = grasp lock,
-          magenta = filled by the motion prior
+  hands   as MANO meshes when <run>/clip_final_mano exists (fit_mano_joints.py) and the MANO folder is known,
+          else the final clip's 21 joints with bones. Left blue and right orange = seen on this frame by the hand
+          estimator; green = placed from a Hands23 box; yellow = grasp lock; magenta = filled by the motion prior
   objects the mesh's surface points at the stage 6.6 pose (cyan), and the outline of the SAM 2 mask (blue)
   arms    shoulder, elbow, wrist of the tied body (white lines)
   text    frame number and, per hand, whether any fingertip is labelled in contact
@@ -16,7 +17,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clipdata  # noqa: E402
 
 BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (0, 9), (9, 10), (10, 11), (11, 12), (0, 13), (13, 14), (14, 15), (15, 16), (0, 17), (17, 18), (18, 19), (19, 20)]
-ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--out", default=""); ap.add_argument("--stride", type=int, default=2); a = ap.parse_args()
+ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--out", default=""); ap.add_argument("--stride", type=int, default=2)
+ap.add_argument("--mano", default="", help="MANO folder; default: mano_dir in the run's inputs.json. With it and clip_final_mano (fit_mano_joints.py), hands are drawn as meshes")
+a = ap.parse_args()
 R = a.run.rstrip("/"); out = a.out or R + "/overlay.mp4"
 _, c = clipdata.load(R + "/clip_final"); K = c["cam_K"]; Tcw = np.linalg.inv(c["cam_T_world_cam"]); T = len(Tcw)
 lab = np.load(R + "/clip_final/stage5_labels.npz")["label"] if os.path.exists(R + "/clip_final/stage5_labels.npz") else np.zeros((2, T), int)
@@ -25,6 +28,17 @@ pts = np.load(R + "/obj_points.npz")["obj_points"][:, ::8] if os.path.exists(R +
 M = np.load(R + "/obj_masks_meshed.npz")["masks"] if os.path.exists(R + "/obj_masks_meshed.npz") else None
 con = np.load(R + "/contact_labels.npz")["contact"].any(2) if os.path.exists(R + "/contact_labels.npz") else None
 body = np.load(R + "/body_tied.npz")["joints"] if os.path.exists(R + "/body_tied.npz") else None
+placed = np.load(R + "/clip_s6b/hands_from_boxes.npz")["placed"] if os.path.exists(R + "/clip_s6b/hands_from_boxes.npz") else np.zeros((2, T), bool)
+mano = a.mano or (json.load(open(R + "/inputs.json")).get("mano_dir", "") if os.path.exists(R + "/inputs.json") else "")
+verts = faces = None
+if mano and os.path.exists(R + "/clip_final_mano/clip.npz"):
+    import render_compare as rc
+    _, _, verts, faces = rc.clip_vertices(R + "/clip_final_mano", mano)
+SEEN = [(235, 160, 60), (60, 150, 245)]; PLACED = (90, 200, 90); LOCK = (0, 220, 255); PRIOR = (255, 0, 255)   # BGR
+
+
+def colour(h, t):
+    return {1: LOCK, 2: PRIOR}.get(int(lab[h, t]), PLACED if placed[h, t] else SEEN[h])
 
 
 def proj(X):
@@ -54,11 +68,15 @@ while True:
             for p, q in ((s, e), (e, w)):
                 if f[p] and f[q] and np.abs(uv[[p, q]]).max() < 5000:
                     cv2.line(img, tuple(int(x) for x in uv[p]), tuple(int(x) for x in uv[q]), (255, 255, 255), 2)
-    for h in (0, 1):
+    for h in sorted((0, 1), key=lambda k: -np.nan_to_num(np.nanmean(c["hand_joints"][k, t] @ Tcw[t, 2, :3] + Tcw[t, 2, 3]), nan=1e9)):   # farther hand first
         J = c["hand_joints"][h, t]
         if not np.isfinite(J).all():
             continue
-        uv, f = proj(J @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]); col = {0: (0, 220, 0), 1: (0, 220, 255), 2: (255, 0, 255)}[int(lab[h, t])]
+        col = colour(h, t)
+        if verts is not None and t < len(verts[h]) and np.isfinite(verts[h][t]).all() and (verts[h][t][:, 2] > 0.05).all():
+            rc.draw_hand(img, verts[h][t], faces[h], K, col, flip=False)
+            continue
+        uv, f = proj(J @ Tcw[t, :3, :3].T + Tcw[t, :3, 3])
         if f.all() and np.abs(uv).max() < 5000:
             for p, q in BONES:
                 cv2.line(img, tuple(int(x) for x in uv[p]), tuple(int(x) for x in uv[q]), col, 2)

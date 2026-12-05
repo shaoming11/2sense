@@ -4,6 +4,20 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-06: X-Ray rebuild. Issue: the objects shake in the overlay
+
+**The issue (reported by the user).** In the overlay videos the reconstructed objects jitter from frame to frame, including objects that are lying still.
+
+**What is known [bench: sweep 3, 16 clips].** Object centre error is 165 mm (median) from the pose step and 171 after the smoothing step; within 20 mm on about 0% of frames. Meshes are 20 to 40% too big. The jitter itself has not been measured yet: only centre error has.
+
+**Suspected causes, none tested yet.**
+- The pose step (MegaPose, colour only) makes a fresh full guess every 5th estimated frame and refines in between; guesses that look alike in the image can differ in 3D.
+- Colour alone pins distance poorly, and a mesh that is too big sits too far.
+- Symmetric objects (tubes, boxes) flip between rotations that look the same.
+- The camera path could add shake of its own; if so, no object fix removes it.
+
+**Plan agreed with the user (6 Dec).** (1) follow the object through the video instead of re-estimating it, (2) get the mesh size right, (3) use depth in the pose step. First step is to measure the jitter so each change has a number to move.
+
 ## 2026-12-05 (night): X-Ray rebuild. Sixteen untouched clips: one fix held, two did not, and the worst frames are ones nobody was looking at
 
 **Why.** Four fixes were shaped on 8 clips. The other 16 pilot clips are the first place to see which of them are real.

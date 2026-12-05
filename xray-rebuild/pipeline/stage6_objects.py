@@ -9,7 +9,11 @@
   * a pose is dropped when its centre is more than 8 cm from the running median of the 15 poses around it;
   * gaps are filled (position linearly, rotation by slerp), and before the first and after the last
     pose the object keeps that pose;
-  * position and rotation are smoothed with a 9-frame window;
+  * each rotation is first replaced by the one among the 9 estimates around it that agrees best with the others
+    (rotations of a can or a box jump between frames that look alike; averaging them gave a pose that shook);
+  * position and rotation are then smoothed with a 9-frame window;
+  * an object whose centre moves less than --rest_m over 20 frames is at rest and is held at one pose for that
+    stretch, hand near or not;
   * while no hand is within 15 cm of the object, it is held at the median pose of that stretch (an
     object nobody is touching does not move).
 6.5, contact and penetration (per hand per frame, after 6.6):
@@ -75,7 +79,7 @@ def parallax_scale(Twc, Tc):
     return float(x[0]), float(inl.mean()), float(np.median(before)), float(np.median(r))
 
 
-def smooth_object(Tw, win=9):
+def smooth_object(Tw, win=9, medoid=True):
     T = len(Tw); ok = np.isfinite(Tw).all((1, 2)); c = Tw[:, :3, 3]
     if ok.sum() < 3:
         return Tw, ok
@@ -87,7 +91,16 @@ def smooth_object(Tw, win=9):
     t = np.arange(T); tc = np.clip(t, good[0], good[-1]); out = np.tile(np.eye(4), (T, 1, 1))
     for k in range(3):
         out[:, k, 3] = np.interp(tc, good, c[good, k])
-    R = Slerp(good, Rotation.from_matrix(Tw[good, :3, :3]))(tc)
+    Rg = Rotation.from_matrix(Tw[good, :3, :3])
+    if medoid:
+        # Per estimate, the one in the 9 around it that agrees best with the rest. A mean cannot do this job: for a
+        # can or a box the estimator's rotation jumps by large angles between frames that look alike, and the mean
+        # of rotations far apart is a rotation nobody estimated, different on every frame.
+        q = Rg.as_quat(); pick = []
+        for i in range(len(good)):
+            w = q[max(0, i - 4):i + 5]; d = 1 - np.abs(w @ w.T); pick.append(max(0, i - 4) + int(d.sum(1).argmin()))
+        Rg = Rg[np.array(pick)]
+    R = Slerp(good, Rg)(tc)
     h = win // 2; q = R.as_quat(); q[np.einsum("ij,j->i", q, q[0]) < 0] *= -1
     for i in range(1, T):
         if q[i] @ q[i - 1] < 0:
@@ -114,13 +127,18 @@ def run(a):
         lab = np.load(os.path.join(a.clip, "stage5_labels.npz"))["label"]
     Tw = np.full_like(Tw_raw, np.nan); held = np.zeros((N, T), bool)
     for o in range(N):
-        Tw[o], ok = smooth_object(Tw_raw[o])
+        Tw[o], ok = smooth_object(Tw_raw[o], medoid=not a.no_rest)
         if not np.isfinite(Tw[o]).all():
             continue
+        still = np.zeros(T, bool)
+        if not a.no_rest:                                              # at rest: the centre goes nowhere over 2/3 s, whether or not a hand is near
+            cm = np.array([np.median(Tw[o][max(0, t - 7):t + 8, :3, 3], 0) for t in range(T)]); k = 10
+            still = np.linalg.norm(cm[np.clip(np.arange(T) + k, 0, T - 1)] - cm[np.clip(np.arange(T) - k, 0, T - 1)], axis=1) < a.rest_m
         d = np.full(T, np.inf)                                         # nearest hand joint to the object's centre
         for h in (0, 1):
             dh = np.linalg.norm(J[h] - Tw[o][:, None, :3, 3], axis=2).min(1); d = np.fmin(d, np.where(np.isfinite(dh), dh, np.inf))
         held[o] = d < 0.15 + np.linalg.norm(S[o][0], axis=1).max()
+        held[o] &= ~still
         t = 0
         while t < T:                                                   # stretches nobody touches: one pose
             if held[o, t]:
@@ -129,8 +147,18 @@ def run(a):
             while e < T and not held[o, e]:
                 e += 1
             if e - t >= 5:
-                seg = Tw[o, t:e]; Tm = seg[len(seg) // 2].copy(); Tm[:3, 3] = np.median(seg[:, :3, 3], 0); Tw[o, t:e] = Tm
+                seg = Tw[o, t:e]; q = Rotation.from_matrix(seg[:, :3, :3]).as_quat(); Tm = seg[int((1 - np.abs(q @ q.T)).sum(1).argmin())].copy()   # the rotation most of the stretch agrees with
+                Tm[:3, 3] = np.median(seg[:, :3, 3], 0); Tw[o, t:e] = Tm
             t = e
+        if not a.no_rest:                                              # no step where a resting pose meets a moving stretch: blend over 5 frames
+            Tb = Tw[o].copy(); qq = Rotation.from_matrix(Tb[:, :3, :3]).as_quat()
+            for i in range(1, T):
+                if qq[i] @ qq[i - 1] < 0:
+                    qq[i] *= -1
+            for t in np.where(held[o][1:] != held[o][:-1])[0] + 1:
+                for i in range(max(2, t - 4), min(T - 2, t + 5)):
+                    Tb[i, :3, 3] = Tw[o][i - 2:i + 3, :3, 3].mean(0); qm = qq[i - 2:i + 3].mean(0); Tb[i, :3, :3] = Rotation.from_quat(qm / np.linalg.norm(qm)).as_matrix()
+            Tw[o] = Tb
     Pc = np.einsum("tij,otjk->otik", Tcw, Tw)
     # 6.5
     shift = np.zeros((2, T, 3)); pen_before, pen_after = [], []
@@ -185,5 +213,7 @@ if __name__ == "__main__":
     for k in ("clip", "poses", "meshes", "out_poses", "out_clip"):
         ap.add_argument("--" + k, required=True)
     ap.add_argument("--gt", default=""); ap.add_argument("--parallax_scale", action="store_true", help="apply the mesh scale from camera parallax (off: on the tuning clip the head moves too little, and the fit collapses to scale 0.01 to 0.3)")
+    ap.add_argument("--no_rest", action="store_true", help="the object smoothing as it was before 5 Dec: rotations averaged, an object frozen only while no hand is near")
+    ap.add_argument("--rest_m", type=float, default=0.008, help="an object whose centre moves less than this over 20 frames is at rest and gets one pose")
     ap.add_argument("--push", action="store_true", help="apply the 6.5 contact push to the hands (off: object paths only)")
     run(ap.parse_args())
