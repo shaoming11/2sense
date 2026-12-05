@@ -79,7 +79,7 @@ def parallax_scale(Twc, Tc):
     return float(x[0]), float(inl.mean()), float(np.median(before)), float(np.median(r))
 
 
-def smooth_object(Tw, win=9, medoid=True):
+def smooth_object(Tw, win=9, medoid=True, half=4):
     T = len(Tw); ok = np.isfinite(Tw).all((1, 2)); c = Tw[:, :3, 3]
     if ok.sum() < 3:
         return Tw, ok
@@ -98,7 +98,7 @@ def smooth_object(Tw, win=9, medoid=True):
         # of rotations far apart is a rotation nobody estimated, different on every frame.
         q = Rg.as_quat(); pick = []
         for i in range(len(good)):
-            w = q[max(0, i - 4):i + 5]; d = 1 - np.abs(w @ w.T); pick.append(max(0, i - 4) + int(d.sum(1).argmin()))
+            w = q[max(0, i - half):i + half + 1]; d = 1 - np.abs(w @ w.T); pick.append(max(0, i - half) + int(d.sum(1).argmin()))
         Rg = Rg[np.array(pick)]
     R = Slerp(good, Rg)(tc)
     h = win // 2; q = R.as_quat(); q[np.einsum("ij,j->i", q, q[0]) < 0] *= -1
