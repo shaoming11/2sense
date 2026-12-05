@@ -62,6 +62,8 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - *Blocked, then cleared for one.* Installing other depth models on the box was stopped by the permission check; the user then said "just test MoGe-2".
 - *MoGe-2, same 16 clips [bench].* Worse than Metric3D: hands at 0.98 to 1.84 of true per clip (Metric3D 0.89 to 1.48), hand error after the step 78 to 188 mm, worse on 15. I first drew three frames where it looked right (0.96 to 1.08) while the clip number said 30% too far, and suspected my own call. It was neither: its scale swings inside a clip, right when the cup is in view, 30 to 60% too far over bare tabletop.
 - *The ruler lead survives a second model.* Divided by the hand's factor, MoGe-2 at the objects is 0.87 to 1.14 of true, like Metric3D. Two depth models, two different errors, one correction.
+- *Then Depth Pro and UniDepthV2 (the user: "can you try the other depth models") [bench, 16 clips, every 2nd frame].* Depth Pro is the best of the four (hands at 1.16 of true at the median clip, error after the step 78 to 89 mm) and still loses to the known hand on 13 clips. UniDepthV2: 1.31, 78 to 147. All four read these look-down tabletop scenes too far. Four models, same verdict: for hand distance, a hand of known size beats a depth model.
+- *One wrinkle.* Depth Pro's error at the objects on three clips (1.4 to 1.6) is not matched at the hands, so dividing by the hand's factor helps it less than the others.
 
 **Still open.** How right the pose is (within 20 mm on about 0% of frames), which the tracker inherits from its start and from the mesh size. Not in the runner yet.
 
