@@ -28,7 +28,9 @@ chosen here, not taken from a source:
   shape     the one shape stays near the candidate's median shape.
 
 Known limits:
-  * The fitted hand draws about 8% smaller than the real one and sits about 15% too far (OakInk2, HaWoR).
+  * Depth from the footprint (footprint_depth, 5 Dec 2026): with --betas given, the candidate is moved along its
+    viewing ray until its projection is the size of the detected keypoints. See fit_hand.
+  * Without a given shape the fitted hand draws about 8% smaller than the real one and sits about 15% too far (OakInk2, HaWoR).
     sigma_wrist_ray_mm, depth_factor and kp2d_scale were added on 3 Dec 2026 to fix that and did not:
     the detector's keypoints are not a reliable measure of hand size. Their defaults leave the fit as it was.
   * One camera cannot tell a big hand far away from a small hand close up. The shape
@@ -62,6 +64,8 @@ DEFAULTS = {
     "sigma_wrist_ray_mask_mm": 400.0, # along-ray wrist anchor on frames that have a mask
     "depth_factor": 0.0,              # 1 = also solve one wrist-distance factor per hand per clip. Off: it did not help (project doc, stage 6)
     "kp2d_scale": 1.0,                # detected keypoints are spread about their own centre by this factor before fitting
+    "footprint_depth": 0.0,           # 1 = before the fit, move the candidate along its viewing ray until its projection is the size of the 2D keypoints (needs a fixed shape; see "depth from the footprint")
+    "footprint_window": 15,           # frames in the running median of that per-frame factor
     "sigma_rel_mm": 16.0,       # anchor: wrist-relative joints
     "sigma_acc_mm": 2.0,        # smoothness: joint acceleration, mm/frame^2
     "sigma_beta": 1.0,          # shape prior (MANO shape units)
@@ -178,6 +182,25 @@ def fit_hand(model, a, h, target, weight, T_cam_world, K, cfg, iters, log, masks
                   "pts": torch.as_tensor(np.stack(pts), dtype=torch.float32), "n": len(rows)}
             is_m = np.zeros(len(idx), bool); is_m[rows] = True
             sig_ray = torch.where(torch.as_tensor(is_m), torch.maximum(sig_ray, tt(cfg["sigma_wrist_ray_mask_mm"] / 1000.0)), sig_ray)
+    if cfg["footprint_depth"] and cfg.get("given_betas") is not None and float(w2d.sum()) > 0:
+        # Depth from the footprint. With the hand's size known, how big it draws says how far it is. Per frame with a
+        # detection: factor = (spread of the candidate's projected joints, at the given shape) / (spread of the detected
+        # keypoints); a running median over time drops single-frame keypoint noise; frames without a detection take
+        # the factor of the nearest frames that have one. The candidate is then moved along its viewing ray by that
+        # factor, and the anchors below hold it there.
+        with torch.no_grad():
+            _, jg = model(rot0, pose0, beta0.expand(len(idx), 10), trans0, joints_only=True)
+            uvg = project(jg, Tcw, Kt)[0]
+            spread = lambda u: (u - u.mean(1, keepdim=True)).norm(dim=2).mean(1)   # noqa: E731
+            f = (spread(uvg) / spread(tgt).clamp(min=1e-6)).numpy(); got = (w2d > 0).numpy() & np.isfinite(f) & (f > 0.5) & (f < 2.0)
+        if got.sum() >= 5:
+            k = np.where(got)[0]; half = int(cfg["footprint_window"]) // 2
+            fm = np.array([np.median(f[k[(k >= i - half) & (k <= i + half)]]) for i in k])
+            fac = tt(np.interp(np.arange(len(idx)), k, fm))
+            cam0 = torch.einsum("tij,tj->ti", Tcw[:, :3, :3], joints0[:, 0]) + Tcw[:, :3, 3]
+            shift = torch.einsum("tji,tj->ti", Tcw[:, :3, :3], (fac - 1)[:, None] * cam0)     # world frame
+            joints0 = joints0 + shift[:, None]; trans0 = trans0 + shift
+            log("     depth from the footprint: factor median %.3f (%.3f to %.3f) from %d frames" % (float(np.median(fm)), fm.min(), fm.max(), got.sum()))
     wrist0_cam = torch.einsum("tij,tj->ti", Tcw[:, :3, :3], joints0[:, 0]) + Tcw[:, :3, 3]
     ray = torch.einsum("tji,tj->ti", Tcw[:, :3, :3], wrist0_cam / wrist0_cam.norm(dim=1, keepdim=True))   # unit, world frame
     if cfg["kp2d_scale"] != 1.0:

@@ -1654,6 +1654,10 @@ Three smaller findings from the same scripts:
 
 **Next:** the footprint rescale in stage 6 (rank 2, cheapest, gain measured), then the lock rule and the ghost gate, then the prior's training data (rank 1), rerunning the sweep after each.
 
+### After sweep 1, fix 1: hand depth from the footprint, in stage 6 (5 Dec)
+
+**Protocol (written before the run).** `stage6_hands.py` gets `footprint_depth`: before the fit, each candidate hand is moved along its viewing ray by (spread of its projected joints at the given shape) / (spread of the detected 2D keypoints), a 15-frame running median of that factor, carried to frames without a detection from the nearest frames that have one. Needs `--betas`. Stage 6 is rerun on the 8 sweep clips from the stored `clip_hawor`, keypoints and masks, in two variants: (A) the step alone, (B) the step with the along-ray anchor on masked frames tightened from 400 to 80 mm so the outline term cannot pull the depth back. Scored with `eval_budget.py` on the stage 6 clip, seen class. **Bar:** the seen class's mean joint error, median over the 8 clips, drops from 74 mm by at least 10 mm, and no clip gets more than 5 mm worse. The better variant becomes the runner's default only if it meets the bar. All 8 clips are pilot clips and the choice of variant is made on them: tuned on pilot.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
