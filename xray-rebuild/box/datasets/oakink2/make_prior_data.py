@@ -21,6 +21,7 @@ for k in ("anno", "mano", "out"):
     ap.add_argument("--" + k, required=True)
 ap.add_argument("--min_frames", type=int, default=300)
 a = ap.parse_args(); os.makedirs(a.out, exist_ok=True)
+torch.set_num_threads(2)                                    # several of these run side by side on a shared box
 layers = {s: ManoLayer(mano_assets_root=a.mano, rot_mode="quat", side=n, center_idx=0, use_pca=False, flat_hand_mean=True) for s, n in (("lh", "left"), ("rh", "right"))}
 for f in sorted(glob.glob(a.anno + "/*.pkl")):
     seq = os.path.basename(f)[:-4]; short = seq.split("++")[0] + "_" + seq.split("__")[2][:8]; dst = os.path.join(a.out, short + ".npz")
