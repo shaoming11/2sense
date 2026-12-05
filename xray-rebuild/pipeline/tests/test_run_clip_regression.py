@@ -1,21 +1,28 @@
-"""run_clip.py on a copy of a pilot sequence without ground truth must reproduce the measured chain.
+"""run_clip.py's stage 5 on a pilot sequence must reproduce the measured chain exactly.
 
-    python pipeline/tests/test_run_clip_regression.py <runner's clip folder> <the pilot sequence folder> [pose file]
+    python pipeline/tests/test_run_clip_regression.py <runner's clip folder> <the pilot sequence folder>
+
+The runner's folder is a copy of a pilot sequence without its ground truth that run_clip.py has run
+on (at least up to the stage5 step). The stage 5 inputs (its stage 6 clip and its pose file) are read
+from the stage5 command recorded in the runner's manifest.json, so the test follows the runner's file
+names: on 4 Dec stage 6 writes clip_hawor_m_s6g (clip_hawor_s6g with --no-masked-slam), stage 5
+reads obj_pose_megapose_rgb.npz and writes clip_s5. When the manifest has no stage5 command (a
+folder where stage5_fill.py was run by hand), the clip is the first of those names present, else
+clip_hawor_s6.
 
 Checks, in the order the data flows:
-  1. kp2d_mediapipe.npz equals the stored one (same detector, same video)
-  2. clip_hawor_s6 is within 1 mm of the stored stage 6 clip the end-to-end number was measured on.
-     Not exact: the stored clips were written on 2 Dec and stage6_hands.py changed on 3 Dec (commit
-     07b24bc); on scene_01__A001 the median difference is 0.05 mm, the largest 0.8 mm. Stage 6 itself
-     is deterministic (two runs give identical clips).
-  3. clip_final's hands equal end_to_end.py's chain on the stored sequence, fed the runner's own stage 6
-     hands and object points and the same threshold and resting constant (params/stage5_oakink2.json):
-     exact
-Then it scores clip_final against the sequence's ground truth (mean joint error, camera frame), which
-only this test reads.
+  1. kp2d_mediapipe.npz equals the stored one (same detector, same video). Gating.
+  2. The runner's stage 6 clip against the stored clip_hawor_s6 the end-to-end number was measured
+     on. Reported, not gating: since 4 Dec stage 6 adds the outline term and a fixed hand shape
+     (rows 6.2, 6.3) and may read the masked SLAM run (0b.3), so it is not meant to match.
+  3. clip_s5's hands equal end_to_end.py's chain fed the runner's own stage 6 hands, poses and object
+     points, with the same threshold and resting constant (params/stage5_oakink2.json). Exact; gating.
+Then it scores clip_s5 and, when present, clip_final (after the motion prior and the object solve)
+against the sequence's ground truth (mean joint error, camera frame). Only this test reads truth.
 """
 import json
 import os
+import shlex
 import sys
 
 import numpy as np
@@ -27,31 +34,62 @@ import clipdata  # noqa: E402
 import stage5_fill  # noqa: E402
 from test_stage5_equiv import e2e_definitions  # noqa: E402
 
+S6_NAMES = ("clip_hawor_m_s6g", "clip_hawor_s6g", "clip_hawor_s6")
+
+
+def stage5_inputs(run):
+    """(stage 6 clip, pose file) that stage 5 read, from the manifest when it recorded the command."""
+    m = os.path.join(run, "manifest.json")
+    if os.path.exists(m):
+        for cmd in json.load(open(m)).get("steps", {}).get("stage5", {}).get("commands", []):
+            a = shlex.split(cmd) if isinstance(cmd, str) else list(cmd)
+            if "--clip" in a and "--poses" in a:
+                return a[a.index("--clip") + 1], a[a.index("--poses") + 1]
+    clip = next((c for c in S6_NAMES if os.path.exists(os.path.join(run, c, "clip.npz"))), None)
+    return clip, "obj_pose_megapose_rgb.npz"
+
+
+def hands_cam(clip_dir):
+    _, c = clipdata.load(clip_dir)
+    return np.stack([stage5_fill.to_cam(np.linalg.inv(c["cam_T_world_cam"]), c["hand_joints"][h]) for h in (0, 1)])
+
 
 def main():
     run, seq = sys.argv[1].rstrip("/"), sys.argv[2].rstrip("/")
-    pose = sys.argv[3] if len(sys.argv) > 3 else "obj_pose_fp_none.npz"
-    a, b = np.load(run + "/kp2d_mediapipe.npz"), np.load(seq + "/kp2d_mediapipe.npz")
-    d = max(np.nanmax(np.abs(np.nan_to_num(a[k]) - np.nan_to_num(b[k]))) for k in a.files if a[k].dtype.kind == "f" and k in b.files)
-    print("1. kp2d against stored: max difference %.3g" % d)
-    _, s6 = clipdata.load(run + "/clip_hawor_s6")
-    _, s6_ref = clipdata.load(seq + "/clip_hawor_s6")
-    d6 = np.nanmax(np.abs(s6["hand_joints"] - s6_ref["hand_joints"]))
-    print("2. stage 6 against stored clip_hawor_s6: max joint difference %.3g m" % d6)
+    ok = True
 
-    ns = e2e_definitions(os.path.dirname(seq), pose)
+    a, b = np.load(run + "/kp2d_mediapipe.npz"), np.load(seq + "/kp2d_mediapipe.npz")
+    d1 = max(np.nanmax(np.abs(np.nan_to_num(a[k]) - np.nan_to_num(b[k]))) for k in a.files if a[k].dtype.kind == "f" and k in b.files)
+    print("1. kp2d against stored: max difference %.3g" % d1)
+    ok &= d1 == 0
+
+    s6_name, pose_name = stage5_inputs(run)
+    assert s6_name and os.path.exists(os.path.join(run, s6_name, "clip.npz")), "no stage 6 clip in %s" % run
+    _, s6 = clipdata.load(os.path.join(run, s6_name))
+    if os.path.exists(seq + "/clip_hawor_s6/clip.npz"):
+        _, s6_ref = clipdata.load(seq + "/clip_hawor_s6")
+        e = np.abs(s6["hand_joints"] - s6_ref["hand_joints"])
+        print("2. stage 6 (%s) against stored clip_hawor_s6: median %.3g m, max %.3g m (reported only)" % (
+            s6_name, np.nanmedian(e), np.nanmax(e)))
+
+    ns = e2e_definitions(os.path.dirname(seq), "obj_pose_fp_none.npz")
     q = ns["load"](seq)
-    q["pts"] = np.load(run + "/obj_points.npz")["obj_points"]
-    q["hw"], q["seen"] = stage5_fill.hands_in_camera(s6)          # the runner's stage 6, not the stored one
+    assert q is not None, "end_to_end.load found no stored pose file in %s" % seq
+    q["pts"] = np.load(run + "/obj_points.npz")["obj_points"]               # the runner's objects, not the stored ones
+    q["hw"], q["seen"] = stage5_fill.hands_in_camera(s6)                    # the runner's stage 6
+    q["T_est"] = stage5_fill.pad_poses(np.load(os.path.join(run, pose_name))["T_cam_obj"], q["T"])
     p = json.load(open(os.path.join(PIPE, "params", "stage5_oakink2.json")))
-    H_ref, lab_ref = ns["chain"](q, set(), p["hold_threshold_m"], p["rest_wrist_cam_m"])
-    _, fin = clipdata.load(run + "/clip_final")
-    H_run = np.stack([stage5_fill.to_cam(np.linalg.inv(fin["cam_T_world_cam"]), fin["hand_joints"][h]) for h in (0, 1)])
-    d5 = np.nanmax(np.abs(H_run - H_ref))
-    print("3. final hands against end_to_end.chain on the stored sequence: max difference %.3g m" % d5)
-    e = np.linalg.norm(H_run - q["hg"], axis=3).mean(2)[q["hg_ok"]] * 1000
-    print("   score (this test only reads truth): mean joint error %.0f mm over %d hand-frames" % (np.nanmean(e), np.isfinite(e).sum()))
-    ok = d6 < 1e-3 and d5 < 1e-9
+    H_ref, _ = ns["chain"](q, set(), p["hold_threshold_m"], p["rest_wrist_cam_m"])
+    H_s5 = hands_cam(run + "/clip_s5")
+    d3 = np.nanmax(np.abs(H_s5 - H_ref))
+    print("3. clip_s5 (from %s, %s) against end_to_end.chain: max difference %.3g m" % (s6_name, pose_name, d3))
+    ok &= bool(d3 < 1e-9)
+
+    for name in ("clip_s5", "clip_final"):
+        if os.path.exists(os.path.join(run, name, "clip.npz")):
+            H = H_s5 if name == "clip_s5" else hands_cam(os.path.join(run, name))
+            e = np.linalg.norm(H - q["hg"], axis=3).mean(2)[q["hg_ok"]] * 1000
+            print("   score %s (truth read here only): mean joint error %.0f mm over %d hand-frames" % (name, np.nanmean(e), np.isfinite(e).sum()))
     print("PASS" if ok else "FAIL: the runner does not reproduce the measured chain")
     sys.exit(0 if ok else 1)
 
