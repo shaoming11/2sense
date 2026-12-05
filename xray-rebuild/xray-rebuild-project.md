@@ -1809,6 +1809,34 @@ Seen hands are now the largest part, ahead of the fill.
 
 **What this leaves as the largest part (Proposed):** the distance of seen hands on about half the clips, with or without keypoints. It is a bias in the frames that do have keypoints, so no rule that borrows from them can remove it.
 
+### Object jitter (6 Dec): what was measured, and the tracker's protocol
+
+**The issue (the user).** Objects shake in the overlay, including objects lying still. The overlay draws `obj_pose_s6.npz` (after the 6.6 smoothing).
+
+**A number for it.** `pipeline/eval_obj_jitter.py`, all on every third frame: how far the drawn centre moves against its own mask from one step to the next (pixels, no truth needed), the second difference of the world centre, and with truth the world speed on steps where the true object does not move ("rest speed", should be 0).
+
+**Measured on 4 sweep 3 clips [bench: 4 clips]** (03 A007 847b, 04 A004 76fd, 01 O001 8ec6, 02 A007 45d4):
+
+| | Rest speed mm/step, median / 90th pct | Centre error mm |
+|---|---|---|
+| MegaPose as estimated | 4.5 to 20 / 21 to 110 | 61 to 242 |
+| After 6.6 (what the overlay draws) | 0 to 1.8 / 9 to 21 | 58 to 277 |
+| The true object on the estimated camera path (the floor) | 1.5 to 2.3 / 3.4 to 5.1 | |
+| FoundationPose, Metric3D depth, true masks and meshes (2 Dec files) | 5.6 to 20 / 16 to 46 | 88 to 429 |
+| FoundationPose, true depth, true masks and meshes | 1.3 to 11 / 3 to 44 | 5 to 906 |
+
+- **The full search is the main source in MegaPose's raw poses:** steps that end on a full search (every 5th estimate) move 2.7 to 3.4 times as far against the mask as the refinement steps.
+- **After 6.6 the median is zero (objects at rest are held) and what is left is the tail:** on one step in ten the object moves 9 to 21 mm, 3 to 5 times the camera path's own floor.
+- **Item 3 (depth in the pose step) is not a lever with the depth we have.** Even with true masks and true meshes, FoundationPose on Metric3D depth is as shaky as MegaPose on colour and no more accurate. Metric3D's depth on an object's pixels changes by 1.5% from one frame to the next (median over 25 objects), which is 7 mm at half a metre. With true depth the same tool is steady and accurate where it keeps its track. So this row waits for steadier depth (a depth sensor on the rig, or a video depth model); not built into the chain.
+- **Item 2 (mesh size): the size error is the depth scale error.** Over 25 matched objects on sweep 3, size is 1.29 of true (median) and Metric3D's depth on the object at the mesh frame is 1.20 of true; size over depth is 1.01. The rescaled depth and the as-is depth give the same (1.20, 1.21). The mesh is already sized from that depth, so there is no cheap switch: the fix is a right metric scale, and the chain has no source for one that is not also about 20% off on these clips (hands read 16 to 25% too far on half of them). Open.
+
+**Item 1, built: `pipeline/obj_track.py` (Proposed).** Not the pose tool's own tracking: image points on the object are followed through the video and the pose is solved from them.
+- One pose from MegaPose at the frame the mesh was made on (the object is whole and unoccluded there by the mesh step's frame choice).
+- Corner points inside the object's mask are put on the mesh at that pose, followed frame to frame both ways (KLT, checked forwards and backwards), and dropped when they leave the mask or enter a hand mask.
+- Each frame's pose is the one that draws those mesh points on their tracked pixels (PnP with outlier rejection, started from the previous pose). New points are added as old ones die. Too few points: no pose until MegaPose has an estimate to restart from.
+
+**Protocol (written before the run).** Object branch only, reusing sweep 3's masks, meshes and MegaPose poses: `obj_track.py`, then `stage6_objects.py` as now. First the tuning clip (`scene_03__A004`), then the 16 sweep 3 clips. Scored with `eval_obj_jitter.py` after 6.6, against the current files. **Bar:** over the 16 clips, the median of the 90th-percentile rest speed at least halved and the median of the 90th-percentile image step at least halved; median centre error not more than 10 mm worse; object-frames with a pose before 6.6 at least 80% of MegaPose's. If met, the other session is asked to wire it into the runner.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

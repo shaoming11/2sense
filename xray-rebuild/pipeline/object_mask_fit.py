@@ -117,7 +117,7 @@ def run(a):
     meta, c = clipdata.load(a.clip); Twc = c["cam_T_world_cam"]; Tcw = np.linalg.inv(Twc); T = len(Twc); K = c["cam_K"]; W, H = meta["image_size"]
     po = np.load(a.poses); N = po["T_cam_obj"].shape[0]; P = np.full((N, T, 4, 4), np.nan); n = min(T, po["T_cam_obj"].shape[1]); P[:, :n] = po["T_cam_obj"][:, :n]
     pts = np.load(a.points, allow_pickle=True)["obj_points"]; M = np.load(a.masks)["masks"]; HM = np.load(a.hand_masks)["masks"] if a.hand_masks and os.path.exists(a.hand_masks) else None
-    D = np.load(a.depth) if a.depth and os.path.exists(a.depth) else None
+    D = {"depth": np.load(a.depth)["depth"]} if a.depth and os.path.exists(a.depth) else None    # read once: an npz array is unpacked again on every access
     cfg = dict(sigma_px=3.0, huber_px=10.0, sigma_step_m=a.sigma_step_m, sigma_turn_rad=0.02, sigma_acc_m=0.002, sigma_logsize=a.sigma_logsize, sigma_rot_rad=0.5, sigma_depth_m=0.05, iters=a.iters)
     Tw = np.full((N, T, 4, 4), np.nan); scale = np.ones(N); held = np.zeros((N, T), bool); FI = np.full((N, 2, T), np.nan); FC = np.full((N, 2, T), np.nan)
     Tw_start = np.full((N, T, 4, 4), np.nan)

@@ -6,7 +6,8 @@ Drawn per frame:
   hands   as MANO meshes when <run>/clip_final_mano exists (fit_mano_joints.py) and the MANO folder is known,
           else the final clip's 21 joints with bones. Left blue and right orange = seen on this frame by the hand
           estimator; green = placed from a Hands23 box; yellow = grasp lock; magenta = filled by the motion prior
-  objects the mesh's surface points at the stage 6.6 pose (cyan), and the outline of the SAM 2 mask (blue)
+  objects the mesh's surface points at the stage 6.6 pose (cyan; obj_pose_fit.npz with its size factor when present,
+          else obj_pose_s6.npz), and the outline of the SAM 2 mask (blue)
   arms    shoulder, elbow, wrist of the tied body (white lines)
   text    frame number and, per hand, whether any fingertip is labelled in contact
 """
@@ -23,8 +24,11 @@ a = ap.parse_args()
 R = a.run.rstrip("/"); out = a.out or R + "/overlay.mp4"
 _, c = clipdata.load(R + "/clip_final"); K = c["cam_K"]; Tcw = np.linalg.inv(c["cam_T_world_cam"]); T = len(Tcw)
 lab = np.load(R + "/clip_final/stage5_labels.npz")["label"] if os.path.exists(R + "/clip_final/stage5_labels.npz") else np.zeros((2, T), int)
-P = np.load(R + "/obj_pose_s6.npz")["T_cam_obj"] if os.path.exists(R + "/obj_pose_s6.npz") else np.zeros((0, T, 4, 4))
+pf = next((R + "/" + f for f in ("obj_pose_fit.npz", "obj_pose_s6.npz") if os.path.exists(R + "/" + f)), "")    # the mask-fitted poses when they exist
+P = np.load(pf)["T_cam_obj"] if pf else np.zeros((0, T, 4, 4))
 pts = np.load(R + "/obj_points.npz")["obj_points"][:, ::8] if os.path.exists(R + "/obj_points.npz") else []
+if pf and len(pts):
+    pts = pts * np.load(pf)["mesh_scale"][:len(pts), None, None]
 M = np.load(R + "/obj_masks_meshed.npz")["masks"] if os.path.exists(R + "/obj_masks_meshed.npz") else None
 con = np.load(R + "/contact_labels.npz")["contact"].any(2) if os.path.exists(R + "/contact_labels.npz") else None
 body = np.load(R + "/body_tied.npz")["joints"] if os.path.exists(R + "/body_tied.npz") else None
