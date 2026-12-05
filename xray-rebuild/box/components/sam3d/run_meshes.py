@@ -4,7 +4,8 @@
         <sequence folder> --masks obj_masks_found.npz [--depth depth_metric3d.npz] [--gt]
 
 Per object in --masks (N, T, H, W):
-  * The frame: among frames where the mask does not touch the image border, the one with the largest mask.
+  * The frame: among frames where the mask is one blob, does not touch the image border and has no hand on it
+    (--hand_masks), the one whose mask size is at the 75th percentile.
   * SAM 3D Objects gets that frame and mask. With --depth it also gets a pointmap built from that
     depth map and the clip's intrinsics (so its layout is in our metres); without, it uses its own depth model.
   * Its mesh comes in a unit box; its layout `scale` (one number per axis) puts it in the pointmap's
@@ -18,7 +19,7 @@ the true first-frame prompts (obj_prompts.npz); it reads ground truth for that p
 import argparse, json, os, sys
 import cv2, numpy as np, torch
 
-ap = argparse.ArgumentParser(); ap.add_argument("seq"); ap.add_argument("--masks", default="obj_masks_found.npz"); ap.add_argument("--depth", default="")
+ap = argparse.ArgumentParser(); ap.add_argument("seq"); ap.add_argument("--masks", default="obj_masks_found.npz"); ap.add_argument("--depth", default=""); ap.add_argument("--hand_masks", default="hand_masks_sam2.npz", help="(2, T, H, W); frames where a hand touches the object's mask are not used")
 ap.add_argument("--gt", action="store_true"); ap.add_argument("--mesh_root", default=os.path.expanduser("~/xray/datasets/oakink2/_x_object_raw/object_raw/align_ds"))
 a = ap.parse_args(); d = os.path.abspath(a.seq.rstrip("/"))
 repo = os.path.expanduser("~/xray/src/sam-3d-objects"); os.chdir(repo); sys.path.append("notebook")
@@ -30,14 +31,26 @@ if os.path.exists(d + "/gt.npz"):
 else:
     fx, fy, cx, cy = json.load(open(d + "/inputs.json"))["K"]; K = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1.0]])
 D = np.load(d + "/" + a.depth) if a.depth else None
+HM = np.load(d + "/" + a.hand_masks)["masks"] if a.hand_masks and os.path.exists(d + "/" + a.hand_masks) else None
 objs = []; pts = []
 for i in range(N):
     area = M[i].sum((1, 2)).astype(float)
     edge = M[i, :, 0].any(1) | M[i, :, -1].any(1) | M[i, :, :, 0].any(1) | M[i, :, :, -1].any(1)
-    area[edge] *= 0.25                                     # a cut-off view is a last resort
-    t = int(area.argmax())
-    if area[t] < 300:
+    # One blob, away from the border, no hand on it; then the frame at the 75th percentile of mask size. The largest
+    # mask is not used: on the pilot sweep it was the frame where SAM 2's track had leaked onto the mat or a second
+    # object, which gave meshes 2.6 and 4.55 times too big.
+    good = (area >= 300) & ~edge
+    for t in np.where(good)[0]:
+        n_cc, _, st, _ = cv2.connectedComponentsWithStats(M[i, t].astype(np.uint8))
+        if n_cc < 2 or st[1:, cv2.CC_STAT_AREA].max() < 0.9 * area[t]:
+            good[t] = False
+        elif HM is not None and t < HM.shape[1] and (cv2.dilate(M[i, t].astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool) & (HM[0, t] | HM[1, t])).any():
+            good[t] = False
+    if not good.any():
+        good = area >= 300                                 # last resort: any frame with a mask
+    if not good.any():
         print("object %d: no usable frame" % i); continue
+    cand = np.where(good)[0]; t = int(cand[np.abs(area[cand] - np.percentile(area[cand], 75)).argmin()])
     img = cv2.cvtColor(cv2.imread("%s/video/extracted_images/%04d.jpg" % (d, t)), cv2.COLOR_BGR2RGB)
     pm = None
     if D is not None:
