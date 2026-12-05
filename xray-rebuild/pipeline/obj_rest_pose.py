@@ -18,6 +18,9 @@ for "did not move" looks one way only:
                             the next best anchor among the frames left, up to --max_anchors per object.
 
 Frames in no stretch keep the fitted pose: the object is moving there, or nothing explains it well.
+Last, on every frame (--drop 1): a pose with more than --drop_share of its own mask outside the drawn object is
+removed, so an object is not drawn where its mask says it is not; and a moving object with no mask keeps a pose
+only inside a gap of --carry frames with masks on both sides (a pose carried out past the last mask is a guess).
 Writes the poses file's layout with T_cam_obj, T_world_obj and held replaced, plus rest_anchor (N, T): the anchor
 frame a frame took its pose from, -1 where it kept its own. --gt prints centre error before and after; scoring only.
 Limits: carrying one pose across a stretch is as good as the camera path over it; the anchor's own pose error is
@@ -95,6 +98,24 @@ def run(a):
             else:
                 used[t0] = True
         print("object %d: %d of %d posed frames now at rest in %d stretches" % (o, int((anchor[o] >= 0).sum()), int(ok.sum()), n_st))
+    for o in range(min(N, len(M), len(pts))):                        # every frame: a pose that its own mask speaks against is not kept
+        bad = np.zeros(T, bool)
+        for t in np.where(np.isfinite(Tw[o, :T]).all((1, 2)))[0]:
+            m = M[o, t]; n = int(m.sum())
+            if n >= 100:
+                im, _ = drawn(o, t, Tw[o, t]); bad[t] = im is None or (m & (cv2.dilate(im, kd) == 0)).sum() > a.drop_share * n
+        has = M[o, :T].sum((1, 2)) >= 200; idx = np.flatnonzero(has); guess = np.zeros(T, bool)
+        if a.drop and len(idx):                                      # a moving object on a frame with no mask: kept only between two masked frames close by, not carried out past the last one
+            tt = np.arange(T); prev = idx[np.clip(np.searchsorted(idx, tt, "right") - 1, 0, len(idx) - 1)]; nxt = idx[np.clip(np.searchsorted(idx, tt, "left"), 0, len(idx) - 1)]
+            both = (prev <= tt) & (tt - prev <= a.carry) & (nxt >= tt) & (nxt - tt <= a.carry)
+            guess = ~has & (anchor[o] < 0) & ~both & np.isfinite(Tw[o, :T]).all((1, 2)); Tw[o, :T][guess] = np.nan
+            if guess.any():
+                print("object %d: %d frames with no mask and no masked frame within %d frames on both sides, while not at rest; those poses are removed" % (o, guess.sum(), a.carry))
+        if bad.any():
+            e = np.flatnonzero(np.diff(np.r_[0, bad.astype(int), 0])); rng = ", ".join("%d-%d" % (e[i], e[i + 1] - 1) for i in range(0, len(e), 2))
+            print("object %d: on %d frames more than %.0f%% of the mask lies outside the drawn object%s: %s" % (o, bad.sum(), 100 * a.drop_share, "; those poses are removed" if a.drop else "", rng[:400]))
+            if a.drop:
+                Tw[o, :T][bad] = np.nan; anchor[o][bad] = -1
     P = np.full(out["T_cam_obj"].shape, np.nan); P[:, :T] = np.einsum("tij,ntjk->ntik", Tcw[:T], Tw[:, :T])
     out["T_world_obj"] = Tw; out["T_cam_obj"] = P
     if "held" in out:
@@ -125,5 +146,7 @@ if __name__ == "__main__":
     ap.add_argument("--hand_masks", default=""); ap.add_argument("--gt", default="")
     ap.add_argument("--out_share", type=float, default=0.15, help="share of a frame's mask that may lie outside the drawn object before the pose no longer explains the frame")
     ap.add_argument("--tol", type=int, default=10, help="px the drawn object is grown by before the test")
+    ap.add_argument("--drop", type=int, default=1, help="1: after the stretches, remove the pose on any frame where more than --drop_share of the mask lies outside the object drawn there")
+    ap.add_argument("--drop_share", type=float, default=0.5); ap.add_argument("--carry", type=int, default=15, help="frames a moving object's pose may be carried across a gap in its masks, with masks on both sides")
     ap.add_argument("--break_frames", type=int, default=6); ap.add_argument("--min_frames", type=int, default=20); ap.add_argument("--max_anchors", type=int, default=8)
     run(ap.parse_args())

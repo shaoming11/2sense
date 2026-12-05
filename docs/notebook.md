@@ -22,9 +22,11 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - *Treating other objects as occluders in the fit* did not fix the box on its own. The cause was the sleeve, which is in no mask.
 - *One pose while it explains the masks, judged one way only.* An occluder can take mask away but cannot add it, so only mask outside the drawn object counts against a pose. The rack and the box come out as one pose each for the whole clip.
 
-**Result [bench: one clip, the one it was built on].** The four faults are gone on the frames checked (10, 136, 330, 380, 540, 580). Resting objects move 1.2 mm a step at the 90th percentile, from 6.0. Centre error against truth is not better (225 to 257 mm): the scale is still the depth model's.
+**Result [bench: one clip, the one it was built on].** The four faults are gone on the frames checked in the final video (10, 136, 230, 380, 480, 600, 628, 690, 840). Resting objects no longer move (6.0 to 0.0 mm a step at the 90th percentile). Centres against truth did not move per object (clothespin 149, rack 238, box 218 mm): the scale is still the depth model's.
 
-**Still wrong.** The held tube's pose sits off its mask at frames 330 to 380. Only this clip was run; the thresholds were set on it.
+**A review caught two things.** With the cube gone, the tube's own points were the thing floating by the fingers (frames 318 to 397): a sweep over every frame now removes a pose that more than half its mask lies outside of, so the tube is not drawn there instead of drawn wrong. And treating other objects as occluders, which I had made the default, showed no gain when run by itself, so it is off.
+
+**Still wrong.** The held tube has no pose on frames 318 to 397. The rack's mesh draws 11 to 17% too wide. Only this clip was run; the thresholds were set on it.
 
 **Principle.** When evidence can only be lost one way, test one way. A mask can be hidden but not invented, so "the mask fits inside the object" is a fair test and "the object fits inside the mask" is not.
 

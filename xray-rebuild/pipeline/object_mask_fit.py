@@ -247,7 +247,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     for k in ("clip", "poses", "points", "masks", "out"):
         ap.add_argument("--" + k, required=True)
-    ap.add_argument("--others_occlude", type=int, default=1, help="1: the other objects' masks count as occluders of this one, like hand masks (7 Dec); 0: only hands do"); ap.add_argument("--hand_masks", default=""); ap.add_argument("--depth", default=""); ap.add_argument("--gt", default=""); ap.add_argument("--iters", type=int, default=250)
+    ap.add_argument("--others_occlude", type=int, default=0, help="1: the other objects' masks count as occluders of this one, like hand masks (5 Dec; no gain shown on the one clip tried); 0: only hands do"); ap.add_argument("--hand_masks", default=""); ap.add_argument("--depth", default=""); ap.add_argument("--gt", default=""); ap.add_argument("--iters", type=int, default=250)
     ap.add_argument("--sigma_step_m", type=float, default=0.0003, help="how freely the object moves between frames; smaller holds it stiller")
     ap.add_argument("--sigma_depth_m", type=float, default=0.05, help="how closely the centre follows the depth map's reading inside the mask")
     ap.add_argument("--sigma_turn", type=float, default=0.01, help="the same for turning (change of the rotation matrix per frame)")
