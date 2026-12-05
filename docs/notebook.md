@@ -18,6 +18,15 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Plan agreed with the user (6 Dec).** (1) follow the object through the video instead of re-estimating it, (2) get the mesh size right, (3) use depth in the pose step. First step is to measure the jitter so each change has a number to move.
 
+**What was done (same day).**
+- *Measured first.* New score, `eval_obj_jitter.py`: how fast an object moves in the world while the true one is still. MegaPose alone: 46 mm per step on the worst tenth of steps. After the smoothing step: 12.7. The camera path by itself: 4.0. The steps that end on MegaPose's full search move 3 times as far as the others.
+- *Item 3, depth in the pose step: dead end for now.* The FoundationPose files from 2 Dec were enough to tell: on Metric3D depth, with true masks and true meshes, it shakes as much as MegaPose and is no more accurate. Metric3D's depth on an object changes 1.5% from one frame to the next. With true depth the same tool is steady.
+- *Item 2, mesh size: no fix found.* The mesh is already sized from the depth. Size is 1.29 of true and the depth is 1.20 of true, object by object the two match (ratio 1.01). The chain has no better source of metric scale.
+- *Item 1, tracking: built and it works for the shake.* `obj_track.py`: corner points on the object are followed with KLT and the pose solved from them. 12.7 to 3.1 mm per step, centre error 177 to 155 mm, over 16 clips. One of four bars missed (image step 12.9 to 7.3 px, wanted half).
+- *Two things that went wrong on the way.* Free PnP lost the object 20 times a clip, because a small object's distance is barely pinned by its points; a term holding the pose to the last one fixed it. And starting from one MegaPose estimate doubled the error on a clip where that estimate was bad; the start is now the estimate the neighbours agree with.
+
+**Still open.** How right the pose is (within 20 mm on about 0% of frames), which the tracker inherits from its start and from the mesh size. Not in the runner yet.
+
 ## 2026-12-05 (night): X-Ray rebuild. Sixteen untouched clips: one fix held, two did not, and the worst frames are ones nobody was looking at
 
 **Why.** Four fixes were shaped on 8 clips. The other 16 pilot clips are the first place to see which of them are real.

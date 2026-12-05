@@ -1837,6 +1837,26 @@ Seen hands are now the largest part, ahead of the fill.
 
 **Protocol (written before the run).** Object branch only, reusing sweep 3's masks, meshes and MegaPose poses: `obj_track.py`, then `stage6_objects.py` as now. First the tuning clip (`scene_03__A004`), then the 16 sweep 3 clips. Scored with `eval_obj_jitter.py` after 6.6, against the current files. **Bar:** over the 16 clips, the median of the 90th-percentile rest speed at least halved and the median of the 90th-percentile image step at least halved; median centre error not more than 10 mm worse; object-frames with a pose before 6.6 at least 80% of MegaPose's. If met, the other session is asked to wire it into the runner.
 
+**Changes made before the 16-clip run, on two sweep 3 clips (04 A004 76fd, 01 O001 8ec6), so those two are not clean.** (a) Free PnP lost the object 20 to 27 times a clip and the pose tool's restart is itself a jump: replaced by a least-squares fit held to the previous pose (`--prior`), and a reseed at the last pose when it still sits on the mask. (b) Starting from the single estimate nearest the mesh frame doubled the centre error on 04 A004 (97 to 206 mm): the start is now the estimate, within 30 frames of the mesh frame, nearest the others' median world position (`--clip`). Settings then frozen.
+
+**Result (point tracker), after 6.6, median over the 16 sweep 3 clips [bench: 16 clips, one dataset; 15 have a matched object]:**
+
+| | MegaPose then 6.6 (now) | Point tracker then 6.6 | Bar |
+|---|---|---|---|
+| Rest speed, 90th pct, mm/step | 12.7 | 3.1 | halved: **met** (lower on 15 of 15) |
+| Image step, 90th pct, px/step | 12.9 | 7.3 | halved: **missed** (0.57; lower on 14, higher on 2) |
+| Centre error, median mm | 177 | 155 | not over 10 worse: **met** in the median; over 10 worse on 3 clips, over 10 better on 9 |
+| Object-frames with a pose, before 6.6 | 507 | 502 | 80%: **met** (99%) |
+
+- Before 6.6 the tracker alone: rest speed 7.0 mm/step at the 90th percentile against MegaPose's 46; second difference of the world centre 9.6 against 117.
+- The camera path's own floor is 4.0 mm/step at the 90th percentile, so after 6.6 a resting object is now steadier than the path (it is held).
+- Tuning clip (`scene_03__A004`): rest speed 23.0 to 2.7, centre error 132 to 135, pose on 1,773 of 1,781 object-frames.
+- **Worse:** 02 A001 6c42, centre error 435 to 1,133 mm (MegaPose is already 520 off there and nothing on that clip is truly handled; the tracker keeps a bad start). 03 A007 ff22 132 to 155, 04 A007 a4cf 157 to 181.
+- **Not changed by this:** accuracy. Within 20 mm is still about 0% of frames; the tracker inherits MegaPose's start pose and the mesh's size.
+- Cost: about 35 s a clip on CPU, after MegaPose. MegaPose is now only needed for the start and the restarts, so its stride could go up; not tested.
+
+**Verdict (Proposed).** Three of four bars met; the image-step one missed at 0.57. Proposed: use `obj_pose_track.npz` as the input of 6.6 in the runner. Not wired in: `run_clip.py` is the other session's file. Before / after overlays for two clips are in `outputs/jitter/` (not in git).
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
