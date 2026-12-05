@@ -27,11 +27,14 @@ def main():
     ap.add_argument("--clip", required=True)
     ap.add_argument("--calib", required=True, help="T_cam_head 4x4 (.npy), measured once per mount")
     ap.add_argument("--camera_height_m", type=float, required=True, help="camera above the floor on the first frame")
+    ap.add_argument("--orient_clip", default="", help="clip to take the wrist rotations from when --clip has none (the final clip drops the MANO fields)")
     ap.add_argument("--floor_from", default="", help="gravity_tracks.npz: when its fit saw a floor (row 1.6), the camera height is measured from it")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
     meta, a = clipdata.load(args.clip)
+    if "hand_global_orient" not in a and args.orient_clip:
+        a = dict(a, hand_global_orient=clipdata.load(args.orient_clip)[1]["hand_global_orient"])
     T = meta["n_frames"]
     r, info = gravity_tracks.estimate(args.video, args.clip)
     if r is None:

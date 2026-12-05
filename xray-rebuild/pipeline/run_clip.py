@@ -186,7 +186,7 @@ def steps(clip, inp, masked_slam=True, pose_stride=3, pose_track=0):
              note="camera height: the floor of 1.6 when the fit saw one, else camera_height_m from inputs.json, else 1.5 m assumed",
              build=lambda: [[PY, os.path.join(PIPE, "body_inputs_raw.py"), "--video", "video.mp4", "--clip", "clip_final",
                              "--calib", str(inp.get("cam_to_head")), "--camera_height_m", str(cam_h if cam_h else 1.5),
-                             "--floor_from", "gravity_tracks.npz", "--out", body_dir]]),
+                             "--floor_from", "gravity_tracks.npz", "--orient_clip", s6, "--out", body_dir]]),
         Step("body", ["3.1", "3.2"], "box: OmniEgoCap container", [os.path.join(body_dir, "joints.npz")],
              needs=[os.path.join(body_dir, "traj.npz")],
              build=lambda: [["mkdir", "-p", box_body], ["cp", "-R", body_dir + "/.", box_body],

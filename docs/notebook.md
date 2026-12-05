@@ -4,6 +4,31 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-04 (late): X-Ray rebuild, the whole chain runs on one clip, and the first thing it shows is one stage breaking three others
+
+**Why.** The user stopped the row-by-row work: "you spend all your time perfecting A just to realize it doesn't work on B". New order: implement every tool, pass one clip end to end, find the errors, fix the worst stage, then a larger sweep. I offered to use stand-ins for the three hardest rows to get a first pass in hours; the answer was no, implement the real tool.
+
+**What was built today.** Finding handled objects (Hands23 detections prompting SAM 2 tracks), meshes from the video (SAM 3D Objects fed our depth), a learned motion prior (a small diffusion model over both hands, trained on ARCTIC), masks fed to SLAM, depth rescaled per frame, floor height and a bad-fit flag from the gravity fit, contact labels, object smoothing, a contact push, a wrist-to-body tie with elbows from RTMW, a fixed hand shape in stage 6, and MegaPose with a tracking mode. The other chat's `run_clip.py` chains them; `eval_chain.py` scores a run; `render_chain.py` draws it.
+
+**Result.** 20 steps, none failed, 93 minutes for a 36 s clip (`scene_03__A004`, the tuning sequence). Final mean joint error 118 mm over all hand-frames **[bench: one clip]**.
+
+![Four frames of the first full pass](notebook-img/2026-12-04-xray-first-full-pass.jpg)
+
+Green hands are seen, magenta are filled by the prior, cyan points are object meshes at their estimated poses, blue lines are the SAM 2 masks. The large blue outline is the cutting mat, which the object finder returned as a handled object.
+
+**What the pass showed that no single-stage test had.**
+- The object finder found 1 of 3 handled objects and returned the mat and a hand-and-arm blob as objects. That one error made the camera path worse (9 to 40 mm, scale 0.92 to 0.58, because those masks hid 47% of the image from SLAM), produced meshes and poses for things that are not objects, and gave the contact step surfaces to push hands off.
+- The contact push made hands worse (82 to 118 mm). It is only as good as the object pose under it, and that pose is 186 mm off at the median.
+- Tying the body's wrists to the hands made elbows worse (70 to 109 mm); 57% of arm-frames were out of reach.
+- The grasp lock never fired, so this pass says nothing about it.
+- The learned prior worked first time: 367 to 172 mm wrist error on the 159 empty-hand unseen hand-frames, from a model that never saw OakInk2.
+
+**Dead ends and costs.** MoGe's focal length is 38% off, so intrinsics stay a calibration. Rescaling Metric3D per frame against track points gains nothing at the wrist (-15 to +15 mm). SAM 3D's own depth gives meshes 1.9 to 3.2 times too big; ours gives 0.75 to 1.9. Holding the true hand shape fixed did not beat a free shape (+32 against +24 mm wrist depth). Three reruns were lost to my own bugs (a file re-read inside a loop, a relative mesh path followed by a hang, an array-shape bug).
+
+**Principle.** A stage's own number does not say what its errors cost the next stage: the object finder's two false tracks would have read as "60% precision" in a stage test, and here they wrecked SLAM and the hands.
+
+**Next.** Fix the object finder, gate the push and the tie on whether what they pull towards can be trusted, rerun the clip, then the 8 pilot sequences for a distribution.
+
 ## 2026-12-04: X-Ray rebuild. Three camera-path methods on four clips: the one already in use wins, and none fixes the real problem
 
 About `xray-rebuild/`. Numbers are **[bench]**. Table: `xray-rebuild/xray-rebuild-project.md`, stage 1, "Camera-path candidates, small sweep: results".

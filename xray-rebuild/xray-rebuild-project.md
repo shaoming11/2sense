@@ -1504,6 +1504,49 @@ What this says:
 
 **What counts as "works".** Every step finishes and writes its output, and the overlay video shows hands and objects on the right things. Bars are expected to be missed; the list of misses, largest first, is the output.
 
+#### First full pass on one clip: results (4 Dec 2026, late)
+
+**It runs end to end.** `run_clip.py` finished 20 steps on `scene_03__A004` with nothing failed, from the video plus the three given inputs. Wall time 93 minutes for a 36 s clip [bench: `manifest.json`]: stage 6 hands 37 min, MegaPose 16 min (with tracking; 71 min [calc: 357 s per 30 frames] without), metric depth 13 min, finding objects 11 min, masked SLAM 5 min, 2D elbows 4 min, meshes 3 min, the rest under 3 min together. Overlay: `outputs/chain/scene_03__A004/overlay.mp4` (four frames in `docs/notebook-img/2026-12-04-xray-first-full-pass.jpg`).
+
+All numbers **[bench: `eval_chain.py`, one clip, the tuning sequence]**. None is a result for the method.
+
+| Row | What | Value | Bar | |
+|---|---|---|---|---|
+| 1.1 | Camera path, HaWoR's first run: error after a rigid fit, scale | 9 mm, 0.92 | under 30 mm, 0.8 to 1.2 | met |
+| 0b.3 | The same after masking hands, forearms and found objects | 40 mm, 0.58 | same | missed, and worse |
+| 1.5 | Gravity angle, median | 1.9 degrees | 3 | met |
+| 1.6 | Floor height | not found: no track points below the table plane | 50 mm | missed |
+| 1.7 | Bad-fit flag | raised (halves differ by 15.6 degrees) on a fit that is 1.9 degrees off | flags only bad fits | missed |
+| 1.3 | Depth at the wrist: Metric3D as is, then rescaled | -15 mm, +15 mm (median) | | no gain |
+| 2.1 | HaWoR on observed frames: joint error, wrist depth | 84 mm, +47 mm | 50 mm, within 20 | missed |
+| 6.1 to 6.3 | Stage 6 with outline and the given hand shape | 71 mm, +32 mm | same | missed |
+| 4.1 | Handled objects found; found tracks that are no object | 1 of 3; 3 of 5 | 90% found | missed |
+| 4.3 | Mesh size, longest side, estimated over true (2 matched objects) | 1.23, 0.96 | within 5% | missed on one |
+| 4.4 | Object centre error, MegaPose; share within 20 mm | 186 mm median; 12% | 60% | missed |
+| 6.6 | The same after smoothing | 179 mm; 14% | | |
+| 5.1, 5.2 | Grasp lock | never fired (0 hand-frames) | | not exercised |
+| 5.6 | Wrist error on the 159 empty-hand unseen hand-frames: resting constant, then the prior | 367 mm, 172 mm | below the constant | met on this clip |
+| 5.5 | Contact: precision, recall, F1 | 0.67, 0.23, 0.35 | F1 0.7 | missed |
+| 3.1 | Elbow error, body solve | 70 mm | | |
+| 6.4, 3.3 | Elbow error after tying wrists and using image elbows | 109 mm | not worse | worse |
+| E | Mean joint error, all hand-frames: after stage 5, after the prior, final | 95, 82, 118 mm | | the last step hurts |
+
+**The errors, largest first by what they break downstream.**
+1. **Finding objects (4.1) is the root of three failures.** It returned the mat and a hand-and-arm blob as objects and missed two held sticks. Those masks hid 47% of the image from SLAM (camera 9 to 40 mm, scale 0.92 to 0.58), got meshes and poses of their own, and gave the contact step surfaces to push hands away from.
+2. **The contact push (6.5) makes hands worse: 82 to 118 mm.** It moved 1,030 hand-frames by 86 mm on average, mostly off the false objects and off objects whose pose is 18 cm wrong. A push is only as good as the object pose under it.
+3. **Object pose (4.4): 186 mm median even for the two real objects.** Mesh size (1.23 on one) and colour-only depth both contribute; which one dominates is not separated yet.
+4. **The elbow tie (6.4, 3.3) makes elbows worse: 70 to 109 mm.** 1,223 of 2,146 arm-frames were out of reach (wrist farther from the shoulder than the arm is long), which says the body's shoulders and the hand solve's wrists disagree in depth by more than the tie can absorb.
+5. **Hand depth (2.1, 6.3): +32 mm after stage 6.** Holding the given hand shape fixed did not beat leaving it free (the earlier free-shape outline fit on HaWoR's first run gave +24 mm on this clip).
+6. **The grasp lock never fired,** so 5.1, 5.2 and 5.4 were not tested by this pass.
+7. **Stage 1 extras:** the floor is not seen from a tabletop clip; the bad-fit flag false-alarms; rescaling depth moves the bias from -15 to +15 mm with no gain.
+8. **Time:** stage 6 hands is 40% of the wall time.
+
+**What worked first time:** the learned prior (trained on ARCTIC only, never on OakInk2) halves the wrist error on empty-hand unseen frames on this clip; MegaPose tracking mode is 4 times faster than a full search per frame and steadier (frame-to-frame centre change 19 to 33 mm against 18 to 144 mm on a 30-frame test).
+
+**Found while building, each costing a rerun:** the discovery script re-read its detections file inside a loop (ten times slower); MegaPose could not load a mesh from a relative path and then hung instead of exiting (its renderer workers never stop), so the script now exits hard; the box had no GPU OpenGL library, so MegaPose rendered in software until `libnvidia-gl-580` was installed; the prior fill had an array-shape bug; the final clip drops the MANO fields the body inputs need.
+
+**Next loop (Proposed):** fix 4.1 (a size cap is in; the missed sticks need a look at Hands23's detections), gate the contact push and the elbow tie on a confidence that the thing they pull towards is right, rerun this clip, then the 8 pilot sequences.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

@@ -48,7 +48,7 @@ def run(a):
         with torch.no_grad():
             out = pm.sample(model, torch.from_numpy(cond)[None], torch.from_numpy(cond[:, -pm.XD:])[None], torch.from_numpy(have)[None], steps=50)[0].numpy()
         jc = out.reshape(pm.L, 2, 21, 3).transpose(1, 0, 2, 3) / pm.XS
-        jw = np.einsum("tij,htnj->htni", Twc[g[sl], :3, :3], jc) + Twc[None, g[sl], None, :3, 3]
+        Tw = Twc[g[sl]]; jw = np.einsum("tij,htnj->htni", Tw[:, :3, :3], jc) + Tw[None, :, None, :3, 3]
         new = ~known[:, sl]
         Jg[:, sl] = np.where(new[..., None, None], jw, Jg[:, sl]); known[:, sl] = True
     full = np.stack([[[np.interp(np.arange(T), g, Jg[h, :, j, k]) for k in range(3)] for j in range(21)] for h in (0, 1)]).transpose(0, 3, 1, 2)
