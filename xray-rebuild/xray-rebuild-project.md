@@ -2300,6 +2300,19 @@ The run folder's `obj_pose_fit.npz` is now the support fit; the earlier one is `
 
 Limits: one clip. A wrongly shaped mesh is not fixed by this, and the lid shows it can be made worse. An object resting on another object gets neither term. The plane is assumed to reach under every object; an object off the table's edge would be pushed up wrongly. Not in the runner.
 
+**The jar spun while it was only held (6 Dec, the user), fixed (Proposed): `object_mask_fit.py --one_turn`.** The fit's start rotation is the pose estimator's per frame, smoothed (`stage6_objects.smooth_object`). For an object that looks alike from several sides, the estimator jumps between look-alike rotations, and the fit's stillness term (linear, so it allows a few large steps) let every jump through. Over the clip the jar turned 1,876 degrees in the fit against 150 true, jumping 75 to 165 degrees on frames 0 to 280 where nobody touches it. `--one_turn` starts every frame from one rotation: the start rotation closest to all the others. The object then turns only where its outline pushes it to.
+
+Results, full run with `--support`, without and with `--one_turn` [bench: this clip]. Rotation error is measured after ONE constant rotation that maps the fitted mesh's axes onto the true mesh's; `analysis/obj_support_vs_truth.py` now prints it.
+- **Jar rotation:** error median 108 to 7 degrees (90th percentile 165 to 17); turned in all 1,876 to 118 degrees (true 150). But it is slow to take a real turn. The true jar tilts 23 degrees as it is picked up (frames 289 to 341); the fit stays at 4 degrees until frame 400 and reaches 26 at frame 420. It comes back early when the jar is set down (10 against 24 at frame 540). That lag is most of the worse carried centre.
+- **Lid rotation:** 78 to 16 degrees; turned in all 1,207 to 195 (true 157).
+- **Jar centre:** resting 36 to 32 mm, top 146 to 127 mm (true 130); carried 16 to 36 mm (worse).
+- **Outline:** jar points outside the mask 6.6 to 9.5 px. The spin had let the lumpy generated mesh hug its outline.
+- **Lid centre:** on the table 48 to 55 mm, on the jar 19 to 23 mm.
+
+The run folder's `obj_pose_fit.npz` is now this fit (support + one rotation); the support-only fit is `obj_pose_fit_sup.npz`, its overlay `..._overlay_mesh_objfit_sup.mp4`.
+
+Limit: one rotation to start from assumes the object ends where it began, give or take what its outline shows. An object turned for real (a jar unscrewed, a box flipped) has to be turned by the outline alone, against the stillness term. Proposed next: while a hand holds the object, its turn follows the hand's turn.
+
 Next (Proposed): a separate vertical size in the gravity frame. With the bottom on the table, the outline's top edge gives the height and its width gives the width. That would fix both the too-wide container and the too-tall lid.
 
 ## 5. Who does what

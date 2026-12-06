@@ -19,6 +19,11 @@ Per pose file and object, median over the frames in each group (10th to 90th per
                    minus the depth map, and minus the true front surface (mm). Front surface = the nearest point
                    in each 4 x 4 cell of the half-size depth grid, kept only where the cell has at least 3 points
                    (a single point may be from the back). And the depth map minus the true front surface, the depth's own error.
+Turning, per object over all frames with a pose (printed after the groups):
+  turn error       the fitted rotation against the true one after ONE constant rotation that maps the mesh's axes
+                   onto the true mesh's (the meshes are made separately), median and 90th percentile (degrees);
+  turned in all    the sum of the frame-to-frame turns over the clip (degrees), ours and true: an object that spins
+                   while it is only held shows as a large sum on our side.
 Groups: frames where the true object rests on the table (true bottom within 15 mm of the plane and the true centre
 moving under 4 mm over 10 frames), rests elsewhere (still, but higher: the lid on the container), and moving.
 """
@@ -91,6 +96,15 @@ for pf in a.poses:
         print("  object %d (%s), paired with true %s; size factor %.3f; mesh %s mm, true %s mm" % (
             o, str(z["obj_ids"][o]) if "obj_ids" in z.files else o, go["obj_ids"][j], sc[o],
             np.round(1000 * np.ptp(pts, 0)).astype(int).tolist(), np.round(1000 * np.ptp(go["obj_points"][j], 0)).astype(int).tolist()))
+        Rt = np.einsum("ij,tjk->tik", Rf, go["obj_T_world"][j][:T, :3, :3]); Ro_ = P[o][:, :3, :3]; k = okf & np.isfinite(Rt).all((1, 2))
+        if k.sum() >= 5:
+            U, _, Vt = np.linalg.svd(np.einsum("tji,tjk->ik", Ro_[k], Rt[k])); Cm = U @ np.diag([1, 1, np.linalg.det(U @ Vt)]) @ Vt   # R_fit C ~ R_true
+            ang = lambda A, B: np.degrees(np.arccos(np.clip((np.einsum("tij,tij->t", A, B) - 1) / 2, -1, 1)))  # noqa: E731
+            e = ang(Ro_[k] @ Cm, Rt[k]); kk = np.where(k)[0]; st = (np.diff(kk) == 1)
+            tf_, tt_ = ang(Ro_[kk[1:]][st], Ro_[kk[:-1]][st]), ang(Rt[kk[1:]][st], Rt[kk[:-1]][st])
+            turn_line = "    turning: error after one mesh alignment %s deg | turned in all %.0f deg, true %.0f" % (q(e), np.nansum(tf_), np.nansum(tt_))
+        else:
+            turn_line = ""
         for name, m in gr.items():
             f = np.where(m & okf)[0]
             if len(f) < 5:
@@ -115,3 +129,5 @@ for pf in a.poses:
                         dt.append(np.median(fo[k2] - ft[k2]))
                 s += " | front minus depth map %s, minus true front %s | depth map minus true front %s" % (q(1000 * np.array(dd)), q(1000 * np.array(dt)), q(1000 * np.array(dm)))
             print(s)
+        if turn_line:
+            print(turn_line)

@@ -9,7 +9,11 @@ One solve per object over all frames:
 
   unknowns   one size factor for the mesh (the whole clip); per frame a position and a small turn, in the world.
   start      the estimator's poses with each rotation replaced by the one its neighbours agree on
-             (stage6_objects.smooth_object), carried to every frame.
+             (stage6_objects.smooth_object), carried to every frame. With --one_turn (6 Dec): one rotation for the
+             whole clip, the one the estimates agree on most, so the object turns only where its outline shows a
+             turn. Without it, an object that looks alike from several sides (a jar) takes the estimator's jumps
+             between look-alike rotations: on sweep 2 scene_01 O001 6713 the jar spun up to 170 degrees while the
+             true jar turned at most 24, and only while carried.
   inside     the mesh's surface points, drawn through the camera, should land inside the mask;
   cover      the mask's outline should have drawn points near it. Outline next to a hand mask, another object's
              mask or the image border is left out (it is a cut, not the object's edge), and so is everything under
@@ -217,6 +221,17 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0,
     return Tw, s, fi, fc
 
 
+def one_rotation(Tw0, mean, log):
+    """Every frame takes the start rotation that agrees best with all the others (smallest summed distance 1 - |q.q'|,
+    over up to 300 frames), turned about the mesh's mean point so that point stays where it was."""
+    q = Rotation.from_matrix(Tw0[:, :3, :3]).as_quat(); i = np.linspace(0, len(q) - 1, min(len(q), 300)).astype(int)
+    d = 1 - np.abs(q[i] @ q[i].T); Rm = Rotation.from_quat(q[i[d.sum(1).argmin()]]).as_matrix()
+    spread = np.degrees(2 * np.arccos(np.clip(np.abs(q @ Rotation.from_matrix(Rm).as_quat()), 0, 1)))
+    out = Tw0.copy(); out[:, :3, 3] = Tw0[:, :3, 3] + np.einsum("tij,j->ti", Tw0[:, :3, :3], mean) - Rm @ mean; out[:, :3, :3] = Rm
+    log("  one rotation for the clip: the start's rotations lie a median %.0f degrees from it (90th pct %.0f)" % (np.median(spread), np.percentile(spread, 90)))
+    return out
+
+
 def slide_to_table(Tw, s, pts, Twc, cfg, log):
     """A start for the support fit. Per frame, the fitted object scaled about the camera centre (which leaves its outline
     where it is) by the factor k that lifts its lowest point to the table plane, on frames where it is below it; k is
@@ -256,6 +271,8 @@ def run(a):
         Tw0, ok = s6o.smooth_object(np.einsum("tij,tjk->tik", Twc, P[o]), half=15)    # rotation: what the 31 estimates around agree on (about 3 s)
         if not np.isfinite(Tw0).all() or o >= len(M):
             print("object %d: no poses to start from" % o); continue
+        if a.one_turn:
+            Tw0 = one_rotation(Tw0, pts[o].mean(0), print)
         Tw_start[o] = Tw0; Mo = M[o][:T]; HM_all = HM_in
         if a.others_occlude and len(M) > 1:            # another object lying across this one hides it, as a hand does: its mask is a cut, not this object's edge
             oth = np.zeros_like(Mo); hands = np.zeros_like(Mo)
@@ -364,6 +381,7 @@ if __name__ == "__main__":
     ap.add_argument("--size_rounds", type=int, default=2, help="after the fit, how many times to re-measure the drawn mesh against its mask on whole-object frames, resize and fit again with the size held there")
     ap.add_argument("--depth_points", action="store_true", help="with --depth: the visible drawn points at the depth map's reading, in place of the centre-only depth term")
     ap.add_argument("--sigma_surface_m", type=float, default=0.025, help="depth map error on objects (sweep 2 scene_01 O001 6713 container: 10th to 90th pct -34 to +18 mm against the true surface)")
+    ap.add_argument("--one_turn", action="store_true", help="one start rotation for the whole clip: the object turns only where its outline shows it")
     ap.add_argument("--support", default="", help="gravity_tracks.npz: its table plane; no surface point below it, and a still object touching it stands on a face")
     ap.add_argument("--support_tol", type=float, default=0.01, help="how far below the plane a point may go before it counts (m): the plane's own error")
     ap.add_argument("--support_touch", type=float, default=0.015, help="a still object whose lowest point is this close to the plane is resting on it (m)")

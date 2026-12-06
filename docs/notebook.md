@@ -40,6 +40,13 @@ The lid got worse on the table (19 to 48 mm). Its generated mesh is a 9 cm blob 
 
 **Principle.** Before a long solve, try the cheapest move that leaves the existing evidence unchanged (here, scaling about the camera). It tells you whether the new constraint can be met at all, and how much it should move things.
 
+**Later: the jar turns when the hand grasps it, but it is only held (the user).** Measured: across the clip the fitted jar turned 1,876 degrees, the true one 150. It jumped 75 to 165 degrees even on frames 0 to 280, where nobody touches it. Cause: the fit starts each frame from the pose estimator's rotation, which jumps between look-alike rotations of a round jar, and the stillness term counts change linearly, so it lets a few big steps through. `object_mask_fit.py --one_turn` starts every frame from one rotation for the clip. Results:
+- jar rotation error, after one mesh alignment: 108 to 7 degrees; turned in all 118 (true 150);
+- lid: 78 to 16 degrees;
+- the cost: the jar's centre while carried 16 to 36 mm, and its outline looser (6.6 to 9.5 px outside the mask).
+
+**Principle.** A prior should hold what the physics holds. A jar that is not being turned keeps its orientation; letting each frame's guess decide it fits the noise. The looser outline afterwards is the size of that overfit.
+
 **Principle.** A constraint that is right can still make an answer worse when another part is wrong: the plane is right about the lid, the mesh is not. Report the regression and name its cause; don't tune it away.
 
 ---
