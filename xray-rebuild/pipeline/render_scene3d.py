@@ -11,7 +11,9 @@ Drawn per frame, from a virtual camera behind and above the person that turns sl
   * the camera: frustum now, path so far in red, the rest of the path faint; the true camera in grey
     after ONE rigid fit of the true camera positions on the estimated ones (no scale);
   * hands (left blue, right orange; faint = not seen this frame), true hands dotted grey, objects cyan;
-  * the table plane as a grid, the source frame in the corner.
+  * the table plane as a grid, the source frame in the corner;
+  * gravity as a 3D arrow beside the table: red estimated (straight down in this frame), grey true after
+    the camera fit; the angle between them is printed beside it.
 Points are splatted with a z-buffer; lines are drawn on top without one.
 """
 import argparse, os, shutil, subprocess, sys
@@ -93,7 +95,9 @@ if gtdir:
     gz = np.load(gtdir + "/gt.npz"); Gcw = np.linalg.inv(gz["cam_T_cam_world"])[:T]
     ok = np.isfinite(Gcw).all((1, 2)) & np.isfinite(Tg).all((1, 2))
     _, Rf, tf = world_metrics.fit(Gcw[ok, :3, 3], Tg[ok, :3, 3], with_scale=False)
-    gt = dict(cam=Gcw[:, :3, 3] @ Rf.T + tf, camR=Rf @ Gcw[:, :3, :3], hands=gz["hand_joints_world"][:, :T] @ Rf.T + tf)
+    up_gt = Rf @ (np.array(a.gt_up, float) / np.linalg.norm(a.gt_up))
+    gt = dict(cam=Gcw[:, :3, 3] @ Rf.T + tf, camR=Rf @ Gcw[:, :3, :3], hands=gz["hand_joints_world"][:, :T] @ Rf.T + tf,
+              down=-up_gt, down_deg=np.degrees(np.arccos(np.clip(up_gt[2], -1, 1))))
 
 # ---------- the virtual camera ----------
 lo, hi = np.percentile(P[:, :2], 5, 0), np.percentile(P[:, :2], 95, 0)
@@ -151,8 +155,27 @@ def hand(img, J, Rv, tv, color, w=2, dotted=False):
         for i, j in BONES:
             polyline(img, [J[i], J[j]], Rv, tv, color, w, dotted=dotted)
 
+def arrow(img, start, direction, length, Rv, tv, color, w=3, label=""):
+    """a 3D arrow: shaft plus a cone of four lines at the tip"""
+    d = np.asarray(direction, float); d /= np.linalg.norm(d); tip = start + length * d
+    polyline(img, [start, tip], Rv, tv, color, w)
+    p = np.cross(d, [1, 0, 0] if abs(d[0]) < 0.9 else [0, 1, 0]); p /= np.linalg.norm(p); q = np.cross(d, p)
+    back = tip - 0.18 * length * d
+    for k in range(4):
+        ang = k * np.pi / 2
+        polyline(img, [tip, back + 0.07 * length * (np.cos(ang) * p + np.sin(ang) * q)], Rv, tv, color, w)
+    if label:
+        uv, z = proj(np.array([tip]), Rv, tv)
+        if z[0] > 0.05 and np.isfinite(uv).all():
+            u, v = np.round(uv[0]).astype(int)
+            cv2.putText(img, label, (u + 8, v), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 0, 0), 3, cv2.LINE_AA)
+            cv2.putText(img, label, (u + 8, v), cv2.FONT_HERSHEY_SIMPLEX, 0.55, color, 1, cv2.LINE_AA)
+
+g_at = np.array([target[0], hi[1] + 0.05, 0.0])                             # beside the table, standing on its plane
+G_LEN = 0.3
+
 grid = []
-gx = np.arange(np.floor(lo[0] * 10) / 10, hi[0] + 0.1, 0.1); gy = np.arange(np.floor(lo[1] * 10) / 10, hi[1] + 0.1, 0.1)
+gx =np.arange(np.floor(lo[0] * 10) / 10, hi[0] + 0.1, 0.1); gy = np.arange(np.floor(lo[1] * 10) / 10, hi[1] + 0.1, 0.1)
 grid = [[[x, gy[0], 0], [x, gy[-1], 0]] for x in gx] + [[[gx[0], y, 0], [gx[-1], y, 0]] for y in gy]
 cp = Tg[:, :3, 3]
 Cdim = C * 0.4 + 15
@@ -174,6 +197,10 @@ for t in (a.stills or range(T)):
         frustum_lines(img, gt["cam"][t], gt["camR"][t], Rv, tv, (170, 170, 170), 1)
         for h in (0, 1):
             hand(img, gt["hands"][h, t], Rv, tv, (160, 160, 160), 1, dotted=True)
+    arrow(img, g_at + [0, 0, G_LEN], [0, 0, -1], G_LEN, Rv, tv, (60, 60, 255), 4,
+          "gravity: red estimated" + (", grey true (%.1f deg apart)" % gt["down_deg"] if gt else ""))
+    if gt:                                                                       # true gravity, same start, after the camera fit
+        arrow(img, g_at + [0, 0, G_LEN], gt["down"], G_LEN, Rv, tv, (200, 200, 200), 1)
     frustum_lines(img, Tg[t, :3, 3], Tg[t, :3, :3], Rv, tv, (40, 40, 255), 2)
     for h, col in ((0, (255, 110, 40)), (1, (0, 150, 255))):
         hand(img, hands[h, t], Rv, tv, col if seen[h, t] else tuple(int(x * 0.45) for x in col), 2)
