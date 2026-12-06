@@ -2062,6 +2062,37 @@ Seen hands are now the largest part, ahead of the fill.
 
 **Still wrong.** The tube is not drawn in the rack before frame 150. The clothespin is one rigid piece: it does not open when the hand squeezes it (asked for by the user, not built). The tube's points are a block wider than the tube.
 
+### A hinged object opens with its mask (6 Dec): `pipeline/obj_hinge.py`
+
+**Why (the user, scene 3).** The wooden clamp (called the clothespin above) is squeezed open twice, to take the tube and to let it go, and was drawn as one rigid piece.
+
+**What it takes.** Three things: the mesh split into two parts at a hinge, one opening angle per frame, and an overlay that draws the lever turned by that angle. A fourth turned out to be needed first: the clamp's pose was end for end on most held frames, and an open shape cannot be laid on a mask from the wrong end.
+
+**What it does (Proposed, not in the runner).** Last step, after `obj_drop_arms.py`.
+- **Hinge from the mesh.** The points are viewed from the side, turned about the long axis until the most empty space shows inside the outline. A gap that is wide at one end and narrow at the other is the wedge between two arms; its narrow end is the pivot. The clamp: lever 1,478 of 4,000 points, pivot 31 mm from the middle, wedge 25° [bench]. The tube has no such gap and stays rigid; the rack and the box are not long enough to be tried.
+- **Angle from the mask.** Per frame the two parts are drawn filled, at full picture size, and nudged to the mask: first shut, each of the four ways round; then with the angle free. A frame reads as open only if the open drawing beats the best shut one, the gap it leaves between the jaws is see-through in the picture, and both jaws lie on the clamp's own mask.
+- **Over time.** An opening needs 3 readings close together; gaps of up to 10 frames between readings are filled; everything else is 0. Hidden jaws are drawn shut, never guessed open.
+- **Which way round.** A shut clamp draws nearly the same turned end for end, so the mask cannot say. Each fitted frame keeps its best shut pose all four ways round; one is picked per frame so the clamp does not turn over between frames, and the frames read as open fix which end is the jaw. Stretches where the clamp keeps one pose are turned as a whole.
+- New fields in the poses file: `joint_part`, `joint_point`, `joint_axis`, `joint_angle`, `joint_read`. `render_chain.py` and `obj_sheet.py` draw the lever turned (orange in the video). `render_chain.py` now writes H.264.
+
+**Three first tries that failed, and why.**
+- The comparison window was sized to hold the whole clamp and shrunk to 320 px, which made the jaw gap about 6 px; no opening beat the shut drawing. Now a window round the mask at full size.
+- With the pose the wrong way round the open shape cannot line up. Hence the four ways round.
+- Every pixel under a hand or another object's mask was excused, 68% of the window on the squeeze frames, so the shut drawing was never penalised for covering the gap where the rack shows through. Now an object whose centre is 5 cm or more behind the clamp does not excuse.
+
+**Result on the clip [bench: one clip, the one it was built on].** Truth has the clamp as two parts (`O02@0203@00001`, `@00002`); the angle between them is the check. The fit reads no truth, but two settings were chosen with it in view: the both-jaws-on-the-mask test was added after a false opening on 855 to 857, and the depth range (the fit may move the clamp 15% nearer or farther, not 3%) was picked on the direction error (centre 157 against 150 mm). The gain, angle and gap thresholds were set before the angle was compared.
+- **First squeeze: read.** Drawn open on frames 332 to 348, up to 14°; truth is 15 to 18° on 335 to 360. It closes about 12 frames early: from 354 the tube is between the jaws and no gap shows.
+- **Second squeeze (truth 14 to 20° on about 725 to 775): not read.** On 724 to 752 one jaw is under the left hand. On 756 to 772 the open drawing beats the shut one by 0.06 to 0.08 at 10 to 15°, but SAM 2's mask has the gap filled in, so the see-through test fails (2 to 15 px, 25 needed).
+- **The hold in between (truth about 7.5°, the tube's width): not read**, drawn shut.
+- Truth open 10° or more on 95 frames: drawn open on 17 of them. Truth shut on 439 frames: drawn open on 0. Mean angle error over the clip 4.6° against 4.8° for always shut, so the gain is the first squeeze and no more.
+- **Which way round.** Jaw direction against truth: wrong way round (over 90°) on 446 of 799 posed frames before, 98 after; median error 118° to 23°. What is left: about 620, 800 to 830, and from 930 on (the clamp lying on the box at the end, 104 to 118°).
+- **Not better:** centre against truth 148 to 157 mm (median). **Worse:** the clamp shakes more, the second difference of object centres in the world, 90th percentile over all objects, 6.9 to 20.1 mm per step² with the poses averaged over 5 frames (34.6 without); each frame is fitted on its own.
+- Frames looked at (sheets): shut on 140, 200, 300, 326, 330, 354, 360, 370, 400, 450, 640, 700, 745, 755, 765, 850; an open V on the mask on 334, 338, 340, 342, 346, 350, the handle running into the holding hand.
+
+**Limits.** Which arm is the lever is taken from the mesh (the arm that does not run on into the handle) and the mesh is ambiguous there; the other choice reads the same squeeze (335 to 349). The mesh is one made-up view of the clamp, thicker than the real one. One clip, one hinged object.
+
+**Other sources for the angle, not built (candidates).** The tube held between the jaws (its width sets the angle while it rides with the clamp); the holding hand's finger closure, calibrated on the frames the mask does read; the picture itself inside the mask (the gap is visible to the eye on 745 to 765 where the mask has it filled); a re-made mask prompted on each jaw.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
