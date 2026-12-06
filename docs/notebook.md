@@ -56,6 +56,23 @@ On the way:
 
 Still wrong: the jar holds its orientation through the carry, where the true one tilts 23 degrees.
 
+**Later: a carried object turns with the hand (the user: "Yes, do it").** `--follow_hands`: where the fit moves the object with a hand within 5 cm for 15 frames or more, the object's turn about the vertical follows that hand's.
+
+Found on the way:
+- The estimated left hand's turn matched the true jar's during the pick-up (18 against 17 degrees at frame 320).
+- The jar's true turn was a spin about the vertical (lid being screwed on), not a tilt. Following the whole hand turn put 6 to 9 degrees of false tilt in; following only the spin fixed it.
+- The one-alignment rotation score got *worse* as the spin got right, so the scorer now prints the signed spin against truth directly.
+
+Spin error, median and 90th percentile:
+- jar: 2 and 24 degrees, to 4 and 7;
+- lid: 20 and 42 degrees, to 3 and 6.
+
+The jar's resting centre went from 29 to 33 mm.
+
+**Principle.** Let each cue decide what it can see. The outline and the table show tilt; only the hand shows a round object's spin. Following the hand for tilt imported its noise.
+
+**Principle.** When a score moves the wrong way as the picture gets better, check the score before the fix: here a signed per-axis measure told the truth that an aligned whole-rotation error hid.
+
 **Principle.** A score that first aligns by one constant transform cannot see a constant error. Check every score on the failure the user reported before trusting it.
 
 **Principle.** Before ranking candidates with a score, run the score on the truth. If the truth does not stand out, the score is noise.

@@ -21,7 +21,10 @@ One solve per object over all frames:
              mask or the image border is left out (it is a cut, not the object's edge), and so is everything under
              a hand or another object;
   still      the position and the turn change as little as possible from frame to frame, counted linearly, so
-             an object that is not being moved comes out exactly still and a moved one is not held back much;
+             an object that is not being moved comes out exactly still and a moved one is not held back much.
+             With --follow_hands (6 Dec), on frames where a hand carries the object, its turn about the vertical is
+             expected to equal that hand's rather than none (carried_by_hand; the whole turn without --support);
+             and the start turns with the hand there;
   smooth     no sudden change of speed;
   size       the size factor starts at, and stays near, the factor that makes the drawn mesh cover as much picture
              as its mask on the frames that show the whole object (mask_size; 5 Dec: held near 1 before, a mesh
@@ -41,7 +44,10 @@ One solve per object over all frames:
   flat       with --support: on frames where the object is still (its centre moves under --rest_m over 10 frames)
              and its lowest point is within --support_touch of the table, its lowest points (3%) all lie on the
              plane: it stands on a face, not on an edge. Which frames those are is re-read from the current fit
-             every 25 steps. An object resting on another object is not touched by either term.
+             every 25 steps. An object resting on another object is not touched by either term. (Tried 6 Dec:
+             leaving out frames with a hand within 3 cm, so a hand could hold an object on an edge. On the jar,
+             whose true turn while held is a spin about the vertical, it let the hand's tilt through: 6 to 9
+             degrees of false tilt against a true 2. Not kept.)
 
 Frames with no usable mask take their pose from the frames around them through the "still" and "smooth" terms.
 Writes the layout of stage6_objects.py's poses file: T_cam_obj, T_world_obj, held (moving, by the fitted path),
@@ -140,6 +146,7 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0,
         return uv, cc, s, R, Xw
 
     sup = cfg.get("support"); gate = torch.zeros(T, dtype=torch.float64); nlow = max(3, int(0.03 * len(P)))
+    fol = tt(cfg["follow"]) if cfg.get("follow") is not None else None                   # (T-1, 3, 3) expected turn per step
     if sup is not None:
         upv = tt(sup[0])
 
@@ -174,6 +181,8 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0,
         out["inside"] = hub(d_in + off, cfg["huber_px"]).mean() / cfg["sigma_px"] ** 2
         out["cover"] = hub(d_cov, cfg["huber_px"]).mean() / cfg["sigma_px"] ** 2 * (len(uc) / max(len(u), 1))
         v = pos[1:] - pos[:-1]; w = Rall[1:] - Rall[:-1]            # the whole rotation's change, not only the correction's: the start itself shakes
+        if fol is not None:                                            # carried: the expected turn is the hand's
+            w = Rall[1:] - torch.einsum("tij,tjk->tik", fol, Rall[:-1])
         out["still"] = (torch.sqrt((v ** 2).sum(1) + 1e-10).mean() / cfg["sigma_step_m"] + torch.sqrt((w ** 2).sum((1, 2)) + 1e-10).mean() / cfg["sigma_turn_rad"]) * T / max(len(u), 1)
         out["smooth"] = (pos[2:] - 2 * pos[1:-1] + pos[:-2]).pow(2).sum(1).mean() / cfg["sigma_acc_m"] ** 2 * T / max(len(u), 1)
         out["size"] = (ls - ls0) ** 2 / cfg["sigma_logsize"] ** 2 + (rot ** 2).sum(1).mean() / cfg["sigma_rot_rad"] ** 2
@@ -233,6 +242,58 @@ def object_depth(depth, Mo, HM, T):
         n_h = min(len(dd), HM.shape[1]); keep[:n_h] &= ~(HM[0, :n_h] | HM[1, :n_h])[:, ::st, ::st][:, :dh, :dw]
     out = np.where(keep & (dd > 0.05), dd, 0).astype(np.float32)
     return np.concatenate([out, np.zeros((T - len(out), dh, dw), np.float32)]) if len(out) < T else out
+
+
+def hand_rotations(J, half=3):
+    """(T, 21, 3) joints -> (T, 3, 3) hand frames (x across the knuckles index to little, y wrist to middle knuckle),
+    averaged over +-half frames (quaternions, signs aligned); nan where the hand is missing."""
+    y = J[:, 9] - J[:, 0]; x = J[:, 5] - J[:, 17]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        y = y / np.linalg.norm(y, axis=1, keepdims=True); x = x - (x * y).sum(1, keepdims=True) * y; x = x / np.linalg.norm(x, axis=1, keepdims=True)
+    H = np.stack([x, y, np.cross(x, y)], 2); ok = np.isfinite(H).all((1, 2)); out = np.full_like(H, np.nan)
+    if ok.sum() < 2:
+        return out
+    q = np.zeros((len(H), 4)); q[ok] = Rotation.from_matrix(H[ok]).as_quat()
+    for t in np.where(ok)[0]:
+        w = [i for i in range(max(0, t - half), min(len(H), t + half + 1)) if ok[i]]; qq = q[w] * np.sign(q[w] @ q[t])[:, None]
+        out[t] = Rotation.from_quat(qq.mean(0) / np.linalg.norm(qq.mean(0))).as_matrix()
+    return out
+
+
+def carried_by_hand(Tw, s, pts, J, rest_m, log, near_m=0.05, min_frames=15, up=None):
+    """Which steps a hand carries the object, from a fitted path: the object's centre moves more than rest_m over 10
+    frames (the fit's own "held") and a hand's fingertips or wrist are within near_m of its surface, for min_frames in a
+    row (shorter spans are a hand moving beside a still object); the carrier is the nearer hand. With up (the table's
+    normal) only the part of the hand's turn about the vertical is kept: the outline and the table show tilt, and the
+    hand's own tilt estimate is noisy; nothing but the hand shows a round object's spin. Returns follow (T-1, 3, 3):
+    the carrier's turn on carried steps, identity elsewhere."""
+    T = len(Tw); X = np.einsum("tij,nj->tni", Tw[:, :3, :3], s * pts[::max(1, len(pts) // 400)]) + Tw[:, None, :3, 3]
+    cen = X.mean(1); i = np.arange(T); moving = np.linalg.norm(cen[np.clip(i + 5, 0, T - 1)] - cen[np.clip(i - 5, 0, T - 1)], axis=1) > rest_m
+    d = np.stack([np.linalg.norm(J[h][:, [0, 4, 8, 12, 16, 20]][:, :, None] - X[:, None], axis=3).min((1, 2)) for h in (0, 1)])
+    d = np.where(np.isfinite(d), d, np.inf); who = np.where(d.min(0) < near_m, d.argmin(0), -1); car = np.where(moving, who, -1)
+    e = np.flatnonzero(np.diff(np.r_[0, (car >= 0).astype(int), 0]))
+    for k in range(0, len(e), 2):
+        if e[k + 1] - e[k] < min_frames:
+            car[e[k]:e[k + 1]] = -1
+    H = np.stack([hand_rotations(J[h]) for h in (0, 1)]); fol = np.tile(np.eye(3), (T - 1, 1, 1)); n = 0
+    for t in range(T - 1):
+        h = car[t]
+        if h >= 0 and car[t + 1] == h and np.isfinite(H[h, t]).all() and np.isfinite(H[h, t + 1]).all():
+            fol[t] = H[h, t + 1] @ H[h, t].T; n += 1
+            if up is not None:                                 # the twist about the vertical only
+                rv = Rotation.from_matrix(fol[t]).as_rotvec(); fol[t] = Rotation.from_rotvec((rv @ up) * up).as_matrix()
+    e = np.flatnonzero(np.diff(np.r_[0, (car >= 0).astype(int), 0])); sp = [(e[k], e[k + 1] - 1) for k in range(0, len(e), 2) if e[k + 1] - e[k] >= 5]
+    log("  carried by a hand on %d steps: %s" % (n, ", ".join("%d-%d" % x for x in sp)))
+    return fol
+
+
+def turn_with(Tw0, fol, mean):
+    """Start poses (mesh about its mean point) turned step by step by the expected turns, each about the mean point."""
+    out = Tw0.copy(); acc = np.eye(3)
+    for t in range(1, len(Tw0)):
+        acc = fol[t - 1] @ acc; m = Tw0[t, :3, :3] @ mean + Tw0[t, :3, 3]
+        out[t, :3, :3] = acc @ Tw0[t, :3, :3]; out[t, :3, 3] = m - out[t, :3, :3] @ mean
+    return out
 
 
 def set_rotation(Tw0, R, mean):
@@ -359,10 +420,15 @@ def run(a):
             _, nm, Tw0 = min(res, key=lambda r: r[0]); print("  one rotation: %s" % nm)
         s0 = 1.0 if a.no_mask_size or glass else mask_size(Tw0, pts[o], K, Tcw, Mo, HM, print)[0]
         Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, sigma_logsize=0.03) if glass else cfg, print, s0, Dobj=Dobj)
+        cfg_o = cfg
+        if a.follow_hands and hand_J is not None and not glass:   # a carried object turns with the hand that carries it: found on the fit so far, then fit again
+            fol = carried_by_hand(Tw[o], scale[o], pts[o], hand_J[:, :T], a.rest_m, print, up=cfg["support"][0] if cfg["support"] is not None else None)
+            cfg_o = dict(cfg, follow=fol); Tw0 = turn_with(Tw0, fol, pts[o].mean(0))
+            Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, cfg_o, print, scale[o], Dobj=Dobj)
         if cfg["support"] is not None and not glass:          # the outline fit sinks a too-big object: slide it towards the camera until it stops, then fit again from there
             Tsl, s_sl = slide_to_table(Tw[o], scale[o], pts[o], Twc, cfg, print)
             if Tsl is not None:
-                Tw0 = Tsl; Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, cfg, print, s_sl, Dobj=Dobj)
+                Tw0 = Tsl; Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, cfg_o, print, s_sl, Dobj=Dobj)
         best = None                                            # the loop: measure the fitted mesh against its mask, resize, fit again with the size held
         for rnd in range(0 if a.no_mask_size or glass else a.size_rounds + 1):
             f, nfr = mask_size(Tw[o], scale[o] * pts[o], K, Tcw, Mo, HM, lambda *_: None)
@@ -374,7 +440,7 @@ def run(a):
             best = (abs(np.log(f)), (Tw[o].copy(), scale[o], FI[o].copy(), FC[o].copy()))
             if abs(np.log(f)) < 0.05 or rnd == a.size_rounds:
                 break
-            Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, sigma_logsize=0.03), print, scale[o] * f, Dobj=Dobj)
+            Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg_o, sigma_logsize=0.03), print, scale[o] * f, Dobj=Dobj)
         cen = np.einsum("tij,j->ti", Tw[o][:, :3, :3], scale[o] * pts[o].mean(0)) + Tw[o][:, :3, 3]
         held[o] = np.linalg.norm(cen[np.clip(np.arange(T) + 5, 0, T - 1)] - cen[np.clip(np.arange(T) - 5, 0, T - 1)], axis=1) > a.rest_m
         t = 0
@@ -416,7 +482,8 @@ if __name__ == "__main__":
     for k in ("clip", "poses", "points", "masks", "out"):
         ap.add_argument("--" + k, required=True)
     ap.add_argument("--others_occlude", type=int, default=0, help="1: the other objects' masks count as occluders of this one, like hand masks (5 Dec; no gain shown on the one clip tried); 0: only hands do"); ap.add_argument("--hand_masks", default=""); ap.add_argument("--depth", default=""); ap.add_argument("--gt", default=""); ap.add_argument("--iters", type=int, default=250)
-    ap.add_argument("--hands_clip", default="", help="clip whose hand joints give a see-through object its distance (the mask-sized hands)")
+    ap.add_argument("--hands_clip", default="", help="clip whose hand joints give a see-through object its distance (the mask-sized hands), and the hands --follow_hands follows")
+    ap.add_argument("--follow_hands", action="store_true", help="with --hands_clip: where a hand carries the object (the fit moves it, the hand is within 5 cm), it turns with that hand")
     ap.add_argument("--sigma_step_m", type=float, default=0.0003, help="how freely the object moves between frames; smaller holds it stiller")
     ap.add_argument("--sigma_depth_m", type=float, default=0.05, help="how closely the centre follows the depth map's reading inside the mask")
     ap.add_argument("--sigma_turn", type=float, default=0.01, help="the same for turning (change of the rotation matrix per frame)")

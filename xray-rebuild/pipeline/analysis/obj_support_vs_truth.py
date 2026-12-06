@@ -23,6 +23,9 @@ Turning, per object over all frames with a pose (printed after the groups):
   round axis       for an object round about an axis (both meshes: spread of the distance from the best axis under
                    25% of its mean), the angle between the fitted and the true axis in the world, ends not told apart,
                    median and 90th percentile (degrees); and each one's angle from vertical. Nothing is aligned first;
+  spin             the signed turn about the vertical since the first frame with a pose, ours minus true, median
+                   and 90th percentile of its size (degrees); nothing aligned. A round object's spin shows nowhere
+                   in its outline: only a hand can tell it;
   turn error       the fitted rotation against the true one after ONE constant rotation that maps the mesh's axes
                    onto the true mesh's (the meshes are made separately), median and 90th percentile (degrees). It
                    absorbs any constant error: a jar lying on its side the whole clip scores 7 degrees. Read it as
@@ -128,7 +131,11 @@ for pf in a.poses:
             ang = lambda A, B: np.degrees(np.arccos(np.clip((np.einsum("tij,tij->t", A, B) - 1) / 2, -1, 1)))  # noqa: E731
             e = ang(Ro_[k] @ Cm, Rt[k]); kk = np.where(k)[0]; st = (np.diff(kk) == 1)
             tf_, tt_ = ang(Ro_[kk[1:]][st], Ro_[kk[:-1]][st]), ang(Rt[kk[1:]][st], Rt[kk[:-1]][st])
-            turn_line = "    turning: error after one mesh alignment %s deg | turned in all %.0f deg, true %.0f" % (q(e), np.nansum(tf_), np.nansum(tt_))
+            from scipy.spatial.transform import Rotation as Rot
+            Rg = np.einsum("ij,tjk->tik", A[:3, :3], Ro_[k]); t0 = 0
+            yf = np.degrees(Rot.from_matrix(Rg @ Rg[t0].T).as_rotvec()[:, 2]); yt = np.degrees(Rot.from_matrix(Rt[k] @ Rt[k][t0].T).as_rotvec()[:, 2])
+            turn_line = "    turning: spin about the vertical, ours minus true %s deg | error after one mesh alignment %s deg | turned in all %.0f deg, true %.0f" % (
+                q(np.abs(yf - yt)), q(e), np.nansum(tf_), np.nansum(tt_))
         else:
             turn_line = ""
         for name, m in gr.items():

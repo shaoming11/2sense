@@ -2333,6 +2333,31 @@ The run folder's `obj_pose_fit.npz` is now this fit. Kept for comparison: `obj_p
 
 Limit: one rotation to start from assumes the object ends where it began, give or take what its outline shows. An object turned for real (a jar unscrewed, a box flipped) has to be turned by the outline alone, against the stillness term. Proposed next: while a hand holds the object, its turn follows the hand's turn.
 
+**A carried object turns with the hand (6 Dec, Proposed): `object_mask_fit.py --follow_hands --hands_clip clip_final`.** With one rotation for the clip, the jar held its orientation through the carry while the true one turned.
+
+The new step works from the fit so far. A hand **carries** the object where the fitted centre moves (the fit's own "held") with a hand's fingertips or wrist within 5 cm, for 15 frames or more. The jar's carries come out as 287–361 and 552–586; the truth is 289–341 and 553–591.
+
+On carried steps the stillness term expects the carrier's turn about the vertical instead of no turn, and the start rotation is turned the same way. The hand frame comes from the clip's joints (across the knuckles, wrist to middle knuckle), averaged over ±3 frames.
+
+What was tried and dropped:
+- *Hand near and wrist moving, as the gate.* It found both true carries plus about a dozen spans where a hand moved beside a still jar.
+- *The hand's whole turn.* The estimated hand's tilt is noisy and the true jar's turn was a spin about the vertical (axis within 3 degrees of vertical throughout). Following the whole turn gave 6 to 9 degrees of false tilt.
+- *Leaving out the "stands on a face" rule wherever a hand touches.* I had read the jar's turn as a tilt; it was a spin. Dropped.
+- *Spans shorter than 15 frames.* Three spans of 7 to 12 frames were a hand moving beside the resting jar.
+
+Results, full run with `--support --one_turn` without and with `--follow_hands` [bench: this clip]. Scored with a new measure in `obj_support_vs_truth.py`: the signed spin about the vertical since the first frame, ours minus true, nothing aligned. The one-alignment rotation error does not track this on round objects (it rose 8 to 12 and 17 to 33 while the spin got right).
+- **Jar spin:** median 2 to 4 degrees, 90th percentile 24 to 7. While held: -16 degrees against a true -23 (was 0); after it is set down, 3 against -2.
+- **Lid spin:** median 20 to 3 degrees, 90th percentile 42 to 6. On the jar: 26 to 29 against 20 to 21; screwed on: 45 against 42.
+- **Axis:** jar 7 degrees off the true axis, 4 from vertical (true 3).
+- **Centres:** jar carried 35 to 33 mm, resting 29 to 33 mm (worse); lid about unchanged. Outline unchanged (5.5 and 0.4 px outside the mask).
+
+The run folder's `obj_pose_fit.npz` is now this fit; the one before is `obj_pose_fit_sup3.npz`, overlay `..._overlay_mesh_objfit_sup3.mp4`.
+
+Limits:
+- One clip.
+- The carry signal needs the fit to move the object and a hand within 5 cm, so a carried object the fit holds still is missed.
+- A real tilt in the hand (pouring) is not followed; the outline has to show it.
+
 Next (Proposed): a separate vertical size in the gravity frame. With the bottom on the table, the outline's top edge gives the height and its width gives the width. That would fix both the too-wide container and the too-tall lid.
 
 ## 5. Who does what
