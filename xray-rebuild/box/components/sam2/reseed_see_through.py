@@ -1,29 +1,32 @@
-"""Stage 6.5, after clean_tracks.py: follow a see-through object again, from its first sighting, on contrast-boosted frames. PROPOSED. sam2 env.
+"""Stage 6.5, after clean_tracks.py: follow a see-through object again, from its first sighting. PROPOSED. sam2 env.
 
-    python reseed_see_through.py <sequence folder> <chain run folder> --poses <any poses file of the run> [--frames video_enh3] [--masks obj_masks_clean.npz] [--out obj_masks_glass.npz]
+    python reseed_see_through.py <sequence folder> <chain run folder> --poses <any poses file of the run> [--frames video/extracted_images] [--masks obj_masks_clean.npz] [--out obj_masks_glass.npz]
 
 A clear glass object (a test tube) is found when a hand holds it, and SAM 2 seeded on a held frame does not carry
-it into the rack it starts and ends in: the track has no mask there, so the object is not drawn. Two changes, each
-tested on one clip against truth (contrast_test.py; scene 3 tube, share of frames with a mask at the start / held / end):
-    as it was (seed on a held frame, original frames)      7% / 81% / 14%
-    seed on its first sighting, original frames           40% / 100% / 99%
-    seed on its first sighting, boosted frames           100% / 97% / 88%
-    both seeds, boosted frames                            99% / 100% / 14%
-  * the seed is the track's own mask on the first frame it has one (the object where it rests, the look that is
-    hardest to follow), not its most ordinary frame;
-  * SAM 2 runs on the contrast-boosted copy of the frames (pipeline/enhance_contrast.py). Only this step uses the
-    copy: Metric3D depth on it is worse, never better.
+it into the rack it starts and ends in: the track has no mask there, so the object is not drawn. The seed is
+therefore the track's own mask on the first frame it has one (the object where it rests, the look that is hardest
+to follow), not its most ordinary frame. Tested on one clip against truth (contrast_test.py; scene 3 tube, share of
+frames with a mask at the clip's start in the rack / carried / the clip's end in the rack):
+                                             original frames      contrast-boosted (enhance_contrast.py, clip 3)
+    seed on a held frame                      7% / 99% / 59% *       3% / 93% / 14%
+    seed on its first sighting               40% / 100% / 99%      100% / 97% / 88%
+    both seeds                               37% / 100% / 68%       99% / 100% / 14%
+    (* at the end 94% of those mask pixels are away from the tube; the cleaned track as it was: 7% / 81% / 14%)
+--frames is the original frames by default. The boosted copy holds the tube on more frames at the start, but the
+whole chain run on each (6 Dec) is better on the original: the same rack slot found at both ends, a pose on 1,029
+against 933 of 1,031 frames, centre error 93 against 135 mm. The seed rule was chosen on this clip with truth in view.
 Which tracks: --tracks, or those the depth map sees through: on frames with a hand at the object, the depth inside
 its mask is the same as in a ring round it (ratio --min_ratio or more at the median; a solid held object reads
 clearly nearer than what is behind it). Only an object that is carried about is tested (--poses: its centre travels
 --min_path m or more in the world): a rack standing on the table reads the same as the table round it and is not
 see-through (first run: the rack 0.94 and the box 0.96 were flagged beside the tube 0.95; the clamp reads 0.70).
-The new masks replace the track's; pixels they share with another track go to this one. Writes obj_masks_clean.npz's layout plus reseeded (N,) and see_through (N,).
+The new masks replace the track's; pixels they share with another track go to this one. Writes
+obj_masks_clean.npz's layout plus reseeded (N,) and see_through (N,).
 """
 import argparse, os
 import cv2, numpy as np, torch
 
-ap = argparse.ArgumentParser(); ap.add_argument("seq"); ap.add_argument("run"); ap.add_argument("--frames", default="video_enh3"); ap.add_argument("--masks", default="obj_masks_clean.npz")
+ap = argparse.ArgumentParser(); ap.add_argument("seq"); ap.add_argument("run"); ap.add_argument("--frames", default="video/extracted_images"); ap.add_argument("--masks", default="obj_masks_clean.npz")
 ap.add_argument("--hand_masks", default="hand_masks_sam2.npz"); ap.add_argument("--depth", default="depth_metric3d_rs.npz"); ap.add_argument("--out", default="obj_masks_glass.npz")
 ap.add_argument("--tracks", default="", help="track indices, comma separated; default: the tracks the depth map sees through"); ap.add_argument("--min_ratio", type=float, default=0.9)
 ap.add_argument("--poses", default="", help="a poses file of the run, to tell which objects are carried about"); ap.add_argument("--min_path", type=float, default=0.3)

@@ -1,4 +1,4 @@
-"""Stage 0, before anything looks at the video: a contrast-boosted copy of the frames. PROPOSED.
+"""A contrast-boosted copy of the frames, for a stage to be pointed at. PROPOSED, and used by nothing by default.
 
     python pipeline/enhance_contrast.py --frames <folder of jpg frames> --out <folder> [--clip 3.0] [--tile 8] [--sharpen 0.0]
 
@@ -7,6 +7,10 @@ frames with local contrast raised (CLAHE on lightness in Lab: each --tile x --ti
 histogram stretch, limited by --clip so flat areas do not turn to noise; colour is left alone), and optionally
 sharpened (--sharpen, unsharp mask amount). Same file names, same size, so any stage can be pointed at the copy.
 The copy is for the models only: render_chain.py draws on the original video.
+Tested on one clip (scene 3, 6 Dec), per stage and then end to end. SAM 2 seeded on the tube in its rack keeps it
+on more frames at the clip's start (100% against 40%); Metric3D depth is worse on it (rack 1.75 against 1.32 of
+true over the first 150 frames) and still reads through the glass; and the object chain run on SAM 2 masks from the
+copy ends worse than on masks from the original (tube centre error 135 against 93 mm). So no stage uses it.
 """
 import argparse, os
 import cv2
