@@ -39,6 +39,7 @@ ap.add_argument("--dist", type=float, default=1.6, help="viewpoint distance from
 ap.add_argument("--elev", type=float, default=35, help="viewpoint height angle (degrees)")
 ap.add_argument("--fuse_stride", type=int, default=4); ap.add_argument("--voxel", type=float, default=0.008)
 ap.add_argument("--max_depth", type=float, default=2.0)
+ap.add_argument("--poses", default="", help="object poses file in the run folder; default obj_pose_fit.npz, else obj_pose_s6.npz")
 ap.add_argument("--from_camera", action="store_true", help="look through the estimated camera instead of orbiting (should match the overlay)")
 ap.add_argument("--stills", nargs="*", type=int, default=None, help="only these frames, as PNGs beside --out (to check the view)")
 ap.add_argument("--overlay", default="", help="overlay video shown under the source inset; default: the run's "
@@ -61,7 +62,7 @@ for f in ("hand_masks_sam2.npz", "obj_masks_found.npz"):
         m = np.load(R_ + "/" + f)["masks"]; m = m[:, :, ::m.shape[2] // H, ::m.shape[3] // W][:, :, :H, :W].any(0)
         moving = m if moving is None else moving | m
 objs = []
-pf = next((R_ + "/" + f for f in ("obj_pose_fit.npz", "obj_pose_s6.npz") if os.path.exists(R_ + "/" + f)), "")
+pf = R_ + "/" + a.poses if a.poses else next((R_ + "/" + f for f in ("obj_pose_fit.npz", "obj_pose_s6.npz") if os.path.exists(R_ + "/" + f)), "")
 if pf and os.path.exists(R_ + "/obj_points.npz"):
     zp = np.load(pf); pts = np.load(R_ + "/obj_points.npz")["obj_points"][:, ::4]
     sc = zp["mesh_scale"] if "mesh_scale" in zp.files else np.ones(len(pts))

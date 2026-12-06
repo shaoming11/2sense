@@ -22,12 +22,25 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - the fitted container's bottom sits a median 42 mm below the table (10th to 90th percentile: 75 to 10 mm below), with its top at 111 mm against a true 130;
 - it is tilted: on frame 520 it spans 160 mm in height for a 114 mm model, its bottom 81 mm into the table;
 - its centre is 19 mm off sideways;
-- its front surface lies a median 51 mm behind the depth map and 18 mm behind the true surface;
+- its front surface lies a median 28 mm behind the depth map and 22 mm behind the true surface. A first count said 51 and 18. It took the nearest point per pixel from a sparse point set, so back-surface points got through. Corrected the same day with a nearest point per 4 × 4 cell that holds at least 3 points (`analysis/obj_support_vs_truth.py`);
 - the generated mesh is 123 × 120 × 114 mm, against a true 104 × 105 × 126 mm (18% wide, 10% short).
 
 Seen from the head camera, the fat, tilted, sunken cylinder covers the same mask outline, so the overlay looks right. The stage 6.6 mask fit constrains only that outline. A depth term, plus "a resting object stands on the table" in the gravity frame, would constrain the rest (Proposed, not built). Also matched: `found_1` is the lid, true 107 × 108 × 20 mm, but its generated mesh is 99 × 60 × 98 mm, the wrong shape altogether.
 
 **Principle.** Same as above, one stage on: an outline fit is blind along the ray, so judge it from the side.
+
+**The fix, the same evening (the user: "Yes, fix it").** Five steps:
+1. *Baseline first.* The pose file behind the video came from older code and the old depth. The current code with the new depth gives a container bottom 65 mm below the table and a centre 54 mm off.
+2. *A one-minute test before any eight-minute solve.* Per resting frame, the fitted container was scaled about the camera centre until its lowest point met the plane. That leaves the outline unchanged by construction. The factor was 0.92 and the top came to 128 mm against a true 130. So the sinking was mostly the bigger-versus-closer ambiguity, and the plane can settle it.
+3. *The terms.* `object_mask_fit.py --support` adds "no point below the table" and "a still object touching the table stands on a face". Added alone, they lifted the container straight up and out of its mask (18.5 px outside, against 7.2). The optimizer does not follow the bigger-and-further valley by itself. A start slid along the ray (`slide_to_table`) fixed that.
+4. *The depth term.* Visible points only, sigma from the depth map's measured error on the container. It gave no gain on top of support, so it is kept as an option.
+5. *Scored on what the fix did not use.* Container centre 54 to 36 mm resting, 54 to 16 mm moving; outline unchanged.
+
+The lid got worse on the table (19 to 48 mm). Its generated mesh is a 9 cm blob for a 2 cm disc: sunk halfway, the blob's centre was right by accident. The container is now too tall (146 against 130 mm), because the size rounds fit the too-wide mesh to the mask's width. Next, Proposed: a separate vertical size in the gravity frame.
+
+**Principle.** Before a long solve, try the cheapest move that leaves the existing evidence unchanged (here, scaling about the camera). It tells you whether the new constraint can be met at all, and how much it should move things.
+
+**Principle.** A constraint that is right can still make an answer worse when another part is wrong: the plane is right about the lid, the mesh is not. Report the regression and name its cause; don't tune it away.
 
 ---
 

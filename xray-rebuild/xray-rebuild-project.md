@@ -2279,6 +2279,29 @@ Seen hands are now the largest part, ahead of the fill.
 - True wrist depth (853 hand-frames, few in the gap): median absolute 57 to 53 mm.
 - The run folder now holds the new depth; the old one is kept as `depth_metric3d_rs_old.npz`. The mesh step and the rest of stage 4/6 were not rerun with it.
 
+**Objects stand on the table (6 Dec, Proposed): `object_mask_fit.py --support gravity_tracks.npz`.** The 3D video (`render_scene3d.py`, true objects now in white) showed the fitted container sinking into the table and tilting, while the overlay looked right. The mask fit matches the outline only. An outline cannot tell a bigger object further away from a smaller one nearer, and on a camera looking down, further away is also lower.
+
+New terms in the fit, with the table plane from `gravity_tracks.npz`:
+- **below:** no surface point lower than the plane, less 10 mm for the plane's own error, on every frame;
+- **flat:** a still object whose lowest point is within 15 mm of the plane has its lowest 3% of points on the plane, so it stands on a face, not an edge.
+
+Alone, the terms pushed the container straight up instead of closer: 18.5 px of points outside the mask, against 7.2 without. The optimizer does not follow the bigger-versus-closer valley by itself. So after the plain fit, `slide_to_table()` scales each sunken frame's pose about the camera centre (the outline stays where it is) until the lowest point reaches the plane, and the fit runs again from there.
+
+Also built, as an option only: `--depth_points`, the visible drawn points (nearest in their 8 × 8 cell) at the depth map's reading, with sigma 25 mm, the depth map's measured error on the container. Scorer: `analysis/obj_support_vs_truth.py`, in the gravity frame against truth after one rigid camera fit.
+
+Results on sweep 2 `scene_01 O001 6713` [bench: one clip; same code and new depth, without and with `--support`]:
+- **Container**, resting frames: bottom -65 to -7 mm (true 0); centre 54 to 36 mm; moving frames 54 to 16 mm. The fit's own summary over all frames: 53 to 36 mm.
+- **Container top:** 119 to 146 mm against a true 130. The generated mesh is too wide (true 104 × 105 × 126 mm). The size rounds grow it until it fills the mask's width, which makes it too tall. After the first round it was 135 mm.
+- **Lid, worse on the table:** centre 19 to 48 mm. Its generated mesh is a 92 × 56 × 91 mm blob for a 107 × 108 × 20 mm disc. Sunk half into the table, the blob's centre happened to be near the disc's; standing on the table, it is 4 cm too high. On top of the container: 23 to 19 mm.
+- **Outline unchanged:** points outside the mask, median 6.5 to 6.6 px (container) and 0.8 to 1.0 px (lid).
+- **`--depth_points` on top of support:** no gain (container 36 to 37 mm, lid on the table 48 to 46). Alone, without support: container 51 to 45 mm, still sunk 47 mm.
+
+The run folder's `obj_pose_fit.npz` is now the support fit; the earlier one is `obj_pose_fit_old.npz`. The overlay `..._overlay_mesh_objfit.mp4` and `scene3d.mp4` were redrawn from it; the earlier overlay is `..._overlay_mesh_objfit_old.mp4`.
+
+Limits: one clip. A wrongly shaped mesh is not fixed by this, and the lid shows it can be made worse. An object resting on another object gets neither term. The plane is assumed to reach under every object; an object off the table's edge would be pushed up wrongly. Not in the runner.
+
+Next (Proposed): a separate vertical size in the gravity frame. With the bottom on the table, the outline's top edge gives the height and its width gives the width. That would fix both the too-wide container and the too-tall lid.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

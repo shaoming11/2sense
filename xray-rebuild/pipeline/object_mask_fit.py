@@ -24,6 +24,19 @@ One solve per object over all frames:
              half the object's thickness. Without it, one camera cannot tell bigger from closer, and the size
              factor only moves as far as the camera's own motion can show.
 
+  surface    with --depth_points (6 Dec): the drawn points that face the camera (nearest in their 8 x 8 pixel cell,
+             re-read every 25 steps) lie at the depth map's reading under them, where that pixel is inside the
+             mask, not under a hand, and has a reading; Huber, --sigma_surface_m. In place of the centre-only
+             "depth" term, which guesses the object's thickness.
+  below      with --support (6 Dec): no surface point lower than the table plane (gravity_tracks.npz's plane, less
+             --support_tol), on every frame. The outline cannot tell a bigger object further away from a smaller one
+             nearer; on a camera looking down, further away is also lower, so a too-big fit sinks into the table
+             (sweep 2 scene_01 O001 6713: the container's bottom a median 65 mm below the table). The plane decides.
+  flat       with --support: on frames where the object is still (its centre moves under --rest_m over 10 frames)
+             and its lowest point is within --support_touch of the table, its lowest points (3%) all lie on the
+             plane: it stands on a face, not on an edge. Which frames those are is re-read from the current fit
+             every 25 steps. An object resting on another object is not touched by either term.
+
 Frames with no usable mask take their pose from the frames around them through the "still" and "smooth" terms.
 Writes the layout of stage6_objects.py's poses file: T_cam_obj, T_world_obj, held (moving, by the fitted path),
 mesh_scale, obj_ids, registered, vis_px, plus fit_inside_px and fit_cover_px (N, T) before/after for the table.
@@ -104,7 +117,7 @@ def mask_size(Tw0, pts, K, Tcw, Mo, HM, log):
     return s, len(fr)
 
 
-def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0):
+def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0, Dobj=None):
     T = len(Tw0); tt = lambda x: torch.as_tensor(x, dtype=torch.float64)  # noqa: E731
     P = tt(pts[np.linspace(0, len(pts) - 1, NPTS).astype(int)]); mean = tt(pts.mean(0)); thick = float(np.sort(pts.max(0) - pts.min(0))[0])
     R0, c0 = tt(Tw0[:, :3, :3]), tt(Tw0[:, :3, 3]); Rc, tc = tt(Tcw[:, :3, :3]), tt(Tcw[:, :3, 3]); Kt = tt(K)
@@ -118,10 +131,35 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0)
         Xw = torch.einsum("tij,nj->tni", R, s * (P - mean) + mean) + pos[:, None]
         Xc = torch.einsum("tij,tnj->tni", Rc, Xw) + tc[:, None]; uv = torch.einsum("ij,tnj->tni", Kt, Xc); uv = uv[..., :2] / uv[..., 2:].clamp(min=0.05)
         cc = torch.einsum("tij,tj->ti", Rc, torch.einsum("tij,j->ti", R, mean) + pos) + tc
-        return uv, cc, s, R
+        return uv, cc, s, R, Xw
+
+    sup = cfg.get("support"); gate = torch.zeros(T, dtype=torch.float64); nlow = max(3, int(0.03 * len(P)))
+    if sup is not None:
+        upv = tt(sup[0])
+
+    def heights(Xw):
+        return torch.einsum("tni,i->tn", Xw, upv) + sup[1]
+
+    vis = torch.zeros(T, len(P), dtype=torch.bool)
+    if Dobj is not None:                                         # (T, h, w) depth where it may be used, else 0; the grid is the depth map's
+        Dt = torch.as_tensor(Dobj)[:, None]; dh, dw = Dobj.shape[1:]; fy = dh / (Hf * DOWN)
+        du = torch.as_tensor(np.where((Dobj > 0).any((1, 2)))[0])
+
+    def revis():
+        with torch.no_grad():
+            uv, _, _, _, Xw = draw(); Xc = torch.einsum("tij,tnj->tni", Rc, Xw) + tc[:, None]; z = Xc[..., 2]
+            cell = ((uv[..., 1] * fy / 8).long().clamp(0, dh // 8) * (dw // 8 + 1) + (uv[..., 0] * fy / 8).long().clamp(0, dw // 8))
+            zmin = torch.full((T, (dh // 8 + 1) * (dw // 8 + 1)), float("inf"), dtype=z.dtype).scatter_reduce(1, cell, z, "amin")
+            vis.copy_(z <= torch.gather(zmin, 1, cell) + 0.01)
+
+    def regate():
+        with torch.no_grad():
+            _, _, _, _, Xw = draw(); low = heights(Xw).min(1).values; cen = Xw.mean(1); i = torch.arange(T)
+            mv = (cen[(i + 5).clamp(max=T - 1)] - cen[(i - 5).clamp(min=0)]).norm(dim=1)
+            gate.copy_(((mv < cfg["rest_m"]) & (low < cfg["support_touch"])).double())
 
     def terms():
-        uv, cc, s, Rall = draw(); out = {}
+        uv, cc, s, Rall, Xw = draw(); out = {}
         g = torch.stack([(uv[u][..., 0] / DOWN + 0.5) / Wf * 2 - 1, (uv[u][..., 1] / DOWN + 0.5) / Hf * 2 - 1], -1)
         d_in = torch.nn.functional.grid_sample(Fd, g[:, None], align_corners=False, padding_mode="border")[:, 0, 0]
         # a point drawn outside the image still counts: as far outside as it is
@@ -133,20 +171,44 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0)
         out["still"] = (torch.sqrt((v ** 2).sum(1) + 1e-10).mean() / cfg["sigma_step_m"] + torch.sqrt((w ** 2).sum((1, 2)) + 1e-10).mean() / cfg["sigma_turn_rad"]) * T / max(len(u), 1)
         out["smooth"] = (pos[2:] - 2 * pos[1:-1] + pos[:-2]).pow(2).sum(1).mean() / cfg["sigma_acc_m"] ** 2 * T / max(len(u), 1)
         out["size"] = (ls - ls0) ** 2 / cfg["sigma_logsize"] ** 2 + (rot ** 2).sum(1).mean() / cfg["sigma_rot_rad"] ** 2
-        if zok.sum() > 0:
+        if zok.sum() > 0 and Dobj is None:
             out["depth"] = (zok * (cc[:, 2] - zm - 0.5 * s * thick) ** 2).sum() / zok.sum() / cfg["sigma_depth_m"] ** 2
+        if Dobj is not None and len(du):
+            g2 = torch.stack([(uv[du][..., 0] * fy + 0.5) / dw * 2 - 1, (uv[du][..., 1] * fy + 0.5) / dh * 2 - 1], -1).float()
+            dz = torch.nn.functional.grid_sample(Dt[du], g2[:, None], mode="nearest", align_corners=False)[:, 0, 0].double()
+            zc = (torch.einsum("tij,tnj->tni", Rc[du], Xw[du]) + tc[du][:, None])[..., 2]
+            w = (dz > 0.05) & vis[du]
+            if w.any():
+                out["surface"] = hub((zc - dz)[w].abs(), 2 * cfg["sigma_surface_m"]).mean() / cfg["sigma_surface_m"] ** 2
+        if sup is not None:
+            low = -torch.topk(-heights(Xw), nlow, dim=1).values                # each frame's lowest points, height above the plane
+            out["below"] = torch.relu(-low - cfg["support_tol"]).pow(2).mean() / cfg["sigma_support_m"] ** 2 * nlow
+            if gate.sum() > 0:
+                out["flat"] = (gate[:, None] * low.pow(2)).sum() / gate.sum() / nlow / cfg["sigma_support_m"] ** 2
         return out, d_in, d_cov
 
+    if sup is not None:
+        regate()
+    if Dobj is not None:
+        revis()
     with torch.no_grad():
         t0, din0, dcov0 = terms()
     opt = torch.optim.Adam([{"params": [pos], "lr": 0.002}, {"params": [rot], "lr": 0.004}, {"params": [ls], "lr": 0.004}])
     for it in range(cfg["iters"]):
+        if sup is not None and it % 25 == 0:
+            regate()
+        if Dobj is not None and it % 25 == 0:
+            revis()
         opt.zero_grad(); loss = sum(terms()[0].values()); loss.backward(); opt.step()
+    if sup is not None:
+        regate()
     with torch.no_grad():
         t1, din1, dcov1 = terms(); R = (rodrigues(rot) @ R0).numpy(); s = float(torch.exp(ls))
     Tw = np.tile(np.eye(4), (T, 1, 1)); Tw[:, :3, :3] = R
     # the mesh is scaled about its points' mean: fold that into the pose's translation so pose @ (s * p) draws the same thing
     Tw[:, :3, 3] = pos.detach().numpy() + np.einsum("tij,j->ti", R, (1 - s) * pts.mean(0))
+    if sup is not None:
+        log("  support: %d frames resting on the table at the end" % int(gate.sum()))
     log("  size factor %.3f | inside %.1f -> %.1f px, outline to drawn points %.1f -> %.1f px | cost %s" % (
         s, float(din0.mean()), float(din1.mean()), float(dcov0.mean()), float(dcov1.mean()), "  ".join("%s %.2f->%.2f" % (k, float(t0[k]), float(t1[k])) for k in t1)))
     fi = np.full((2, T), np.nan); fc = np.full((2, T), np.nan); fi[0, use], fi[1, use] = din0.mean(1).numpy(), din1.mean(1).numpy()
@@ -155,17 +217,41 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0)
     return Tw, s, fi, fc
 
 
+def slide_to_table(Tw, s, pts, Twc, cfg, log):
+    """A start for the support fit. Per frame, the fitted object scaled about the camera centre (which leaves its outline
+    where it is) by the factor k that lifts its lowest point to the table plane, on frames where it is below it; k is
+    1 elsewhere, then smoothed over 15 frames. The size factor takes the median k of the sunken frames. Returns the
+    start pose in fit_object's convention (mesh about its mean, size applied there) and the size, or (None, s)."""
+    up, d = cfg["support"]; T = len(Tw); ok = np.isfinite(Tw).all((1, 2)) & np.isfinite(Twc).all((1, 2))
+    X = np.einsum("tij,nj->tni", Tw[:, :3, :3], s * pts[::4]) + Tw[:, None, :3, 3]; low = (X @ up + d).min(1); hc = Twc[:, :3, 3] @ up + d
+    sunk = ok & (low < -cfg["support_tol"]) & (hc > 0.05)
+    if sunk.sum() < 5:
+        log("  support: the fitted object is above the table on all but %d frames; no slide" % sunk.sum()); return None, s
+    k = np.ones(T); k[sunk] = hc[sunk] / (hc[sunk] - low[sunk])
+    k = np.array([np.median(k[max(0, t - 7):t + 8]) for t in range(T)]); km = float(np.median(k[sunk]))
+    C = Twc[:, :3, 3]; m = np.einsum("tij,j->ti", Tw[:, :3, :3], s * pts.mean(0)) + Tw[:, :3, 3]      # where the mesh's mean point is
+    Tn = Tw.copy(); Tn[:, :3, 3] = C + k[:, None] * (m - C) - np.einsum("tij,j->ti", Tw[:, :3, :3], pts.mean(0))
+    log("  support: %d frames below the table (lowest point median %.0f mm); slid towards the camera by a median factor %.3f, size %.3f -> %.3f" % (
+        sunk.sum(), 1000 * np.median(low[sunk]), km, s, s * km))
+    return Tn, s * km
+
+
 def run(a):
     meta, c = clipdata.load(a.clip); Twc = c["cam_T_world_cam"]; Tcw = np.linalg.inv(Twc); T = len(Twc); K = c["cam_K"]; W, H = meta["image_size"]
     po = np.load(a.poses); N = po["T_cam_obj"].shape[0]; P = np.full((N, T, 4, 4), np.nan); n = min(T, po["T_cam_obj"].shape[1]); P[:, :n] = po["T_cam_obj"][:, :n]
     pts = np.load(a.points, allow_pickle=True)["obj_points"]; mz = np.load(a.masks, allow_pickle=True); M = mz["masks"]; see = mz["see_through"] if "see_through" in mz.files else np.zeros(0, bool); HM = np.load(a.hand_masks)["masks"] if a.hand_masks and os.path.exists(a.hand_masks) else None
     D = {"depth": np.load(a.depth)["depth"]} if a.depth and os.path.exists(a.depth) else None    # read once: an npz array is unpacked again on every access
     hand_J = clipdata.load(a.hands_clip)[1]["hand_joints"] if a.hands_clip else None
-    cfg = dict(sigma_px=3.0, huber_px=10.0, sigma_step_m=a.sigma_step_m, sigma_turn_rad=a.sigma_turn, sigma_acc_m=0.002, sigma_logsize=a.sigma_logsize, sigma_rot_rad=1.0, sigma_depth_m=a.sigma_depth_m, iters=a.iters)
+    cfg = dict(sigma_px=3.0, huber_px=10.0, sigma_step_m=a.sigma_step_m, sigma_turn_rad=a.sigma_turn, sigma_acc_m=0.002, sigma_logsize=a.sigma_logsize, sigma_rot_rad=1.0, sigma_depth_m=a.sigma_depth_m, iters=a.iters,
+               rest_m=a.rest_m, support_tol=a.support_tol, support_touch=a.support_touch, sigma_support_m=a.sigma_support_m, sigma_surface_m=a.sigma_surface_m, support=None)
+    if a.support:
+        g = np.load(a.support); cfg["support"] = (np.asarray(g["up_world_fused"], float), float(g["plane_d_world"]))
     Tw = np.full((N, T, 4, 4), np.nan); scale = np.ones(N); held = np.zeros((N, T), bool); FI = np.full((N, 2, T), np.nan); FC = np.full((N, 2, T), np.nan)
     Tw_start = np.full((N, T, 4, 4), np.nan)
     HM_in = HM
     for o in range(N):
+        if a.objects and o not in a.objects:
+            continue
         HM = HM_in
         Tw0, ok = s6o.smooth_object(np.einsum("tij,tjk->tik", Twc, P[o]), half=15)    # rotation: what the 31 estimates around agree on (about 3 s)
         if not np.isfinite(Tw0).all() or o >= len(M):
@@ -201,8 +287,21 @@ def run(a):
             thick = float(np.sort(pts[o].max(0) - pts[o].min(0))[0]); cc = np.einsum("tij,tj->ti", Tcw[:, :3, :3], np.einsum("tij,j->ti", Tw0[:, :3, :3], pts[o].mean(0)) + Tw0[:, :3, 3]) + Tcw[:, :3, 3]
             f = (zmask[k] + 0.5 * thick) / cc[k, 2]; f = np.array([np.median(f[max(0, i - 7):i + 8]) for i in range(len(k))]); f = np.interp(np.arange(T), k, f)
             Tw0 = Tw0.copy(); Tw0[:, :3, 3] += np.einsum("tij,tj->ti", Twc[:, :3, :3], (f - 1)[:, None] * cc)
+        Dobj = None
+        if a.depth_points and D is not None and not glass:      # the depth map where it reads this object: inside its mask, not under a hand
+            dd = D["depth"][:T].astype(np.float32); dh, dw = dd.shape[1:]; st = Mo.shape[1] // dh
+            keep = Mo[:len(dd), ::st, ::st][:, :dh, :dw].copy()
+            if HM_in is not None:
+                n_h = min(len(dd), HM_in.shape[1]); keep[:n_h] &= ~(HM_in[0, :n_h] | HM_in[1, :n_h])[:, ::st, ::st][:, :dh, :dw]
+            Dobj = np.where(keep & (dd > 0.05), dd, 0).astype(np.float32)
+            if len(Dobj) < T:
+                Dobj = np.concatenate([Dobj, np.zeros((T - len(Dobj), dh, dw), np.float32)])
         s0 = 1.0 if a.no_mask_size or glass else mask_size(Tw0, pts[o], K, Tcw, Mo, HM, print)[0]
-        Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, sigma_logsize=0.03) if glass else cfg, print, s0)
+        Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, sigma_logsize=0.03) if glass else cfg, print, s0, Dobj=Dobj)
+        if cfg["support"] is not None and not glass:          # the outline fit sinks a too-big object: slide it towards the camera until it stops, then fit again from there
+            Tsl, s_sl = slide_to_table(Tw[o], scale[o], pts[o], Twc, cfg, print)
+            if Tsl is not None:
+                Tw0 = Tsl; Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, cfg, print, s_sl, Dobj=Dobj)
         best = None                                            # the loop: measure the fitted mesh against its mask, resize, fit again with the size held
         for rnd in range(0 if a.no_mask_size or glass else a.size_rounds + 1):
             f, nfr = mask_size(Tw[o], scale[o] * pts[o], K, Tcw, Mo, HM, lambda *_: None)
@@ -214,7 +313,7 @@ def run(a):
             best = (abs(np.log(f)), (Tw[o].copy(), scale[o], FI[o].copy(), FC[o].copy()))
             if abs(np.log(f)) < 0.05 or rnd == a.size_rounds:
                 break
-            Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, sigma_logsize=0.03), print, scale[o] * f)
+            Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, sigma_logsize=0.03), print, scale[o] * f, Dobj=Dobj)
         cen = np.einsum("tij,j->ti", Tw[o][:, :3, :3], scale[o] * pts[o].mean(0)) + Tw[o][:, :3, 3]
         held[o] = np.linalg.norm(cen[np.clip(np.arange(T) + 5, 0, T - 1)] - cen[np.clip(np.arange(T) - 5, 0, T - 1)], axis=1) > a.rest_m
         t = 0
@@ -263,5 +362,12 @@ if __name__ == "__main__":
     ap.add_argument("--rest_m", type=float, default=0.004, help="a fitted centre that moves less than this over 10 frames is at rest and gets one pose")
     ap.add_argument("--sigma_logsize", type=float, default=0.3, help="how far the size factor may leave the mask's size (log units)")
     ap.add_argument("--size_rounds", type=int, default=2, help="after the fit, how many times to re-measure the drawn mesh against its mask on whole-object frames, resize and fit again with the size held there")
+    ap.add_argument("--depth_points", action="store_true", help="with --depth: the visible drawn points at the depth map's reading, in place of the centre-only depth term")
+    ap.add_argument("--sigma_surface_m", type=float, default=0.025, help="depth map error on objects (sweep 2 scene_01 O001 6713 container: 10th to 90th pct -34 to +18 mm against the true surface)")
+    ap.add_argument("--support", default="", help="gravity_tracks.npz: its table plane; no surface point below it, and a still object touching it stands on a face")
+    ap.add_argument("--support_tol", type=float, default=0.01, help="how far below the plane a point may go before it counts (m): the plane's own error")
+    ap.add_argument("--support_touch", type=float, default=0.015, help="a still object whose lowest point is this close to the plane is resting on it (m)")
+    ap.add_argument("--sigma_support_m", type=float, default=0.005)
+    ap.add_argument("--objects", nargs="*", type=int, default=None, help="fit only these objects (the others are left out of the file)")
     ap.add_argument("--no_mask_size", action="store_true", help="the fit as it was before 5 Dec: the size factor starts at 1 and is held near 1")
     run(ap.parse_args())
