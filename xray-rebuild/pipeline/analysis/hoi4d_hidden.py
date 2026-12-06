@@ -73,9 +73,16 @@ for k, tr in enumerate(tracks):
     fr = sorted(set(poses) & set(masks))[::a.stride]
     if not fr:
         continue
-    P = [pickle.load(open(poses[f], "rb"), encoding="latin1") for f in fr]
-    pc = torch.tensor(np.array([p["poseCoeff"] for p in P]), dtype=torch.float64); be = torch.tensor(np.array([p["beta"] for p in P]), dtype=torch.float64)
-    trn = torch.tensor(np.array([p["trans"] for p in P]), dtype=torch.float64).reshape(-1, 3)
+    P, keep = [], []
+    for f in fr:                                                       # a few frames store the pose in another shape: flattened, or left out
+        d = pickle.load(open(poses[f], "rb"), encoding="latin1")
+        pc_, be_, tr_ = (np.asarray(d.get(k_, []), float).reshape(-1) for k_ in ("poseCoeff", "beta", "trans"))
+        if len(pc_) == 48 and len(be_) == 10 and len(tr_) == 3:
+            P.append((pc_, be_, tr_)); keep.append(f)
+    fr = keep
+    if not fr:
+        continue
+    pc = torch.tensor(np.array([p[0] for p in P])); be = torch.tensor(np.array([p[1] for p in P])); trn = torch.tensor(np.array([p[2] for p in P]))
     with torch.no_grad():
         V, J = models[side](pc[:, :3], pc[:, 3:], be, trn)
     V, J = V.numpy(), J.numpy(); share = np.full(len(fr), np.nan); inview = np.zeros(len(fr), bool)

@@ -2402,6 +2402,13 @@ Run folders: `outputs/chain/sweep_occl/<clip>`, with `obj_pose_fit.npz` = the fi
 
 **Finder (Proposed).** `analysis/hoi4d_hidden.py`: the MANO hand drawn whole, against the annotated hand mask. The hidden share is the drawn hand with no hand label under it; heavily hidden means in view with a share of at least 0.5.
 
+**First pass, on part of the annotations [bench].** Chrome cut `HOI4D_annotations.zip` off at 7.2 of 20.7 GB. Its entries come in order, so `bsdtar` reads the arrived part without the zip's index. That gives masks for 986 sequences, all from capture device ZY20210800001 and subject H1, in categories C1, C2, C3, C5, C7, C12, C13, C14 and C20. Scored on every third frame, 596 tracks:
+- Right hands: median hidden share 6% (90th percentile 11%). 79 of 525 tracks have any heavily hidden frame; the most is 4 of 78.
+- Left hands: all on chairs (C20); up to 10 of 74.
+- The label is right: the hand reads 6% hidden, not near 100%.
+
+No clip in this part is heavily occluded. The categories most likely to hide a hand (C4 storage furniture, C6 safe, C8 bucket, C17 lamp, C18 stapler) are in the missing 13.5 GB.
+
 Next (Proposed): a separate vertical size in the gravity frame. With the bottom on the table, the outline's top edge gives the height and its width gives the width. That would fix both the too-wide container and the too-tall lid.
 
 ## 5. Who does what
