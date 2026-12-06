@@ -2387,6 +2387,21 @@ Gravity is the weak input on two of three clips. Not checked here: why the halve
 
 Run folders: `outputs/chain/sweep_occl/<clip>`, with `obj_pose_fit.npz` = the final fit, `obj_pose_fit_base.npz`, `_new`, `_guard`, overlays `<clip>_overlay_mesh_objfit.mp4` and `scene3d.mp4`.
 
+### HOI4D for occlusion (6 Dec, in progress)
+
+**Why.** OakInk2's downward head camera rarely hides a hand. Only one of 24 pilot sequences has a hand at least half hidden in the picture; the occlusion sweep above had to settle for a quarter.
+
+**What it is** [src: hoi4d.github.io and github.com/leolyliu/HOI4D-Instructions, read 6 Dec 2026]:
+- Egocentric RGB-D videos of hand-object interaction. Licence CC BY-NC 4.0, non-commercial. No form or account.
+- Files are OneDrive links (a Baidu mirror too) that work in a browser only: scripted requests get 403 and the share API 401.
+- Archives [src: OneDrive file details]: `HOI4D_release.zip` (RGB videos) 21.7 GB, `HOI4D_annotations.zip` 20.7 GB, `HOI4D_Hand_pose.zip` 406 MB, `camera_params.zip` 2 KB. Depth and CAD models not fetched.
+- Hand poses: MANO per frame in the camera frame, on 2,025 hand tracks with about 300 frames each.
+- Cameras: 1920 × 1080 with intrinsics per capture device.
+- 2D masks label the hand and the object parts.
+- `mano_torch` reproduces the hands: our joints land within 1.4 to 1.5 px of HOI4D's `kps2D` [bench: 5 tracks].
+
+**Finder (Proposed).** `analysis/hoi4d_hidden.py`: the MANO hand drawn whole, against the annotated hand mask. The hidden share is the drawn hand with no hand label under it; heavily hidden means in view with a share of at least 0.5.
+
 Next (Proposed): a separate vertical size in the gravity frame. With the bottom on the table, the outline's top edge gives the height and its width gives the width. That would fix both the too-wide container and the too-tall lid.
 
 ## 5. Who does what
