@@ -1970,7 +1970,7 @@ Seen hands are now the largest part, ahead of the fill.
 - At the hand masks, against the true palm joints less 1 cm: 0.86 to 1.52 per hand (16 clips). Shrinking the mask 15 px instead of 7 changes this by 0.02 at most, so it is not background leaking in at the edge.
 - `depth_metric3d_rs.npz` (rescaled per frame against feature tracks), run through the step on the two overlay clips only: 76fd k 0.937, joint error 54 to 35 mm, distance / true 0.99; 847b k 1.246, 76 to 183 mm, the same failure as without the rescale. Not run on the other 14.
 
-**Depth sources that might do better (Proposed; none run on these clips, so the ordering is a guess [est]).** All would be scored with `depth_vs_truth.py` on the 16 clips against Metric3D's 0.83 to 1.34 at the objects.
+**Depth sources that might do better (Proposed; the list as written before any was run, so the ordering was a guess [est]. Items 1 to 3 have since been run on these clips: see "Three more depth sources" below. Items 4 to 6 have not).** All would be scored with `depth_vs_truth.py` on the 16 clips against Metric3D's 0.83 to 1.34 at the objects.
 1. **MoGe-2.** Reported to give clean relative geometry and sharp edges on thin foreground things such as hands; takes the known field of view. Its code is already on the box (`src/wuji-ego-mint/third_party/MoGe`, `v2.py`); only the weights are missing. Cheapest to try.
 2. **UniDepthV2.** Takes the camera intrinsics directly, as Metric3D does.
 3. **Depth Pro.** Sharp boundaries, which helps at the hand's edge; its metric scale leans on focal length, so its close-range scale may wander per clip as Metric3D's does.
@@ -1979,7 +1979,29 @@ Seen hands are now the largest part, ahead of the fill.
 6. **A depth sensor or stereo pair on the head rig**, if depth has to be right: on DexYCB the recorded sensor depth agreed with the labels to 1 to 2% [bench, see "Object pose with real sensor depth"].
 - Not expected of any single-image model: absolute distance within about 5% at this range [est].
 
-**A lead, not a result: the hand as the ruler for the depth map [calc from the two bench measures above].** The direct comparison first: the known-shape hand sized to its mask is 1.05 to 1.20 of the true distance per clip; Metric3D at the same hands is 0.86 to 1.52. Dividing Metric3D's reading at the objects by k (the hand's size from its mask and its given shape, against the depth map) brings Metric3D / true at the objects from 0.83 to 1.34 down to 0.91 to 1.21, median 1.03, 10 of 12 clips within 7% (was 3). The outlier is 03 A007 233b (1.32 to 1.21), where k differs most between the halves of the clip (0.26). So on this evidence the hand of known shape fixes the depth map's scale, not the other way round. Object mesh size and object distance both hang on that scale (item 2 of the jitter work: size 1.29 of true, depth 1.20). Not yet applied to the objects. Read it as a lead: the 7% line was picked after seeing the numbers, the hand and object medians come from different frames of each clip, and the per-clip object ratios were copied by hand from the script's printout into the division.
+**A lead, not a result: the hand as the ruler for the depth map [calc from the two bench measures above].** The direct comparison first: the known-shape hand sized to its mask is 1.05 to 1.20 of the true distance per clip; Metric3D at the same hands is 0.86 to 1.52. Dividing Metric3D's reading at the objects by k (the hand's size from its mask and its given shape, against the depth map) brings Metric3D / true at the objects from 0.83 to 1.34 down to 0.91 to 1.21, median 1.03, 10 of 12 clips within 7% (was 3). The outlier is 03 A007 233b (1.32 to 1.21), where k differs most between the halves of the clip (0.26). So on this evidence the hand of known shape fixes the depth map's scale, not the other way round. Object mesh size and object distance both hang on that scale (item 2 of the jitter work: size 1.29 of true, depth 1.20). Not yet applied to the objects. Read it as a lead: the 7% line was picked after seeing the numbers, and the hand and object medians come from different frames of each clip. (The table is now made by `pipeline/analysis/depth_scale_table.py` from the two scripts' outputs; same numbers.) MoGe-2 and UniDepthV2 show the same thing, below; Depth Pro less so.
+
+**Three more depth sources: MoGe-2, Depth Pro, UniDepthV2 (5 Dec, asked for by the user) [bench: the same 16 clips].** `box/components/depth/save_depth_cand.py --model moge2|depthpro|unidepth`. Each is given the true camera (MoGe-2 the field of view, Depth Pro the focal length, UniDepthV2 the intrinsics). They run in the sam3d environment with their code beside it on the filesystem (`$XRAY_FS/depthcand/py`: Depth Pro, UniDepth and MoGe's pinned `utils3d`, installed with `pip --no-deps --target`; MoGe is the copy that came with MINT). Each writes `depth_<model>.npz` in the sweep 3 clip folders. Frames: Metric3D every frame; MoGe-2 every frame on the two overlay clips and every 2nd on the other 14; Depth Pro and UniDepthV2 every 2nd on all 16. Tables from `pipeline/analysis/depth_vs_truth.py` and `depth_scale_table.py`.
+
+| | Metric3D | MoGe-2 | UniDepthV2 | Depth Pro |
+|---|---|---|---|---|
+| Depth / true at the hands, per clip (median over clips) | 0.89 to 1.48 (1.28) | 0.98 to 1.84 (1.37) | 1.09 to 1.48 (1.31) | 0.93 to 1.54 (1.16) |
+| Depth / true at the objects, 12 clips (median) | 0.83 to 1.34 (1.14) | 0.90 to 1.60 (1.27) | 1.04 to 1.41 (1.17) | 0.93 to 1.56 (1.11) |
+| k from the step (median) | 0.84 to 1.25 (1.10) | 0.91 to 1.48 (1.26) | 0.95 to 1.39 (1.13) | 0.94 to 1.16 (1.05) |
+| k, first half against second half of a clip: median, largest | 0.06, 0.26 | 0.10, 0.39 | 0.08, 0.19 | 0.08, 0.27 |
+| Hand joint error after the step, median over clips (before: 78 mm) | 113 mm | 188 mm | 147 mm | 89 mm |
+| Clips better / worse | 3 / 13 | 1 / 15 | 1 / 15 | 3 / 13 |
+| 76fd, joint error (before: 54 mm) | 48 | 229 | 83 | 138 |
+| 847b, joint error (before: 76 mm) | 186 | 278 | 135 | 99 |
+| Objects after dividing by k: depth / true (median) | 0.91 to 1.21 (1.03) | 0.87 to 1.14 (0.98) | 0.97 to 1.24 (1.06) | 0.93 to 1.48 (1.09) |
+| ... clips within 10% of true, before and after dividing | 3, 11 of 12 | 3, 9 | 2, 10 | 4, 9 |
+
+- **None beats the hand of known shape.** The mask-sized hand is 1.05 to 1.20 of the true distance per clip; the best model, Depth Pro, is 0.93 to 1.54 at the same hands, and the step with it takes the error from 78 to 89 mm. The step stays off.
+- **Depth Pro is the best of the four as a ruler, and the one that agrees most with the mask-sized hand:** its k is 0.94 to 1.16, median 1.05. It is not steady within a clip: on 76fd k is 1.01 in one half and 1.28 in the other, and that clip goes from 54 to 138 mm.
+- **All four read these scenes too far at the median clip** (1.16 to 1.37 at the hands, 1.11 to 1.27 at the objects). Close-range, look-down tabletop views from a head camera are a common weak spot, not one model's.
+- **MoGe-2's scale moves most.** On 76fd it has the hand right (0.96 to 1.08 of true) on frames with the cup in view and 1.3 to 1.6 on frames that are mostly flat tabletop; the whole image's median depth goes from 0.56 to 1.01 m over the clip while Metric3D's stays within 0.53 to 0.75. Checked that it is not the call: half or full precision, and the field of view given or left to the model (it estimates a focal length of 563 to 665 px against the true 606), move the image's median depth by 0 to 10%, not 30 to 60%. Its depth edges at the hand are sharper than Metric3D's (one sheet of three frames looked at).
+- **The ruler lead holds on three of the four.** Dividing by k brings Metric3D, MoGe-2 and UniDepthV2 to within 10% of true at the objects on 9 to 11 of 12 clips (from 2 or 3). For Depth Pro the gain is smaller (4 to 9): where it is wrong at the objects (1.41 to 1.56 on the three 03 A007 clips) it is much less wrong at the hands (1.15 to 1.54), so the hand does not carry its error.
+- Not run: `moge-2-vitl-normal`, video depth models, Depth Anything 3.
 
 **Three readings of the hand's distance, and they do not agree. Open.**
 - The dataset's hand truth.
@@ -1988,10 +2010,256 @@ Seen hands are now the largest part, ahead of the fill.
 - The second and third agree with each other to about 7% on 10 of 12 clips, which is what the ruler result above says in other words. Either the hand truth (or the given shape made from it) is 5 to 20% off on these clips, or Metric3D reads a hand farther than the object beside it and the mask-sized hand is off by a similar amount for another reason. Drawn on frames of 847b, the true joints run past the fingertips of the hands in the picture (frames 100, 300); on 76fd they overshoot less (frames 200, 520). That is one clip each and could also be the 6 to 11 px offset noted under stage 6.
 
 **Proposed next, in order:**
-1. Score other depth sources at the hand with `depth_vs_truth.py` before any is used: MoGe-2, Depth Pro, UniDepthV2 (each given the true focal length). The bar is to beat what the known-shape hand already does: distance / true 1.14 at the median clip, 1.05 to 1.20 across clips. Installing them on the box needs the user's go-ahead (blocked this session).
+1. A depth source that beats the known-shape hand (distance / true 1.14 at the median clip, 1.05 to 1.20 across clips). Four monocular models have now failed that, Depth Pro by the least, so the likelier sources are a depth sensor or stereo at capture.
 2. Apply 1/k to the object branch (mesh size and depth-in-pose) and score with the object evals.
 3. Settle the three-readings question on one clip with the dataset's own hand vertices drawn on the frames.
 4. For a capture without a given hand shape: measure the wearer's hand once. On these clips a known hand is a better ruler than the depth model by a wide margin.
+
+### Object tracks cleaned, and resting objects held still (5 Dec): `clean_tracks.py`, `obj_rest_pose.py`
+
+**Why (the user, four faults in the scene 3 overlay, 03 A007 847b).** (1) At the start the rack's outline takes in a patch of cloth and its points spread over it. (2) At frame 136 the black box's points cover only the part right of the clothespin lying across it. (3) A cube floats by the hand. (4) A cube sits on the flask.
+
+**Causes, read off the masks [bench: this one clip].**
+- *Sloppy seeds.* `discover_objects.py` seeds SAM 2 with the hand-object detector's mask. The rack's seed (frame 54) is 51,005 px against 17,000 to 28,000 for the rack elsewhere: rack plus cloth. Track 2's seed (frame 309) is the tube and the box in one mask; that track is the black box until about frame 300 and the tube after, and its mesh is a 10 cm cube. That is faults 1 and 3, and the cube in fault 4.
+- *The wrong duplicate was kept.* Tracks 2 and 4 share masks from frame 330; `obj_drop_arms.py` kept the earlier index (the cube) and dropped track 4, which had the tube-shaped mesh.
+- *SAM 2 cannot tell the glass tube from the glass flask.* With the tube out of view (frames 510 to 600) the tube's mask sits on the flask. Seeding SAM 2 on the flask does not separate them either: that track follows the tube whenever the flask is out of view. Fault 4.
+- *The fit follows a shrinking mask.* The box's mask drops from 20,000 px to 5,500 to 10,000 when the clothespin, a hand or the sleeve is over it (hand masks cover the hand only). The fitted box shrinks into what is left and its world centre wanders 5 cm, though the true box moves under 0.2 mm a frame at the 95th percentile. Fault 2.
+
+**What was built (all Proposed, not in the runner).**
+- `box/components/sam2/clean_tracks.py`, after `discover_objects.py`. Keeps the number and order of tracks, so the existing meshes and start poses still line up. Four repairs:
+  1. *Chimera.* A track that is one other track for part of the clip and a second one for another part is dropped.
+  2. *Already there.* A place where the track rests untouched is cut out of it if the seed was not at that place and the thing at that place, followed on its own by SAM 2, is at the same place 60 or more frames before the track first rested there or after it last did. The place is carried between frames through the depth map and the camera path (checked: the flask's place from frames 0 to 90 lands on it at frames 510 to 600 with 73 to 80% overlap, 8 to 13 px off centre).
+  3. *Re-seed.* SAM 2 is run again from the track's own mask on its most ordinary clean frame; kept only if it agrees with the old track.
+  4. *One pixel, one object.* Shared pixels go to the track that is smaller on that frame.
+- `pipeline/object_mask_fit.py --others_occlude 1` (off by default): another object's mask over this one is treated as a hand mask is, a cut and not an edge.
+- `pipeline/obj_rest_pose.py`, after the mask fit. One pose for an object for as long as that pose explains its masks, where "explains" looks one way only: at most 15% of the frame's mask outside the drawn object. An occluder can only take mask away, so drawn object without mask over it is allowed. It ends by removing any pose its own mask speaks against (more than half the mask outside the drawn object), and any pose of a moving object carried out past its last mask.
+
+**Result on the clip [bench: one clip, the one it was built on; frames looked at are named].**
+- *Clean-up.* Track 2 dropped (track 3 on 35% of its frames, then track 4 on 59%). Rack re-seeded from frame 136: largest mask 59,749 to 31,117 px. Flask cut out of the tube's track (the thing there is at that place on 64 sampled frames outside the track's stay). The clothespin lying on the box and the tube held still over the lamp were tested and left alone (0 frames each).
+- *Rest poses.* Rack and black box: one pose each for all 1,031 frames. Clothespin: one pose on frames 0 to 258 and on 876 to 961.
+- *Poses not drawn.* `obj_rest_pose.py` ends with a sweep over every frame. The tube loses its pose on 104 frames where more than half of its mask lies outside the drawn tube (mostly 318 to 397, while it is held) and on 486 frames with no mask that are not inside a short gap; it keeps 444. The clothespin loses 5 and 118.
+- *The four faults, on frames cut from the final video (10, 136, 230, 380, 480, 600, 628, 690, 840).* Frame 10: rack outline and points on the rack. Frame 136: box points on both sides of the clothespin. Frame 380: no cube, and no tube drawn either (outline only). Frame 480: tube points on the tube. Frame 600: nothing drawn on the flask.
+- *Against truth, per object, nearest true object's centre, before and after the rest step:* clothespin 160 to 149 mm, rack 237 to 238, box 218 to 218, tube 591 to 593. So the pictures got better and the metric centres did not move: the scale is still Metric3D's. The jitter script's single figure (225 to 240 mm) is not like for like: the cube track is out of it and the tube track is in.
+- *Movement.* Resting objects, 90th percentile: 6.0 to 0.0 mm a step. Image step at the 90th percentile 14.7 to 16.6 px (worse; not broken down by object).
+- *Rack size.* The rack's mesh draws 11 to 17% wider than its mask on frames that show it whole. The one-way test cannot object to a mesh that is too big.
+- *Other objects as occluders (`object_mask_fit.py --others_occlude 1`):* tried against 0 on the cleaned masks, then the rest step. Centres 142, 254, 218 mm with it and 149, 238, 218 without (clothespin, rack, box). No gain shown, so the default is 0 and the final video uses 0. The box was fixed by the rest step, not by this.
+- *An earlier version of repair 2 was wrong* and is not kept: "at this place and somewhere else at once" also cut the clothespin where it lay on the box and the tube while it was held still, because a long object's far end counts as "somewhere else".
+
+**Still wrong on this clip.**
+- The tube while held (frames 318 to 397) has no pose: the fitted one sat across the fingers, off its mask, and is now removed instead of drawn. Its start poses come from the tracker run on the old masks.
+- The tube's points bunch at the picture's top edge on a few frames where only its tip shows (around frames 180 and 690).
+- The flask, the lamp cap and the test tube's contents are not objects: nothing handles them directly.
+
+**Not done.** Only this clip was run. `clean_tracks.py` takes about 10 minutes on it (one SAM 2 pass per resting place judged and per re-seed). Meshes and start poses were not remade from the cleaned masks. Thresholds (70% inside, 60 frames, 15% outside, 4 cm) were set on this clip.
+
+### Objects turned the way their masks show them (5 Dec): `pipeline/obj_shape_match.py`
+
+**Why (the user, scene 3).** At the first grasp the tube's points lie flat while the tube stands in the rack; while it is held it was not drawn at all (previous section). The user's plan: the masks are there for every frame, so put the points where the mask's shape says; for hidden parts, use the frames before and after and what the object is moving with.
+
+**Cause.** The mask fit keeps an object's direction near the pose estimator's guess and only moves and resizes it. For the glass tube that guess is wrong and nothing corrected it.
+
+**What it does (Proposed, not in the runner).** Before `object_mask_fit.py`. On every frame with a mask the mesh is drawn at 120 directions times 4 turns about its long axis; the score is the overlap of drawn outline and mask, with drawn pixels under a hand or another object not counted against it. A frame takes the best direction only if it clearly beats the start pose. An object whose start poses already draw its masks is not touched. 32 s on this clip.
+- **First run, wrong:** every object was matched. The rack and the box were already fine, an outline alone can match them turned the wrong way, and the rack came out 3.9 times too big with its centre 345 mm off (238 before). The gate on already-good objects was added after that.
+- The fit after it runs with `--others_occlude 1`, so the tube's points under the rack or the clothespin are not counted against it.
+- `obj_rest_pose.py --before_first 1` (new) is meant to carry an object's first pose back to frame 0, riding with the object that hides it. **It did nothing on this clip:** the tube already has a (poor) pose at frame 0 from a sliver of mask seen through the rack, so there is no "before the first pose". Not fixed.
+
+**Result on the clip [bench: one clip, the one it was built on].**
+- Outline overlap with the mask, start pose to best direction (median): tube 0.42 to 0.61 (turned on 329 of 506 masked frames), clothespin 0.61 to 0.86 (549 of 773). Rack 0.82 and box 0.77: left alone.
+- Tube frames whose pose its own mask speaks against: 104 to 7. Tube frames with a pose: 444 to 568. Tube centre against truth 593 to 350 mm; clothespin 149 to 138; rack 238 to 234; box 218 to 216.
+- Frames cut from the video. 160, 180, 200: the tube's points stand upright at its tip and along it as it leaves the rack. 240, 290, 330, 380: points along the tube, both sides of the clothespin at 380. 690: tube upright at the rack.
+- The tube's mesh is now 1.52 times its made size (it was 1.04): the size step grew it to its masks.
+
+**Still wrong.** The tube is not drawn in the rack before frame 150. The clothespin is one rigid piece: it does not open when the hand squeezes it (asked for by the user, not built). The tube's points are a block wider than the tube.
+
+### A hinged object opens with its mask (6 Dec): `pipeline/obj_hinge.py`
+
+**Why (the user, scene 3).** The wooden clamp (called the clothespin above) is squeezed open twice, to take the tube and to let it go, and was drawn as one rigid piece.
+
+**What it takes.** Three things: the mesh split into two parts at a hinge, one opening angle per frame, and an overlay that draws the lever turned by that angle. A fourth turned out to be needed first: the clamp's pose was end for end on most held frames, and an open shape cannot be laid on a mask from the wrong end.
+
+**What it does (Proposed, not in the runner).** Last step, after `obj_drop_arms.py`.
+- **Hinge from the mesh.** The points are viewed from the side, turned about the long axis until the most empty space shows inside the outline. A gap that is wide at one end and narrow at the other is the wedge between two arms; its narrow end is the pivot. The clamp: lever 1,478 of 4,000 points, pivot 31 mm from the middle, wedge 25° [bench]. The tube has no such gap and stays rigid; the rack and the box are not long enough to be tried.
+- **Angle from the mask.** Per frame the two parts are drawn filled, at full picture size, and nudged to the mask: first shut, each of the four ways round; then with the angle free. A frame reads as open only if the open drawing beats the best shut one, the gap it leaves between the jaws is see-through in the picture, and both jaws lie on the clamp's own mask.
+- **Over time.** An opening needs 3 readings close together; gaps of up to 10 frames between readings are filled; everything else is 0. Hidden jaws are drawn shut, never guessed open.
+- **Which way round.** A shut clamp draws nearly the same turned end for end, so the mask cannot say. Each fitted frame keeps its best shut pose all four ways round; one is picked per frame so the clamp does not turn over between frames, and the frames read as open fix which end is the jaw. Stretches where the clamp keeps one pose are turned as a whole.
+- New fields in the poses file: `joint_part`, `joint_point`, `joint_axis`, `joint_angle`, `joint_read`. `render_chain.py` and `obj_sheet.py` draw the lever turned (orange in the video). `render_chain.py` now writes H.264.
+
+**Three first tries that failed, and why.**
+- The comparison window was sized to hold the whole clamp and shrunk to 320 px, which made the jaw gap about 6 px; no opening beat the shut drawing. Now a window round the mask at full size.
+- With the pose the wrong way round the open shape cannot line up. Hence the four ways round.
+- Every pixel under a hand or another object's mask was excused, 68% of the window on the squeeze frames, so the shut drawing was never penalised for covering the gap where the rack shows through. Now an object whose centre is 5 cm or more behind the clamp does not excuse.
+
+**Result on the clip [bench: one clip, the one it was built on].** Truth has the clamp as two parts (`O02@0203@00001`, `@00002`); the angle between them is the check. The fit reads no truth, but two settings were chosen with it in view: the both-jaws-on-the-mask test was added after a false opening on 855 to 857, and the depth range (the fit may move the clamp 15% nearer or farther, not 3%) was picked on the direction error (centre 157 against 150 mm). The gain, angle and gap thresholds were set before the angle was compared.
+- **First squeeze: read.** Drawn open on frames 332 to 348, up to 14°; truth is 15 to 18° on 335 to 360. It closes about 12 frames early: from about 350 the see-through test fails. Likely cause, not checked: the tube is between the jaws by then.
+- **Second squeeze (truth 14 to 20° on about 725 to 775): not read.** On 724 to 752 one jaw is under the left hand. On 756 to 772 the open drawing beats the shut one by 0.06 to 0.08 at 10 to 15°, but the see-through test fails (2 to 15 px, 25 needed). First written here as "SAM 2's mask has the gap filled in": wrong, see the picture test below. The jaws open towards the camera there, one in front of the other, and no background shows between them.
+- **The hold in between (truth about 7.5°, the tube's width): not read**, drawn shut.
+- Truth open 10° or more on 95 frames: drawn open on 17 of them. Truth shut on 439 frames: drawn open on 0. Mean angle error over the clip 4.6° against 4.8° for always shut, so the gain is the first squeeze and no more.
+- **Which way round.** Jaw direction against truth: wrong way round (over 90°) on 446 of 799 posed frames before, 98 after; median error 118° to 23°. What is left: about 620, 800 to 830, and from 930 on (the clamp lying on the box at the end, 104 to 118°).
+- **Not better:** centre against truth 148 to 157 mm (median). **Worse:** the clamp shakes more, the second difference of object centres in the world, 90th percentile over all objects, 6.9 to 20.1 mm per step² with the poses averaged over 5 frames (34.6 without); each frame is fitted on its own.
+- Frames looked at (sheets): shut on 140, 200, 300, 326, 330, 354, 360, 370, 400, 450, 640, 700, 745, 755, 765, 850; an open V on the mask on 334, 338, 340, 342, 346, 350, the handle running into the holding hand. From the video file itself, every second frame 326 to 356 and every fourth 698 to 758: the V is there on 332 to 348, and the clamp does not turn over in either stretch. 745 to 765 and 354 to 360 are drawn shut where truth is open (16 to 20° and 13 to 16°): wrong.
+
+**Limits.** Which arm is the lever is taken from the mesh (the arm that does not run on into the handle) and the mesh is ambiguous there; the other choice read the same squeeze (335 to 349) in a run made before the which-way-round step and the smoothing were added; not rerun on the final code. The mesh is one made-up view of the clamp, thicker than the real one. One clip, one hinged object.
+
+**Three other sources for the angle, tested and not built (6 Dec): `pipeline/analysis/hinge_other_sources.py`, `hinge_picture_test.py`.** Both were tested against truth before any pipeline code was written. Truth scored them; nothing was calibrated on it. [bench: one clip]
+- **The holding hand's squeeze (the user's pick from two I offered untested).** Thumb tip to a fingertip on the holding hand, a line fitted on the frames the mask reads (16 open, 21 shut just before), applied to every held frame.
+
+  | Frames | Truth | Clip's hand track reads | Truth hand joints read (upper bound) |
+  |---|---|---|---|
+  | First squeeze, 332 to 367 | 16.0° | 7.9° | 12.2° |
+  | Release squeeze, 705 to 776 | 15.0° | 3.4° | 5.0° |
+  | The hold between | 7.5° | 2.3° | 5.1° |
+  | After the release | 2.3° | 0.6° | 16.9° |
+
+  It reads the squeeze it was calibrated on and not the release, and a perfect hand track would not fix that: with the truth's own joints it reads 5° at the release and 17° after the clamp is let go. The hand squeezes with a different grip the second time, so a line fitted on one squeeze measures that grip, not the jaws. The thumb-to-fingertip family was picked after looking at which joint distances follow the truth angle on this clip, so even this is the favourable case. Closed.
+- **The tube in the jaws.** When the tube's mask stops touching the clamp's, the jaws must have opened. The masks part at frame 709; truth's release opening runs 705 to 776 and is widest (20°) at frame 746. The masks part 37 frames before the widest point and 67 before the jaws shut because the tube's mask shrinks as it goes behind the hand and into the rack (1,468 to 484 px in 20 frames), not because the jaws let go. It does not time the release. Not built.
+- **The picture itself (the user asked for the test).** The idea was that the gap is in the picture and the mask has it filled in. It is not.
+  - Colour test: the clamp's colours from inside its mask, the background's from a ring round it; a pixel inside the mask nearer the background's colours counts as gap. It can see a gap when there is one: on the frames the mask reads as open, 90% of the pixels between the jaws are called background.
+  - On the missed release with both jaws on the mask (36 frames): 48 background-coloured pixels inside a 2,500 px mask (median), against 27 of 2,249 on held frames where truth is shut. No gap to find. Looking at 756 to 772 enlarged: the upper jaw stands in front of the lower one, with a darker seam between and no background.
+  - So the mask is right, and what is left on those frames is the outline alone. Dropping the see-through test and keeping the others (same thresholds) reads 23 of the 59 release frames, and also reads 40 of 439 truth-shut frames as open (277 to 285, 786 to 791, 819 to 878). Raising the gain to 0.07 removes the false ones and the release with them (1 of 59). In between (gain 0.05, 8 readings): 20 of 59 and 10 false, mean error 4.4° against 4.7°, a setting picked on truth on one clip. Not built.
+- **Where that leaves the release.** On 724 to 752 a jaw is hidden. On 756 to 772 the opening faces the camera and only changes the outline by as much as the fit's own noise on other frames. Not tested: a truer mesh (this one is one made-up view and thicker than the clamp), which is what the outline test leans on; timing the release from when the clamp moves off while the tube stays.
+- **Principle.** Test a candidate with a short script before offering it as an option. I offered the hand squeeze as my pick with no test behind it; twenty lines against truth would have shown it does not carry over from one squeeze to the next. The same goes for a cause: "the mask has the gap filled in" was said from a glance at a small frame, and an enlarged crop showed there is no gap.
+
+### Clear glass: the seed for the masks, the rack and the hand for the distance (6 Dec): `reseed_see_through.py`, `obj_see_through.py`
+
+**Why (the user, scene 3).** The glass is barely visible to the pipeline. Asked for: raise the contrast of the video before the pipeline runs, and draw the final overlay on the original. And the test tube's first and last positions, standing in the rack, are wrong: drawn far too small; the depth model should place it relative to the rack and keep it the right way up.
+
+**What was wrong, measured first [bench: one clip].**
+- In the rack the tube had a pose on 8 of the first 151 frames and 63 of the last 286, and those were 1.8 to 3.1 times too far: its mask there is a sliver, and the fit shrank the whole tube into the sliver by pushing it away.
+- Carried, it was 2.2 times too far. Metric3D reads through the glass: depth at the held tube is 1.87 of true, at the rack 1.25. The size step turned that into a tube 1.52 times too big.
+
+**Contrast: tested per stage, then end to end. Not used.** `enhance_contrast.py` writes a boosted copy of the frames (CLAHE on lightness); two settings tried, mild (clip 3) and strong (clip 8 plus sharpening). The overlay is drawn on the original either way.
+- **SAM 2** (`box/components/sam2/contrast_test.py`, the tube's track against the truth tube's outline). Share of frames with a mask, clip start in the rack / carried / clip end in the rack:
+
+  | SAM 2 seeded on | Original frames | Mild boost | Strong boost |
+  |---|---|---|---|
+  | a held frame | 7% / 99% / 59% | 3% / 93% / 14% | 1% / 83% / 0% |
+  | the tube's first sighting, in the rack | 40% / 100% / 99% | 100% / 97% / 88% | not run |
+  | both | 37% / 100% / 68% | 99% / 100% / 14% | not run |
+
+  The cleaned track as it was: 7% / 81% / 14%. **The seed is what matters.** Seeded on a held frame SAM 2 never finds the tube in the rack on any copy (on the original, 94% of what it marks at the end is away from the tube). Seeded where the tube stands in the rack it carries through. With that seed the mild boost holds more frames at the start (100% against 40%) and fewer at the end; the strong boost is worse everywhere.
+- **Metric3D** on the boosted copy, every 10th frame, depth / true at the truth outline: held tube 1.92 against 1.87 (it reads through the glass either way); over the first 150 frames the rack 1.75 against 1.32 and the flask 2.26 against 1.33 (13 to 16 frames each); the rest unchanged. Worse, never better.
+- **End to end**, the whole object chain on SAM 2 masks from each copy, same seed:
+
+  | Tube | Original frames | Mild boost |
+  |---|---|---|
+  | Rack slot found, start and end | 119 and 118 mm from the rack's middle | 117 and 117 mm |
+  | Pose on, of 1,031 frames | 1,029 | 933 |
+  | Pose on, frames 320 to 400 (the clamp takes it) | 81 of 81 | 42 of 81 |
+  | Centre error, all frames | 93 mm | 135 mm |
+
+  The pin needs only enough frames to agree on a slot, which the original gives; and on the boosted masks half the poses on 320 to 400 are lost (on frame 340 that mask is in two pieces round the hand; whether that is the cause was not checked). So `reseed_see_through.py` runs on the original frames, and the boosted copy is used by nothing. One clip, two settings.
+
+**`reseed_see_through.py` (Proposed).** Follows a see-through object again with SAM 2, seeded on its own mask at its first sighting. Tube track: a mask on 549 to 932 of 1,031 frames. The seed rule was chosen on this clip with truth in view.
+
+**Which object is see-through, without truth.** On frames with a hand at it, the depth inside its mask is the same as in a ring round it: tube 0.95, clamp 0.70. Only objects that are carried about are tested; the first run flagged the rack (0.94) and the box (0.96), which read the same as the table they stand on.
+
+**`obj_see_through.py` (Proposed), and two changes to `object_mask_fit.py`.**
+1. **In the rack: one upright pose fixed to the rack.** The rack's own frame comes from its mesh (long axis; upright axis = its short axis nearest the run's gravity estimate; base). The slot is where the ray through the tube's mask cuts the rack's upright middle plane. The tube stands upright on the rack's base at the slot most frames agree on, for every frame from the clip's start until it is seen leaving and from its return to the end, masked or not. Those frames are blanked for the fits.
+2. **Size: the mesh's own.** The mask fit holds a see-through object at size 1 and ignores the depth map for it.
+3. **Carried: the holding hand's distance.** The five hand joints drawing nearest the tube's mask (or nearest the clamp's when the tube is in its jaws), from the mask-sized hands, give the distance the fit holds the tube to. Tested before building: 1.13 of true (1.03 to 1.23) against 2.22.
+
+**Versions that failed first.**
+- In the rack, direction from the first held frames and the top of the mesh on the top of the mask: the tube lay sideways at the start, and only frames 0 to 35 agreed, because on the first frames the picture's edge cuts the tube and the "top of the mask" was the frame border.
+- Upright, top on the top of the mask: 2 px from the mask, and wrong. Drawn against truth, the sliver is the middle of the tube (the glass shows where wood is behind it), so the tube hung through the rack's base.
+- With the tube masked in the rack, the size step's one factor for the object fell from 1.52 to 0.78 and the carried frames got worse. Hence the blanking.
+- The hand's distance applied after the fit: right in 3D, but the drawing swelled to twice its mask. It goes into the fit instead.
+
+**Result against truth [bench: one clip, the one it was built on]** (`pipeline/analysis/obj_vs_truth_spans.py`, before = the poses at the end of the hinge work):
+
+| Frames | | Pose on | Centre error | Distance / true | Offset from the rack against truth's |
+|---|---|---|---|---|---|
+| 0 to 150, in the rack | before | 8 of 151 | 575 mm | 1.83 | 338 mm |
+| | after | 151 of 151 | 184 mm | 1.31 | 79 mm |
+| 151 to 744, carried | before | 497 of 594 | 359 mm | 2.20 | |
+| | after | 592 of 594 | 61 mm | 1.08 | |
+| 745 to 1,030, in the rack | before | 63 of 286 | 1,171 mm | 3.13 | 975 mm |
+| | after | 286 of 286 | 181 mm | 1.31 | 79 mm |
+| all | before | 568 of 1,031 | 367 mm | 2.23 | |
+| | after | 1,029 of 1,031 | 93 mm | 1.22 | |
+
+- Start and end give the same slot from separate frames.
+- The 18 cm left in the rack is the rack's own depth error (it is posed 1.36 times too far, and the tube with it). Relative to the rack the tube is 79 mm off. Drawn against truth on frames 0, 120, 950, 1020: the right slot and upright, but about a third of its length too low. It is stood on the lowest points of the rack's mesh; the real tube rests on top of the base board.
+- All objects, centre (3 scored): 238 to 185 mm.
+- The clamp changed too, cause not checked: wrong way round on 98 to 22 of 799 frames (median direction error 23 to 28°); it still opens on 334 to 349 with 0 false openings.
+- Frames looked at in the video file: upright in the rack on 0, 60, 120, 150, 740, 760, 800, 1020; along the tube on 200, 250, 300, 340, 360, 400, 480, 640, 700.
+
+**Still wrong.**
+- In the rack the tube was about a third of its length too low; fixed below (the height now comes from the grasp).
+- 160 to 180: the hand is pulling the tube out and it is drawn above the rack a little early and small.
+- Frames 490 to 498 and 505 to 513 have no tube: it has no mask there (it is at the top edge of the picture, mostly out of view). On 499 to 504 it is drawn by the flask; the true tube is there too, at the picture's edge.
+
+**Carried into the rack: it cannot stand there before it is let go (6 Dec, the user: at the end it is drawn as if already inserted; it is grasped, so it has to follow what grasps it).** `obj_see_through.py`, `lowered_in()` (Proposed) [bench: one clip].
+- **What the fault was.** Not timing: truth has the tube within 7 mm of its final spot from frame 745, which is when it was pinned. It was drawn about a third of its length too low (stood on the bottom of the rack's mesh), so while the clamp still held its top it looked as if it had dropped out of the jaws; and frames 717 to 744 had no tube at all.
+- **Rule.** The tube was last touched by the clamp, and the right hand holds the clamp. It does not stand in the rack before the frame that hand is lowest (742; truth seats it at about 745), searched up to the frame the clamp's mask leaves the rack's (782). From its last fitted pose (716) to that frame it moves evenly to the standing pose.
+- **Height from the grasp.** Over 716 to 742 the jaws move 18 px in the picture (camera motion taken out), so the tube ends 18 px from where it was last fitted; the standing pose is slid along the rack's upright axis to meet that: +54 mm. The start of the clip is the same slot, so it gets the same height.
+- **Two ways of following dropped.** Carrying the tube in the hand's palm frame swung it sideways (a small error in the hand's turn is large 25 cm away, at the jaws), though it gave the same +54 mm. Holding the grip point on the tube's axis at the jaws gave +12 mm with 40 px left over: the standing pose is to the side of the jaws there, so that rule did not set the height.
+- **Against truth:** in the rack the centre error goes 184 to 159 mm (start) and 181 to 156 (end); drawn against truth on 0, 120, 742, 760, 950 the tube now overlaps the true one, a little low and to the left. Frames 717 to 742: a pose on 26 of 26 (centre error 78 mm). Tube posed on 1,013 of 1,031 frames. All objects, centre: 164 mm (3 scored).
+- Frames looked at in the video file, 690 to 800 every 6 to 10: upright in the jaws to 740, standing from 746, no blank frames and no jump.
+
+**Its tilt in 3D: upright by gravity, and the lean towards the camera (6 Dec, the user: "there's still that tilt between the test tube and the ground truth, and this will break if you retarget on sim").** `obj_see_through.py`, `lean()` (Proposed); `pipeline/analysis/obj_axis_vs_truth.py` [bench: one clip].
+- **Measured first, and it was worse than the overlay showed.** The tube's axis against truth in 3D: 13 to 14° in the rack, 32 to 34° in the hand and the clamp, 66° on the way to the rack. In the picture the same frames are only 5 to 16° off. The rest is lean towards or away from the camera, which an overlay does not show.
+- **Three causes, three fixes.**
+  - **In the rack** the tube stood along the rack's own upright axis, and the rack as posed is 19° off gravity. Now it stands against gravity (the run's estimate, 5 to 6° from the true tube), on a line through its masks in the rack.
+  - **Which way it leans.** A stick leaning 35° towards the camera draws the same as one leaning 35° away, and on 600 to 716 the fit had the wrong one (66° off; its mirror is 21°). Each carried frame gets both candidates. The rack frames are upright; the end nearer the camera draws wider, so the slope of the mask's width along the tube votes on each frame; the choice over time turns the axis least, votes counted.
+  - **How far it leans.** Foreshortening: at the hand's distance the tube would span a known length across the view; the mask's reach from the jaws, over that side's share of the tube, is the sine of its angle to the view ray.
+- **Tested before building, each against truth:** the mirror explains 600 to 716 (66° to 21°) but not the open carry (the better of the two per frame is still 30°: the size is wrong too); foreshortening gives the angle to 8 to 11° (median error); the width vote is right on 85% of hand-held frames, 77% and 60% in the clamp.
+- **Versions that failed.** Continuity alone, without the vote, put 375 to 500 on the wrong side (32° to 74°): where the tube swings through the picture plane the two candidates meet and the path changes sides for free. The tube's angle to the clamp as a vote: right on 25% of those frames (the clamp's own lean is no better known); dropped. Standing the upright tube from its foot on the rack's base: 3 cm off its masks, because the rack's base is where the tilted rack pose puts it; it now passes through the masks.
+- **Result against truth, tube axis off truth in 3D (median, 90th percentile):**
+
+  | Frames | Before | After | Centre off along the tube, px |
+  |---|---|---|---|
+  | 0 to 150, in the rack | 13.0° (13.1) | 6.2° (6.4) | 18 to 2 |
+  | 151 to 374, in the hand | 33.9° (64.3) | 23.9° (35.9) | 14 to 20 |
+  | 375 to 500, in the clamp | 32.4° (84.4) | 9.8° (22.2) | 62 to 4 |
+  | 600 to 716, in the clamp, to the rack | 65.8° (72.7) | 12.9° (54.3) | 58 to 11 |
+  | 717 to 742, lowered in | 28.7° (55.5) | 7.2° (12.5) | 27 to 7 |
+  | 743 to 1,030, in the rack | 14.4° (20.3) | 4.9° (5.5) | 19 to 3 |
+
+  "Before" is the poses before this and the along-its-length fix below. In the rack the tube's centre error is 136 and 132 mm (was 154 and 150); all objects 152 mm (3 scored). The clamp still opens on 332 to 349.
+- **Still wrong.** In the hand (151 to 374) the axis is 24° off: there are no jaws there, so no foreshortening reading; the size of the lean is the fit's. On 600 to 716 one frame in ten is still over 54° off. The rack floor of 5 to 6° is the gravity estimate against a tube that leans in its slot.
+- **For the sim.** The overlay cannot be the check for 3D; the axis angle against truth is. And these angles are for the tube only: the clamp's own lean has not been measured this way (its direction error is 27° median) and the rack is posed 19° off gravity.
+- **Principle.** A picture checks two of an object's three dimensions. A result that will be used in 3D is scored in 3D, or it is not checked.
+
+**Along its own length: the grip of what carries it (6 Dec, the user, with a screenshot of the insertion: "still drawn too low and drawn too long").** `obj_see_through.py`, `along_axis()` (Proposed) [bench: one clip].
+- **Measured first.** Truth agrees: on the clamp frames the tube's centre was about 60 px too far down its own axis (63 px on 375 to 500, 58 on 600 to 716). The real tube is gripped near its middle and stands out above the jaws, mostly out of the top of the picture; ours hung below them. "Too long" was the same error seen at the bottom end: the mesh is 158 mm against 149, 6% long.
+- **Why.** The tube's mask is patches of glass, so the fit can slide the tube along itself without cost.
+- **Rule.** The clamp grips the tube at one point for as long as it carries it. Where that point is along the tube comes from the masks: the mask is never past the tube's end, so the farthest it ever reaches from the jaws on a side (90th percentile over the frames where that mask end has nothing at it) is that end. The jaws are the far end of the clamp's mask from the hand holding it; a frame where a hand is at the jaws gives no reading and takes its neighbour's. Grip: 9 mm from the tube's middle. On every frame the clamp carries the tube, that point is put at the jaws, moving the tube in the picture at its own distance.
+- **Versions that failed.** (1) The median of "one mask end free" frames as the grip: 29 mm off the middle, tube still 30 px low; a free mask end is often short of the tube's end. (2) Sliding along the axis in 3D: the distance went from 1.01 to 0.84 of true, because which way the axis leans towards the camera is the fit's weakest part. (3) Applying the one-free-end reading to hand-held frames: 3D centre 62 to 98 mm.
+- **Standing height in the rack.** The grasp now puts the tube 114 mm above the rack's base; that leaves its masks in the rack almost off it. The slide is cut back to the most that keeps half of those masks on the tube: +76 mm. Three settings tried with truth in view (90%: +56 mm, tube 22 px low; none: +114, 34 px high; 50%: 3 px). The masks in the rack overlap the true tube only 0.2 to 0.3, which is why they get half a say.
+- **Against truth, centre off along the true tube (px, median):**
+
+  | Frames | Before | After |
+  |---|---|---|
+  | 0 to 150, in the rack | 17 | 3 |
+  | 151 to 374, in the hand | 14 | 19 |
+  | 375 to 500, in the clamp | 63 | 4 |
+  | 600 to 716, in the clamp | 58 | 11 |
+  | 717 to 742, lowered in | 27 | 7 |
+  | 743 to 800, in the rack | 24 | 3 |
+
+  3D centre error is unchanged within a few mm on every stretch (it is set by the distance, not by this). The hand-held stretch is 5 px worse: the clamp's frames start at 336, while the hand still has the tube. Drawn against truth (`outputs/jitter/tube_vs_truth_insertion.jpg`) on 120, 440, 700, 708, 716, 742, 770, 950: on the true tube, about 7 px to the side and 10 px low on 700 to 716.
+
+**The tube drew 2.17 times too wide: diagnosed, then fixed (6 Dec, the user: "it looks too wide", then a screenshot of its points spread over the flask behind it).** `pipeline/analysis/obj_width_diag.py` [bench: one clip]. Two separate faults.
+- **The mesh's shape.** The mesh was 157 by 37 mm; the tube is 147 by 16. Drawn 59 px wide against 28 for the truth outline (median, 585 carried frames).
+  - Not the distance it is posed at: 1.08 of true, which draws it 7% narrower. 2.35 x 0.93 = 2.18, all of the 2.17.
+  - Not shake across frames (the user's second guess): the mesh is made from one frame (225), and on carried frames the masks are 0.95 of the truth outline's width.
+  - On frame 225 the mask given to SAM 3D covers the bottom quarter of the tube (70 of 275 px), 0.70 of its width there; the depth map reads 0.63 m against a true 0.29, 2.19 times too far through the glass; and SAM 3D made the mesh 1.5 times wider than even that. 0.70 x 2.19 x 1.5 = 2.3. The length came out right by accident (a quarter, times 2.19, times SAM 3D's lengthening).
+  - **Fix (Proposed):** `obj_see_through.py --mode frames --out_points`. The width is measured where it can be: the mask's area over its length on carried frames with a long one-piece mask, in metres at the holding hand's distance. 15 mm (14 to 16 over 143 frames; truth 16). The mesh's points are squeezed across the long axis by 0.42 and written to `obj_points_glass.npz`, which the rest of the chain reads. Drawn width now 26 px against 30 for truth (0.85).
+- **The mask spilled onto the flask.** Re-seeding the tube's track threw away `clean_tracks.py`'s cut of the flask ("a look-alike that was already there"). On the new track 9% of the carried mask pixels were on the true flask, over 30% of the mask on 41 frames (443 to 505), and the fit spread the tube over both. The old cleaned track had 0%, and so did the track on boosted frames: a point for the boost the end-to-end score did not show.
+  - **Fix:** the chain runs `clean_tracks.py --reseed 0` on the fresh track; it cuts the flask on frames 399 to 498. The user's suggestion was to tell the two apart by depth; the depth map cannot (both are glass and read as the table behind them), but the flask standing still in the world while the tube moves can.
+- **After both, against truth:** carried frames centre error 61 to 60 mm, pose on 592 to 548 of 594 (the 46 lost are those listed above); in the rack unchanged. Frames looked at in the video file: a thin tube inside its outline on 250, 300, 340, 400, 440, 460, 480, 640, 700; nothing on the flask on 440 to 480.
+- The step needs poses from an earlier pass to know which objects stand still; it is not in the runner.
+- One clip, one tube. The flask is glass too and is not an object (nobody touches it).
+
+**Leads this turned up, not built.**
+- **The table plane for resting objects' depth.** As posed on frame 60, the rack spans about 12 cm below to 13 cm above the run's own table plane (the plane's sign taken from which reading puts the rack near it): what is placed 1.3 times too far ends up under the table. A resting object's base on that plane would give its distance without the depth map.
+- **The hand's distance for solid held objects too.** The clamp is 1.41 times too far, the hand that holds it 1.13.
+- The black box reads 1.98 times too far.
+
+**Principles.**
+- When a thing cannot be measured directly, measure what it is attached to. Glass gives no depth; the hand holding it and the rack it stands in do.
+- A fix proposed for the whole pipeline is tested per stage, and then end to end. Contrast helped one stage's own score and harmed another's; end to end it lost. The stage score (frames with a mask) was not what the result needed.
+- A check built from the same evidence as the fit agrees with it by construction (the tube's top on the mask's top, 2 px). Use evidence the fit did not see.
 
 ## 5. Who does what
 

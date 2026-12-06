@@ -4,6 +4,70 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-05 (objects): X-Ray rebuild. Four object faults on scene 3, and one cause behind three of them
+
+**The issue (the user, from the overlay of 03 A007 847b).** Rack outline wrong at the start; black box only half covered at frame 136; a cube floating by the hand; a cube on the flask.
+
+**What it was.**
+- The object finder seeds SAM 2 with the hand-object detector's mask, and those masks are sloppy. The rack's seed took in a patch of cloth. One seed was the tube and the black box together: that track is the box, then the tube, and its mesh is a cube. Three of the four faults.
+- The step that drops duplicate tracks kept the cube and dropped the track with the tube-shaped mesh.
+- SAM 2 cannot tell the glass tube from the glass flask. When the tube leaves the picture its mask sits on the flask.
+- The box's mask halves whenever the sleeve or a hand is over it, and the fit follows the mask, so a box that never moves wanders 5 cm.
+
+**What was tried.**
+- *Seed SAM 2 on the flask and subtract that track from the tube's.* Did not work: the flask's track follows the tube whenever the flask is out of view. Same confusion, both directions.
+- *Carry the flask's place between frames through depth and the camera path.* Works: 73 to 80% overlap 500 frames later. So "it was already there before the tube arrived" can be tested.
+- *First rule for that: at the place and somewhere else at once.* Wrong. It cut the clothespin where it lay on the box and the tube while held still; a long object's far end is "somewhere else".
+- *Second rule: the thing at that place was there 60 frames or more before the track got there.* Cuts the flask (64 frames of evidence) and nothing else.
+- *Treating other objects as occluders in the fit* did not fix the box on its own. The cause was the sleeve, which is in no mask.
+- *One pose while it explains the masks, judged one way only.* An occluder can take mask away but cannot add it, so only mask outside the drawn object counts against a pose. The rack and the box come out as one pose each for the whole clip.
+
+**Result [bench: one clip, the one it was built on].** The four faults are gone on the frames checked in the final video (10, 136, 230, 380, 480, 600, 628, 690, 840). Resting objects no longer move (6.0 to 0.0 mm a step at the 90th percentile). Centres against truth did not move per object (clothespin 149, rack 238, box 218 mm): the scale is still the depth model's.
+
+**A review caught two things.** With the cube gone, the tube's own points were the thing floating by the fingers (frames 318 to 397): a sweep over every frame now removes a pose that more than half its mask lies outside of, so the tube is not drawn there instead of drawn wrong. And treating other objects as occluders, which I had made the default, showed no gain when run by itself, so it is off.
+
+**Still wrong.** The held tube has no pose on frames 318 to 397. The rack's mesh draws 11 to 17% too wide. Only this clip was run; the thresholds were set on it.
+
+**Later the same day: the tube lying flat (the user).** At the first grasp the tube's points lay flat though the tube stands in the rack. I started explaining a four-step fix; the user cut it short: "you have the masks, can you not plot the points that match that shape?" Right. The fit never questioned the pose estimator's direction. `obj_shape_match.py` tries the mesh at 480 orientations per frame and keeps the one whose outline fits the mask. First run matched every object and broke the rack (3.9 times too big): an outline alone can match a box or a rack turned the wrong way. Now only objects whose poses do not already draw their masks are touched. Tube: upright at the grasp, drawn while held, 104 frames contradicting its mask down to 7. Not done: the tube in the rack before the grasp (the carry-back I wrote found nothing to do, because a bad pose already exists at frame 0), and the clothespin opening.
+
+**Principle.** When evidence can only be lost one way, test one way. A mask can be hidden but not invented, so "the mask fits inside the object" is a fair test and "the object fits inside the mask" is not.
+
+---
+
+## 2026-12-05 (depth model): X-Ray rebuild. Decision: stay with Metric3D, and why that is not the same as "most accurate"
+
+**Decided by the user:** keep Metric3D as the depth model and move on to object detection. Hand distance keeps coming from the mask and the known hand shape (`hand_mask_size.py`); the depth-then-size step (`hand_depth_scale.py`) stays off.
+
+**What was compared [bench: 16 OakInk2 clips, one lab setup; objects on the 12 clips with truth-prompted masks].** Metric3D, MoGe-2, UniDepthV2 and Depth Pro, each given the true camera. MoGe-2 and UniDepthV2 are out: worse than Metric3D at the hands and at the objects. The real choice is Metric3D against Depth Pro.
+
+| | Metric3D | Depth Pro |
+|---|---|---|
+| Depth / true at the hands, median clip (range) | 1.28 (0.89 to 1.48) | 1.16 (0.93 to 1.54) |
+| Depth / true at the objects, typical error per clip | 17% | 11% |
+| ... worst clip | 1.34 | 1.56 |
+| ... clips within 10% of true | 3 of 12 | 4 of 12 |
+| Same, after dividing by the hand's size factor: typical error | 5% | 9% |
+| ... worst clip | 1.21 | 1.48 |
+| ... clips within 10% of true | 11 of 12 | 9 of 12 |
+| Hand error if hand distance is taken from it (78 mm without) | 113 mm | 89 mm |
+
+"Typical error" is the median over clips of how far the per-clip ratio is from 1 [calc from the bench ratios].
+
+**The logic.**
+1. *Used raw, Depth Pro is a little better, and it does not matter.* 11% against 17% at the objects, with a worse worst case. Both are far outside what a grasp needs, and 4 clips against 3 within 10% is inside the noise of 12 clips. Neither can be used raw.
+2. *So the scale has to come from somewhere else, and the hand of known shape is the best ruler we have* (1.05 to 1.20 of true on every clip, against 0.89 to 1.54 for the models).
+3. *Once the hand sets the scale, the question changes.* It is no longer "whose metres are right" but "whose error is one number for the whole frame", because one number is all a single ruler can fix. Metric3D's error is like that: where it is wrong at the objects it is wrong by about the same factor at the hands, so dividing by the hand's factor takes it from 17% to 5%. Depth Pro's is less so: on the three clips where it reads objects 1.4 to 1.6 too far it reads the hands only 1.15 to 1.54 too far, so the correction leaves 9%.
+4. *Metric3D is already in the chain.* HaWoR's camera path takes its scale from Metric3D, every clip has its depth on every frame, and the object meshes are sized from it. Swapping would mean rerunning all of that for a model that is worse after correction.
+
+**So: Metric3D, because its error is the kind that can be corrected, not because it is the most accurate.** The principle: when every option is wrong, pick the one whose error has the simplest shape.
+
+**What this does not settle.**
+- The hand correction is not applied to the objects yet. The 5% is a calculation from two measurements on different frames of each clip, not a pipeline result.
+- One dataset, one green-cloth lab, 480p. Depth Pro was run on every 2nd frame. Its frame-to-frame flicker, speed and licence were not checked.
+- All four models read these look-down tabletop views too far at the median clip. A depth sensor or stereo pair at capture is still the only thing on the list that would give distance directly.
+
+---
+
 ## 2026-12-05 (late night): X-Ray rebuild. Issue: the objects shake in the overlay
 
 **The issue (reported by the user).** In the overlay videos the reconstructed objects jitter from frame to frame, including objects that are lying still.
@@ -59,7 +123,11 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - *What came out of it anyway.* Turn the number round: divide the depth map by the factor (so the known hand sets the scale) and Metric3D at the objects goes from 0.83 to 1.34 to 0.91 to 1.21, within 7% on 10 of 12 clips. The hand is the better ruler. This is the scale the object meshes are waiting for.
 - *Not settled.* The dataset's hand truth says the hands are 5 to 20% nearer than both the mask-with-known-shape and Metric3D-relative-to-the-objects say. Two against one, but the two could share a cause. Drawn on one clip, the true joints run past the fingertips.
 - *Side result.* `hand_mask_size.py` on the 14 clips it was not built on: 91 to 67 mm on measured frames, better on 12, worse on 2.
-- *Blocked.* Trying other depth models (MoGe-2, Depth Pro, UniDepthV2) needs installs on the box, which the permission check stopped. Waiting on the user.
+- *Blocked, then cleared for one.* Installing other depth models on the box was stopped by the permission check; the user then said "just test MoGe-2".
+- *MoGe-2, same 16 clips [bench].* Worse than Metric3D: hands at 0.98 to 1.84 of true per clip (Metric3D 0.89 to 1.48), hand error after the step 78 to 188 mm, worse on 15. I first drew three frames where it looked right (0.96 to 1.08) while the clip number said 30% too far, and suspected my own call. It was neither: its scale swings inside a clip, right when the cup is in view, 30 to 60% too far over bare tabletop.
+- *The ruler lead survives a second model.* Divided by the hand's factor, MoGe-2 at the objects is 0.87 to 1.14 of true, like Metric3D. Two depth models, two different errors, one correction.
+- *Then Depth Pro and UniDepthV2 (the user: "can you try the other depth models") [bench, 16 clips, every 2nd frame].* Depth Pro is the best of the four (hands at 1.16 of true at the median clip, error after the step 78 to 89 mm) and still loses to the known hand on 13 clips. UniDepthV2: 1.31, 78 to 147. All four read these look-down tabletop scenes too far. Four models, same verdict: for hand distance, a hand of known size beats a depth model.
+- *One wrinkle.* Depth Pro's error at the objects on three clips (1.4 to 1.6) is not matched at the hands, so dividing by the hand's factor helps it less than the others.
 
 **Still open.** How right the pose is (within 20 mm on about 0% of frames), which the tracker inherits from its start and from the mesh size. Not in the runner yet.
 

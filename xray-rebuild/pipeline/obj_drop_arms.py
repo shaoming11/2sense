@@ -51,6 +51,7 @@ if a.need_mask > 0:                                              # no pose where
     T_ = min(P.shape[1], M.shape[1])
     for o in range(min(N, len(P))):
         has = M[o, :T_].reshape(T_, -1).sum(1) >= 200; near = np.convolve(has, np.ones(2 * a.need_mask + 1), "same") > 0
+        near |= out["pinned"][o, :T_] if "pinned" in out else False     # obj_rest_pose.py: frames before the first touch keep their pose without a mask
         hidden += int((~near & np.isfinite(P[o, :T_]).all((1, 2))).sum()); P[o, :T_][~near] = np.nan
     print("poses removed on %d object-frames with no mask within %d frames" % (hidden, a.need_mask))
 out["T_cam_obj"] = P

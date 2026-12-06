@@ -7,11 +7,12 @@ Drawn per frame:
           else the final clip's 21 joints with bones. Left blue and right orange = seen on this frame by the hand
           estimator; green = placed from a Hands23 box; yellow = grasp lock; magenta = filled by the motion prior
   objects the mesh's surface points at the stage 6.6 pose (cyan; obj_pose_fit.npz with its size factor when present,
-          else obj_pose_s6.npz), and the outline of the SAM 2 mask (blue)
+          else obj_pose_s6.npz), and the outline of the SAM 2 mask (blue). A hinged object (joint_* fields from
+          obj_hinge.py) is drawn with its lever turned by the frame's angle, the lever's points in orange
   arms    shoulder, elbow, wrist of the tied body (white lines)
   text    frame number and, per hand, whether any fingertip is labelled in contact
 """
-import argparse, json, os, sys
+import argparse, json, os, shutil, subprocess, sys
 import cv2, numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -27,8 +28,12 @@ lab = np.load(R + "/clip_final/stage5_labels.npz")["label"] if os.path.exists(R 
 pf = next((R + "/" + f for f in ("obj_pose_fit.npz", "obj_pose_s6.npz") if os.path.exists(R + "/" + f)), "")    # the mask-fitted poses when they exist
 P = np.load(pf)["T_cam_obj"] if pf else np.zeros((0, T, 4, 4))
 pts = np.load(R + "/obj_points.npz")["obj_points"][:, ::8] if os.path.exists(R + "/obj_points.npz") else []
+JA = None
 if pf and len(pts):
-    pts = pts * np.load(pf)["mesh_scale"][:len(pts), None, None]
+    zp = np.load(pf); pts = pts * zp["mesh_scale"][:len(pts), None, None]
+    if "joint_angle" in zp.files:                             # hinged objects: which points are the lever, the hinge line, the angle per frame
+        from obj_hinge import bend
+        JA = zp["joint_angle"]; jpart = zp["joint_part"][:, ::8]; jpt = zp["joint_point"] * zp["mesh_scale"][:, None]; jax = zp["joint_axis"]
 M = np.load(R + "/obj_masks_meshed.npz")["masks"] if os.path.exists(R + "/obj_masks_meshed.npz") else None
 con = np.load(R + "/contact_labels.npz")["contact"].any(2) if os.path.exists(R + "/contact_labels.npz") else None
 body = np.load(R + "/body_tied.npz")["joints"] if os.path.exists(R + "/body_tied.npz") else None
@@ -63,10 +68,11 @@ while True:
                 cs, _ = cv2.findContours(M[i, t].astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE); cv2.drawContours(img, cs, -1, (255, 80, 0), 1)
     for i in range(len(P)):
         if i < len(pts) and np.isfinite(P[i, t]).all():
-            uv, f = proj(pts[i] @ P[i, t, :3, :3].T + P[i, t, :3, 3])
-            for (u, v), g in zip(uv, f):
+            jointed = JA is not None and i < len(JA) and (jpart[i] == 1).any()
+            uv, f = proj((bend(pts[i], jpart[i], jpt[i], jax[i], JA[i, t]) if jointed else pts[i]) @ P[i, t, :3, :3].T + P[i, t, :3, 3])
+            for n, ((u, v), g) in enumerate(zip(uv, f)):
                 if g and 0 <= u < W and 0 <= v < H:
-                    cv2.circle(img, (int(u), int(v)), 1, (255, 255, 0), -1)
+                    cv2.circle(img, (int(u), int(v)), 1, (0, 165, 255) if jointed and jpart[i][n] else (255, 255, 0), -1)
     if body is not None and t < len(body):
         uv, f = proj(body[t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3])
         for s, e, w in ((16, 18, 20), (17, 19, 21)):
@@ -87,4 +93,9 @@ while True:
                 cv2.line(img, tuple(int(x) for x in uv[p]), tuple(int(x) for x in uv[q]), col, 2)
     txt = "frame %d" % t + ("  contact L:%d R:%d" % (con[0, t], con[1, t]) if con is not None and t < con.shape[1] else "")
     cv2.putText(img, txt, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2); vw.write(img)
-vw.release(); print("wrote", out)
+vw.release()
+if shutil.which("ffmpeg"):                                    # OpenCV writes MPEG-4 Part 2, which many players refuse; re-encode as H.264
+    tmp = out + ".h264.mp4"
+    if subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", out, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart", tmp]).returncode == 0:
+        os.replace(tmp, out)
+print("wrote", out)

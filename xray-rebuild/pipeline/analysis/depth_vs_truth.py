@@ -27,7 +27,9 @@ def run(s, dfile):
                 m = cv2.erode(HM[h, t].astype(np.uint8), ker).astype(bool)
                 if m.sum() < 150: continue
                 d = cv2.resize(D[t].astype(np.float32), (m.shape[1], m.shape[0]), interpolation=cv2.INTER_NEAREST)
-                rr[h].append(np.median(d[m]) / (J[PALM, 2].mean() - 0.01))
+                dv = d[m]; dv = dv[dv > 0.05]                 # 0 = no reading (a skipped frame, or a pixel the model masks out)
+                if len(dv) < 0.5 * m.sum(): continue
+                rr[h].append(np.median(dv) / (J[PALM, 2].mean() - 0.01))
         out.append("hand er%d: L %.2f (%.2f-%.2f, n=%d) R %.2f (%.2f-%.2f, n=%d)" % (er, *sum(([np.median(x), *np.percentile(x, [10, 90]), len(x)] if len(x) > 5 else [np.nan] * 3 + [len(x)] for x in rr), [])))
     if not os.path.exists(G + s + "/obj_masks_sam2.npz"): print(" | ".join(out + ["objects: no truth-prompted masks"]), flush=True); return
     og = np.load(G + s + "/obj_gt.npz"); OM = np.load(G + s + "/obj_masks_sam2.npz")["masks"]; ker = np.ones((7, 7), np.uint8); ro = []; zo = []
@@ -42,7 +44,9 @@ def run(s, dfile):
             zs, mm = surf(P, K, m)
             if mm is None: continue
             d = cv2.resize(D[t].astype(np.float32), (m.shape[1], m.shape[0]), interpolation=cv2.INTER_NEAREST)[::4, ::4][:mm.shape[0], :mm.shape[1]]
-            r1.append(np.median(d[mm]) / zs); zo.append(zs)
+            dv = d[mm]; dv = dv[dv > 0.05]
+            if len(dv) < 0.5 * mm.sum(): continue
+            r1.append(np.median(dv) / zs); zo.append(zs)
         if len(r1) > 5: ro.append(np.median(r1))
     out.append("objects: %s (median %.2f, at %.2f m)" % (" ".join("%.2f" % x for x in ro), np.median(ro) if ro else np.nan, np.median(zo) if zo else np.nan))
     print(" | ".join(out), flush=True)
