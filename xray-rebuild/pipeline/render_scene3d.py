@@ -11,7 +11,7 @@ Drawn per frame, from a virtual camera behind and above the person that turns sl
   * the camera: frustum now, path so far in red, the rest of the path faint; the true camera in grey
     after ONE rigid fit of the true camera positions on the estimated ones (no scale);
   * hands (left blue, right orange; faint = not seen this frame), true hands dotted grey, objects cyan;
-  * the table plane as a grid, the source frame in the corner;
+  * the table plane as a grid, the source frame in the corner and the chain's overlay video under it;
   * gravity as a 3D arrow beside the table: red estimated (straight down in this frame), grey true after
     the camera fit; the angle between them is printed beside it.
 Points are splatted with a z-buffer; lines are drawn on top without one.
@@ -39,6 +39,8 @@ ap.add_argument("--elev", type=float, default=35, help="viewpoint height angle (
 ap.add_argument("--fuse_stride", type=int, default=4); ap.add_argument("--voxel", type=float, default=0.008)
 ap.add_argument("--max_depth", type=float, default=2.0)
 ap.add_argument("--stills", nargs="*", type=int, default=None, help="only these frames, as PNGs beside --out (to check the view)")
+ap.add_argument("--overlay", default="", help="overlay video shown under the source inset; default: the run's "
+                "<run>_overlay_mesh_objfit.mp4, else _overlay_mesh, _overlay, <run>/overlay.mp4; 'none' for no second inset")
 a = ap.parse_args()
 R_ = a.run.rstrip("/"); out = a.out or R_ + "/scene3d.mp4"
 gtdir = a.gt or (R_ + "/gt" if os.path.exists(R_ + "/gt/gt.npz") else "")
@@ -68,6 +70,22 @@ for t in range(T):
     ok, im = cap.read(); frames.append(im if ok else np.zeros((480, 848, 3), np.uint8))
 cap.release()
 small = [cv2.resize(f, (W, H), interpolation=cv2.INTER_AREA) for f in frames]       # BGR, depth grid
+IW, IH = 336, 190                                                            # inset size
+ov_path = a.overlay if a.overlay not in ("", "none") else ""
+if not a.overlay:
+    ov_path = next((p for p in (R_ + "_overlay_mesh_objfit.mp4", R_ + "_overlay_mesh.mp4", R_ + "_overlay.mp4", R_ + "/overlay.mp4") if os.path.exists(p)), "")
+ov = []
+if ov_path:
+    cap = cv2.VideoCapture(ov_path)
+    while True:
+        ok, im = cap.read()
+        if not ok:
+            break
+        ov.append(cv2.resize(im, (IW, IH), interpolation=cv2.INTER_AREA))
+    cap.release()
+ov_step = max(1, int(round(T / len(ov)))) if ov else 1                       # render_chain.py draws every 2nd frame by default
+if ov:
+    print("overlay inset: %s, %d frames, one per %d clip frames" % (os.path.basename(ov_path), len(ov), ov_step))
 
 uu, vv = np.meshgrid(np.arange(W), np.arange(H))
 rays = np.stack([(uu - Kh[0, 2]) / Kh[0, 0], (vv - Kh[1, 2]) / Kh[1, 1], np.ones_like(uu, float)], -1)
@@ -211,8 +229,14 @@ for t in (a.stills or range(T)):
             for u, v in np.round(uv[ok]).astype(int):
                 if 0 <= u < OW and 0 <= v < OH:
                     img[v, u] = (255, 255, 0)
-    inset = cv2.resize(frames[t], (336, 190)); img[10:200, OW - 346:OW - 10] = inset
-    cv2.rectangle(img, (OW - 347, 9), (OW - 9, 200), (40, 40, 255), 1)
+    img[10:10 + IH, OW - IW - 10:OW - 10] = cv2.resize(frames[t], (IW, IH))
+    cv2.rectangle(img, (OW - IW - 11, 9), (OW - 9, 10 + IH), (40, 40, 255), 1)
+    if ov:
+        y0 = 20 + IH
+        img[y0:y0 + IH, OW - IW - 10:OW - 10] = ov[min(t // ov_step, len(ov) - 1)]
+        cv2.rectangle(img, (OW - IW - 11, y0 - 1), (OW - 9, y0 + IH), (200, 200, 200), 1)
+        cv2.putText(img, "overlay", (OW - 76, y0 + IH - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 3, cv2.LINE_AA)
+        cv2.putText(img, "overlay", (OW - 76, y0 + IH - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
     lines = ["frame %d" % t, "red: estimated camera, its path so far" + ("; grey: truth after one rigid fit" if gt else ""),
              "bright points: this frame's depth; dim: the whole clip merged; grid: fitted table plane (z = 0)"]
     if src is not None:
