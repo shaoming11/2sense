@@ -9,7 +9,7 @@ object surfaces and the true camera:
              drawn with a z-buffer on a 4 px grid and closed, so the surface has no holes) or the other hand (its
              joints as 12 mm balls) at least 15 mm nearer the camera. A hand-frame counts as hidden in view when it
              is in view and at least --frac (default half) of its joints are hidden.
-With --clip, also how many of those hand-frames the pipeline's estimator saw (hand_source >= the observed code), so a
+--save writes the per-frame result next to the truth (hidden_in_view.npz). With --clip, also how many of those hand-frames the pipeline's estimator saw (hand_source >= the observed code), so a
 clip where the estimator lost the hand while it was in the picture shows up.
 Prints one line per sequence, sorted by hidden-in-view hand-frames, and the longest run of such frames; with --clip
 also the in-view hand-frames the estimator did not see, hidden or not.
@@ -22,6 +22,8 @@ import clipdata  # noqa: E402
 
 ap = argparse.ArgumentParser(); ap.add_argument("root", nargs="?", default="outputs/oakink2-pilot"); ap.add_argument("--clip", default="clip_hawor")
 ap.add_argument("--cell", type=int, default=4); ap.add_argument("--frac", type=float, default=0.5, help="share of joints hidden for a hand-frame to count")
+ap.add_argument("--only", nargs="*", default=None, help="only these sequence names")
+ap.add_argument("--save", action="store_true", help="write <sequence>/hidden_in_view.npz: in_view, hidden (2, T), hidden_share (2, T)")
 a = ap.parse_args()
 
 
@@ -38,13 +40,15 @@ def zbuffer(Xc, K, W, H, cell):
 rows = []
 for d in sorted(glob.glob(os.path.join(a.root, "*/gt.npz"))):
     d = os.path.dirname(d)
+    if a.only and os.path.basename(d) not in a.only:
+        continue
     if not os.path.exists(d + "/obj_gt.npz") or not os.path.exists(d + "/video.mp4"):
         continue
     gt = np.load(d + "/gt.npz"); og = np.load(d + "/obj_gt.npz", allow_pickle=True); G = gt["cam_T_cam_world"]; T = len(G)
     K = gt["cam_K"]; K = K[0] if K.ndim == 3 else K
     cap = cv2.VideoCapture(d + "/video.mp4"); W, H = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)); cap.release()
     J = gt["hand_joints_world"][:, :T]                                            # (2, T, 21, 3)
-    hid = np.zeros((2, T), bool); inview = np.zeros((2, T), bool)
+    hid = np.zeros((2, T), bool); inview = np.zeros((2, T), bool); share = np.full((2, T), np.nan)
     for t in range(T):
         if not np.isfinite(G[t]).all():
             continue
@@ -67,7 +71,9 @@ for d in sorted(glob.glob(os.path.join(a.root, "*/gt.npz"))):
                 ou = (O @ K.T)[:, :2] / O[:, 2:]; rad = K[0, 0] * 0.012 / O[:, 2]
                 near = np.linalg.norm(uv[:, None] - ou[None], axis=2) < rad[None]; front = O[None, :, 2] < X[:, 2:3] - 0.015
                 occ |= (near & front).any(1)
-            hid[h, t] = occ[ins].mean() >= a.frac
+            share[h, t] = occ[ins].mean(); hid[h, t] = share[h, t] >= a.frac
+    if a.save:
+        np.savez(d + "/hidden_in_view.npz", in_view=inview, hidden=hid, hidden_share=share, frac=a.frac)
     seen = None
     if a.clip and os.path.exists(os.path.join(d, a.clip, "clip.npz")):
         _, c = clipdata.load(os.path.join(d, a.clip)); seen = c["hand_observed"][:, :T]
