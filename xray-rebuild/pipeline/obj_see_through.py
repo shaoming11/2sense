@@ -32,6 +32,11 @@ Two faults, both from treating clear glass like a solid object:
      The sliver is not the tube's tip: it is whatever part of the glass shows against the rack, often the middle.
      The first version hung the mesh's top from the mask's top and drew the tube through the rack's base.
      Printed, with no truth: the share of the mask that lies on the drawn object.
+  4. Width (--mode frames, --out_points). The mesh of a see-through object is made from one frame at a depth read
+     through the glass, and comes out too wide (scene 3 tube: 37 mm against 16, from a mask of its bottom quarter
+     read 2.19 times too far). Its masks while carried are the right width, so the width is measured there: the
+     mask's area over its length, in metres at the holding hand's distance, median over frames with a long
+     one-piece mask. The mesh's points are squeezed across the long axis to that width; the length is kept.
   3. Held. The mask of a held glass tube is about half of it, so the mask's size gives no distance either. The
      distance is the holding hand's (--hands_clip, the mask-sized hands): the median over the five hand joints
      that draw nearest the object's mask, or nearest the mask of a carried object touching it (the tube in the
@@ -158,6 +163,21 @@ def hand_distance(o, T, M, P, c0, K, Tcw, J, carried):
     return z
 
 
+def mesh_width(p):
+    """Width of a long mesh (m): twice the median distance of its surface points from the long axis, over the middle 60% of its length. Also centre and axis."""
+    c = p.mean(0); q = p - c; e = np.linalg.eigh(q.T @ q)[1][:, 2]; s_ = q @ e; r = np.linalg.norm(q - np.outer(s_, e), axis=1); mid = (s_ > np.percentile(s_, 20)) & (s_ < np.percentile(s_, 80))
+    return 2 * float(np.median(r[mid])), c, e
+
+
+def mask_width(m):
+    """Width of a long mask (px): its area over its length along its long axis. None unless it is one piece at least three times longer than wide."""
+    n, lab, stat, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8))
+    if n < 2 or stat[1:, cv2.CC_STAT_AREA].max() < 0.9 * m.sum():
+        return None
+    ys, xs = np.where(m); q = np.stack([xs, ys], 1).astype(float); q -= q.mean(0); e = np.linalg.eigh(q.T @ q)[1][:, 1]; s_ = q @ e; L = (np.percentile(s_, 98) - np.percentile(s_, 2)) / 0.96; w = len(xs) / L
+    return w if L >= 3 * w else None
+
+
 def run(a):
     meta, c = clipdata.load(a.clip); Twc = c["cam_T_world_cam"]; K = c["cam_K"]; Tcw = np.linalg.inv(Twc)
     po = np.load(a.poses, allow_pickle=True); out = {f: po[f] for f in po.files}; P = po["T_cam_obj"].astype(float).copy(); N, T = P.shape[0], min(P.shape[1], len(Twc))
@@ -178,7 +198,22 @@ def run(a):
         for o in (np.where(st)[0] if up_w is not None else []):
             for name, h, hf, lo, hi, got in holders(o, N, T, M, P, pts, sc, K, Twc, path, a, up_w):
                 inh[o, lo:hi + 1] = True; Mf[o, lo:hi + 1] = False; print("  %s of the clip: object %d stands in object %d on frames %d to %d (%d frames agree on the slot); masks blanked for the fits" % (name, o, h, lo, hi, len(got)))
-        np.savez_compressed(a.out, in_holder=inh, **{k_: (Mf if k_ == "masks" else st if k_ == "see_through" else mz[k_]) for k_ in list(mz.files) + ([] if "see_through" in mz.files else ["see_through"])}); return
+        np.savez_compressed(a.out, in_holder=inh, **{k_: (Mf if k_ == "masks" else st if k_ == "see_through" else mz[k_]) for k_ in list(mz.files) + ([] if "see_through" in mz.files else ["see_through"])})
+        if a.out_points and a.hands_clip:                               # the mesh's width from the object's own masks, at the holding hand's distance
+            pz = np.load(a.points, allow_pickle=True); pn = pts.copy(); J = clipdata.load(a.hands_clip)[1]["hand_joints"]; Pd = np.where(np.isfinite(P), P, 1.0)
+            for o in np.where(st)[0]:
+                wm, c0, eL = mesh_width(pts[o]); zh = hand_distance(o, T, M, Pd, c0, K, Tcw, J, [i for i in range(min(N, len(M))) if i != o and path[i] >= a.min_path]); w = []
+                for t in np.where(np.isfinite(zh) & ~inh[o, :T])[0]:
+                    x = mask_width(M[o, t]) if M[o, t].sum() >= 300 else None
+                    if x is not None:
+                        w.append(x * zh[t] / K[0, 0])
+                if len(w) < 20:
+                    print("object %d: only %d frames with a long one-piece mask and a hand reading; its mesh's width is left as it is" % (o, len(w))); continue
+                f = float(np.clip(np.median(w) / wm, 0.2, 1.5)); q = pts[o] - c0; al = np.outer(q @ eL, eL); pn[o] = c0 + al + f * (q - al)
+                print("object %d: its masks at the hand's distance are %.0f mm wide (median over %d frames, 25th to 75th percentile %.0f to %.0f); its mesh is %.0f mm wide; the mesh is squeezed across its long axis by %.2f" % (
+                    o, 1000 * np.median(w), len(w), *(1000 * np.percentile(w, [25, 75])), 1000 * wm, f))
+            np.savez_compressed(a.out_points, **{k_: (pn if k_ == "obj_points" else pz[k_]) for k_ in pz.files})
+        return
     for o in np.where(st)[0]:
         # 1. size from the mesh; every pose nearer by the old factor (the drawing does not change)
         print("object %d: size factor %.2f back to 1 (the mesh's own size); poses moved towards the camera by the same factor" % (o, sc[o])); P[o, :, :3, 3] /= sc[o]; sc[o] = 1.0
@@ -242,6 +277,7 @@ if __name__ == "__main__":
     ap.add_argument("--mode", default="pose", choices=("pose", "frames")); ap.add_argument("--gravity", default="", help="gravity_tracks.npz of the run (up_world_fused); a standing object is drawn upright")
     ap.add_argument("--hand_masks", default=""); ap.add_argument("--gt", default=""); ap.add_argument("--gt_pairs", default="", help="ours:truth object indices, comma separated, for the --gt print only")
     ap.add_argument("--hands_clip", default="", help="clip whose hand joints give a held see-through object its distance (the mask-sized hands)"); ap.add_argument("--carry", type=int, default=15)
+    ap.add_argument("--out_points", default="", help="--mode frames: write obj_points.npz again with a see-through object's mesh squeezed to the width its masks show at the hand's distance")
     ap.add_argument("--min_ratio", type=float, default=0.9); ap.add_argument("--min_path", type=float, default=0.3); ap.add_argument("--tol", type=float, default=0.04)
     ap.add_argument("--miss", type=int, default=8); ap.add_argument("--min_frames", type=int, default=5)
     run(ap.parse_args())

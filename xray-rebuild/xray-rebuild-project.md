@@ -2177,13 +2177,17 @@ Seen hands are now the largest part, ahead of the fill.
 **Still wrong.**
 - In the rack the tube sits about a third of its length too low (above).
 - 160 to 180: the hand is pulling the tube out and it is drawn above the rack a little early and small.
-- Carried, the tube draws 2.17 times as wide as the glass (59 px against 28 for the truth outline, median over 585 frames). **Diagnosed, not fixed** (`pipeline/analysis/obj_width_diag.py`, the user asked for the cause first) [bench: one clip]:
-  - **It is the mesh's shape.** The mesh is 157 by 37 mm; the tube is 147 by 16. Length right, width 2.35 times too big.
-  - **Not the distance it is posed at:** that is 1.08 of true, which makes it draw 7% narrower, not wider. 2.35 x 0.93 = 2.18, the whole of the 2.17.
-  - **Not shake across frames:** the mesh is made from one frame (225), and the masks are not wide: on carried frames the mask is 0.95 of the truth outline's width.
-  - **Where the width came from, on frame 225:** the mask given to SAM 3D covers the bottom quarter of the tube (70 of 275 px), the part that shows grey; it is 0.70 of the tube's width there. The depth map at that mask reads 0.63 m against a true 0.29, 2.19 times too far, through the glass, so the stub was taken for something 2.19 times bigger. SAM 3D then made its mesh 1.5 times wider than even that (37 mm against 25). 0.70 x 2.19 x 1.5 = 2.3.
-  - **The length is right by accident:** a quarter of the tube, times 2.19, times SAM 3D's lengthening of the stub, comes to 1.07.
-  - What a fix can use: the mask's width on carried frames (0.95 of true) at the hand's distance (1.08 of true) gives the tube's width to about 3%.
+- Frames 717 to 744 (the tube going back into the rack) and 490 have no tube: the pose there is contradicted by its mask and removed. On about 499 to 505 the tube is drawn on the flask (the cut below ends at 498).
+
+**The tube drew 2.17 times too wide: diagnosed, then fixed (6 Dec, the user: "it looks too wide", then a screenshot of its points spread over the flask behind it).** `pipeline/analysis/obj_width_diag.py` [bench: one clip]. Two separate faults.
+- **The mesh's shape.** The mesh was 157 by 37 mm; the tube is 147 by 16. Drawn 59 px wide against 28 for the truth outline (median, 585 carried frames).
+  - Not the distance it is posed at: 1.08 of true, which draws it 7% narrower. 2.35 x 0.93 = 2.18, all of the 2.17.
+  - Not shake across frames (the user's second guess): the mesh is made from one frame (225), and on carried frames the masks are 0.95 of the truth outline's width.
+  - On frame 225 the mask given to SAM 3D covers the bottom quarter of the tube (70 of 275 px), 0.70 of its width there; the depth map reads 0.63 m against a true 0.29, 2.19 times too far through the glass; and SAM 3D made the mesh 1.5 times wider than even that. 0.70 x 2.19 x 1.5 = 2.3. The length came out right by accident (a quarter, times 2.19, times SAM 3D's lengthening).
+  - **Fix (Proposed):** `obj_see_through.py --mode frames --out_points`. The width is measured where it can be: the mask's area over its length on carried frames with a long one-piece mask, in metres at the holding hand's distance. 15 mm (14 to 16 over 143 frames; truth 16). The mesh's points are squeezed across the long axis by 0.42 and written to `obj_points_glass.npz`, which the rest of the chain reads. Drawn width now 26 px against 30 for truth (0.85).
+- **The mask spilled onto the flask.** Re-seeding the tube's track threw away `clean_tracks.py`'s cut of the flask ("a look-alike that was already there"). On the new track 9% of the carried mask pixels were on the true flask, over 30% of the mask on 41 frames (443 to 505), and the fit spread the tube over both. The old cleaned track had 0%, and so did the track on boosted frames: a point for the boost the end-to-end score did not show.
+  - **Fix:** the chain runs `clean_tracks.py --reseed 0` on the fresh track; it cuts the flask on frames 399 to 498. The user's suggestion was to tell the two apart by depth; the depth map cannot (both are glass and read as the table behind them), but the flask standing still in the world while the tube moves can.
+- **After both, against truth:** carried frames centre error 61 to 60 mm, pose on 592 to 548 of 594 (the 46 lost are those listed above); in the rack unchanged. Frames looked at in the video file: a thin tube inside its outline on 250, 300, 340, 400, 440, 460, 480, 640, 700; nothing on the flask on 440 to 480.
 - The step needs poses from an earlier pass to know which objects stand still; it is not in the runner.
 - One clip, one tube. The flask is glass too and is not an object (nobody touches it).
 

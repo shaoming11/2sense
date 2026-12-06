@@ -14,7 +14,7 @@ import argparse, json, os
 import cv2, numpy as np
 
 ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("gt"); ap.add_argument("--poses", required=True); ap.add_argument("--masks", required=True); ap.add_argument("--object", type=int, required=True); ap.add_argument("--truth", type=int, required=True)
-ap.add_argument("--mesh_masks", default="obj_masks_found.npz"); ap.add_argument("--depth", default="depth_metric3d.npz"); ap.add_argument("--sheet", default=""); ap.add_argument("--frames", default=""); a = ap.parse_args(); R = a.run.rstrip("/"); o = a.object
+ap.add_argument("--mesh_masks", default="obj_masks_found.npz"); ap.add_argument("--points", default="obj_points.npz"); ap.add_argument("--depth", default="depth_metric3d.npz"); ap.add_argument("--sheet", default=""); ap.add_argument("--frames", default=""); a = ap.parse_args(); R = a.run.rstrip("/"); o = a.object
 
 
 def lw(x):
@@ -23,7 +23,7 @@ def lw(x):
     return float(np.percentile(s, 98) - np.percentile(s, 2)), float(2 * np.percentile(r, 90))
 
 
-z = np.load(os.path.join(R, a.poses), allow_pickle=True); P = z["T_cam_obj"].astype(float); sc = z["mesh_scale"]; pts = np.load(os.path.join(R, "obj_points.npz"), allow_pickle=True)["obj_points"][o] * sc[o]; pin = z["pinned"][o] if "pinned" in z.files else np.zeros(P.shape[1], bool)
+z = np.load(os.path.join(R, a.poses), allow_pickle=True); P = z["T_cam_obj"].astype(float); sc = z["mesh_scale"]; pts = np.load(os.path.join(R, a.points), allow_pickle=True)["obj_points"][o] * sc[o]; pin = z["pinned"][o] if "pinned" in z.files else np.zeros(P.shape[1], bool)
 M = np.load(os.path.join(R, a.masks))["masks"][o]; HM = np.load(os.path.join(R, "hand_masks_sam2.npz"))["masks"].any(0); g = np.load(os.path.join(a.gt, "obj_gt.npz"), allow_pickle=True); gt = np.load(os.path.join(a.gt, "gt.npz")); C = gt["cam_T_cam_world"]; K = gt["cam_K"]; tp = g["obj_points"][a.truth]; T = min(len(C), P.shape[1])
 ml, mw = lw(pts); tl, tw = lw(tp); print("2. the mesh as drawn (size factor %.2f): %.0f mm long, %.0f mm wide (length / width %.1f). The true object: %.0f mm long, %.0f mm wide (%.1f). The mesh is %.2f times too long and %.2f times too wide." % (sc[o], 1000 * ml, 1000 * mw, ml / mw, 1000 * tl, 1000 * tw, tl / tw, ml / tl, mw / tw))
 proj = lambda X, t: (X @ K[t].T)[:, :2] / (X @ K[t].T)[:, 2:]  # noqa: E731
