@@ -10,7 +10,8 @@ Drawn per frame, from a virtual camera behind and above the person that turns sl
   * this frame's depth map at full brightness: what the camera sees now, placed where the pipeline puts it;
   * the camera: frustum now, path so far in red, the rest of the path faint; the true camera in grey
     after ONE rigid fit of the true camera positions on the estimated ones (no scale);
-  * hands (left blue, right orange; faint = not seen this frame), true hands dotted grey, objects cyan;
+  * hands (left blue, right orange; faint = not seen this frame), true hands dotted grey, objects cyan
+    (the fitted mesh at its fitted pose), true object surfaces white;
   * the table plane as a grid, the source frame in the corner and the chain's overlay video under it;
   * gravity as a 3D arrow beside the table: red estimated (straight down in this frame), grey true after
     the camera fit; the angle between them is printed beside it.
@@ -38,6 +39,7 @@ ap.add_argument("--dist", type=float, default=1.6, help="viewpoint distance from
 ap.add_argument("--elev", type=float, default=35, help="viewpoint height angle (degrees)")
 ap.add_argument("--fuse_stride", type=int, default=4); ap.add_argument("--voxel", type=float, default=0.008)
 ap.add_argument("--max_depth", type=float, default=2.0)
+ap.add_argument("--from_camera", action="store_true", help="look through the estimated camera instead of orbiting (should match the overlay)")
 ap.add_argument("--stills", nargs="*", type=int, default=None, help="only these frames, as PNGs beside --out (to check the view)")
 ap.add_argument("--overlay", default="", help="overlay video shown under the source inset; default: the run's "
                 "<run>_overlay_mesh_objfit.mp4, else _overlay_mesh, _overlay, <run>/overlay.mp4; 'none' for no second inset")
@@ -116,6 +118,9 @@ if gtdir:
     up_gt = Rf @ (np.array(a.gt_up, float) / np.linalg.norm(a.gt_up))
     gt = dict(cam=Gcw[:, :3, 3] @ Rf.T + tf, camR=Rf @ Gcw[:, :3, :3], hands=gz["hand_joints_world"][:, :T] @ Rf.T + tf,
               down=-up_gt, down_deg=np.degrees(np.arccos(np.clip(up_gt[2], -1, 1))))
+    if os.path.exists(gtdir + "/obj_gt.npz"):                                    # true object surfaces, same fit
+        go = np.load(gtdir + "/obj_gt.npz")
+        gt["objs"] = [(go["obj_points"][j], go["obj_T_world"][j]) for j in range(len(go["obj_ids"]))]
 
 # ---------- the virtual camera ----------
 lo, hi = np.percentile(P[:, :2], 5, 0), np.percentile(P[:, :2], 95, 0)
@@ -123,9 +128,13 @@ target = np.array([(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0.0])
 target = 0.5 * target + 0.5 * np.r_[Tg[:, :2, 3].mean(0), 0.15]            # between the table and the head
 fwd = np.nanmean(Tg[:, :2, 2], 0)                                           # the camera's mean viewing direction, flat
 base_az = np.degrees(np.arctan2(-fwd[1], -fwd[0]))                          # so the viewpoint starts behind the person
-fv = 0.9 * OW
+fv = Kh[0, 0] * OW / W if a.from_camera else 0.9 * OW
+cx, cy = (Kh[0, 2] * OW / W, Kh[1, 2] * OW / W) if a.from_camera else (OW / 2, OH / 2)
 
 def view(t):
+    if a.from_camera:                                                        # through the estimated camera: should match the overlay
+        Rv = Tg[t, :3, :3].T
+        return Rv, -Rv @ Tg[t, :3, 3]
     az = np.radians(base_az + 25 - a.orbit * (t / max(T - 1, 1) - 0.5)); el = np.radians(a.elev)
     eye = target + a.dist * np.array([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)])
     f = target - eye; f /= np.linalg.norm(f); r = np.cross(f, [0, 0, 1]); r /= np.linalg.norm(r); u = np.cross(r, f)
@@ -135,7 +144,7 @@ def view(t):
 def proj(X, Rv, tv):
     Y = X @ Rv.T + tv; z = Y[:, 2]
     with np.errstate(divide="ignore", invalid="ignore"):
-        return np.stack([fv * Y[:, 0] / z + OW / 2, fv * Y[:, 1] / z + OH / 2], 1), z
+        return np.stack([fv * Y[:, 0] / z + cx, fv * Y[:, 1] / z + cy], 1), z
 
 def splat(img, zbuf, X, col, Rv, tv, r=1):
     uv, z = proj(X, Rv, tv); ok = z > 0.05
@@ -172,6 +181,11 @@ def hand(img, J, Rv, tv, color, w=2, dotted=False):
     if np.isfinite(J).all():
         for i, j in BONES:
             polyline(img, [J[i], J[j]], Rv, tv, color, w, dotted=dotted)
+
+def dots(img, X, Rv, tv, color):
+    uv, z = proj(X, Rv, tv); ok = (z > 0.05) & np.isfinite(uv).all(1)
+    u, v = np.round(uv[ok]).T.astype(int); k = (u >= 0) & (u < OW) & (v >= 0) & (v < OH)
+    img[v[k], u[k]] = color
 
 def arrow(img, start, direction, length, Rv, tv, color, w=3, label=""):
     """a 3D arrow: shaft plus a cone of four lines at the tip"""
@@ -224,11 +238,10 @@ for t in (a.stills or range(T)):
         hand(img, hands[h, t], Rv, tv, col if seen[h, t] else tuple(int(x * 0.45) for x in col), 2)
     for pts, Tm in objs:
         if np.isfinite(Tm[t]).all():
-            q = pts @ Tm[t, :3, :3].T + Tm[t, :3, 3]
-            uv, z = proj(q, Rv, tv); ok = (z > 0.05) & np.isfinite(uv).all(1)
-            for u, v in np.round(uv[ok]).astype(int):
-                if 0 <= u < OW and 0 <= v < OH:
-                    img[v, u] = (255, 255, 0)
+            dots(img, pts @ Tm[t, :3, :3].T + Tm[t, :3, 3], Rv, tv, (255, 255, 0))
+    for pts, To in (gt or {}).get("objs", []):                                   # true surfaces on top, white
+        if np.isfinite(To[t]).all():
+            dots(img, (pts @ To[t, :3, :3].T + To[t, :3, 3]) @ Rf.T + tf, Rv, tv, (235, 235, 235))
     img[10:10 + IH, OW - IW - 10:OW - 10] = cv2.resize(frames[t], (IW, IH))
     cv2.rectangle(img, (OW - IW - 11, 9), (OW - 9, 10 + IH), (40, 40, 255), 1)
     if ov:

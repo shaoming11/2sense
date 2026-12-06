@@ -18,6 +18,17 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Principle.** Score a fix with evidence it did not use. The plane set the factor, so "the table now lies on the plane" is true by construction; the true objects are the test.
 
+**Later: the container looks different in the 3D video and in the overlay (the user).** Both draw the same mesh, size factor and pose (`obj_pose_fit.npz`; the world pose and camera times camera pose agree to 1e-13 mm). `render_scene3d.py` now draws the true object surfaces in white. Against them [bench: same clip, `found_0` = the container, 114 frames where it rests on the table]:
+- the fitted container's bottom sits a median 42 mm below the table (10th to 90th percentile: 75 to 10 mm below), with its top at 111 mm against a true 130;
+- it is tilted: on frame 520 it spans 160 mm in height for a 114 mm model, its bottom 81 mm into the table;
+- its centre is 19 mm off sideways;
+- its front surface lies a median 51 mm behind the depth map and 18 mm behind the true surface;
+- the generated mesh is 123 × 120 × 114 mm, against a true 104 × 105 × 126 mm (18% wide, 10% short).
+
+Seen from the head camera, the fat, tilted, sunken cylinder covers the same mask outline, so the overlay looks right. The stage 6.6 mask fit constrains only that outline. A depth term, plus "a resting object stands on the table" in the gravity frame, would constrain the rest (Proposed, not built). Also matched: `found_1` is the lid, true 107 × 108 × 20 mm, but its generated mesh is 99 × 60 × 98 mm, the wrong shape altogether.
+
+**Principle.** Same as above, one stage on: an outline fit is blind along the ray, so judge it from the side.
+
 ---
 
 ## 2026-12-05 (objects): X-Ray rebuild. Four object faults on scene 3, and one cause behind three of them
