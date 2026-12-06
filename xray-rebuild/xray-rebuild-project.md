@@ -2358,6 +2358,35 @@ Limits:
 - The carry signal needs the fit to move the object and a hand within 5 cm, so a carried object the fit holds still is missed.
 - A real tilt in the hand (pouring) is not followed; the outline has to show it.
 
+### Occlusion sweep: three OakInk2 clips with a hand hidden in the picture (6 Dec, Proposed)
+
+**Picking.** `analysis/hidden_in_view.py`, truth only. A hand-frame counts as *hidden in view* when 18 or more of the 21 joints are inside the picture and at least a quarter of them are behind a true object (its points z-buffered on a 4 px grid) or the other hand (12 mm balls), 15 mm or more nearer the camera.
+- With half the joints as the bar, only one of the 24 pilot sequences has any such frames (56). OakInk2's head camera looks down; the usual case is fingers wrapped behind a jar.
+- With a quarter: `scene_01 O001 1e305afa` 322 hand-frames, `O001 67132180` 309 (today's tuning clip, left out), `O001 8ec658be` 227, `A004 69606b9b` 73. Every other sequence has 38 or fewer.
+- The estimator saw nearly all of these frames: this tests the hidden part of a seen hand, not a lost hand.
+
+**Ran.** The clips' chain runs were pulled from the box: sweep 3 for the two O001 clips, sweep 2 for A004. Sweep 2's A004 `clip_s5` and `clip_final` are stale copies of sweep 1's (stage 5 did not rerun on its new stage 6 hands), so its stage 6 hands are quoted below. Then on the Mac: the fixed `depth_rescale.py`, `view_scene3d.py`, and `object_mask_fit.py` twice (no new options; `--support --one_turn --follow_hands`). Scored with `obj_support_vs_truth.py` and the new `analysis/hands_hidden_vs_seen.py`. [bench: three clips, one dataset]
+
+**Hands**, median joint error in each camera's frame, hidden / visible / out of view (mm):
+- 1e305afa: 33 / 32 / 127.
+- 8ec658be: 37 / 24 / 98.
+- A004, stage 6: 49 / 42 / 322.
+- Hand shape alone (wrist taken off): 17 / 15, 31 / 17, 19 / 23.
+- Hidden frames cost 1 to 13 mm over visible ones; out of view stays the large class.
+
+**World frame.** Camera path 9, 9 and 25 mm RMS after one rigid fit. Up against truth with no alignment: 1.7, 7.2 and 16.3 degrees. The gravity step flags its own plane on 8ec658be and A004: its two halves disagree on up by 24.8 and 14.7 degrees.
+
+**Objects, no new options → new options.**
+- *1e305afa (plane good).* Axis off the true axis 28 → 12 and 20 → 8 degrees. Spin about the vertical, median 65 → 18 and 62 → 5. Resting centre 35 → 30 and 32 → 30 mm; carried 20 → 24 and 33 → 32.
+- *8ec658be (plane flagged).* With the flagged plane the lid's resting centre went 64 → 70 mm, standing on a tilted table (bottom 119 mm against a true 64). So `--support` now skips a plane that `gravity_tracks` flags (`flag_bad_fit`; `--support_flagged` overrides). With that: resting 64 → 54 mm, carried 42 → 40, spin median 43 → 34.
+- *A004 (plane flagged).* Object finding failed here: three of the four found objects are matched to the same true 21 cm object, with centres 20 to 30 cm off before and after (one mesh is a 36 cm flat sheet). The one real match: resting 122 → 123 mm. Spin errors lower on all four.
+
+**Read.** Where the table plane is good, the options do what they did on the tuning clip: upright, spin right, centres a little better. Where gravity is wrong, standing objects on the plane makes them worse, hence the guard.
+
+Gravity is the weak input on two of three clips. Not checked here: why the halves disagree there (1,055 tracked points on 8ec658be against about 3,000 on the others).
+
+Run folders: `outputs/chain/sweep_occl/<clip>`, with `obj_pose_fit.npz` = the final fit, `obj_pose_fit_base.npz`, `_new`, `_guard`, overlays `<clip>_overlay_mesh_objfit.mp4` and `scene3d.mp4`.
+
 Next (Proposed): a separate vertical size in the gravity frame. With the bottom on the table, the outline's top edge gives the height and its width gives the width. That would fix both the too-wide container and the too-tall lid.
 
 ## 5. Who does what

@@ -56,6 +56,16 @@ On the way:
 
 Still wrong: the jar holds its orientation through the carry, where the true one tilts 23 degrees.
 
+**Later: the occlusion sweep (the user: three clips with the hand in the picture but hidden, not out of view).**
+- *Picking, from truth.* On OakInk2's downward head camera a hand is rarely more than half hidden: one clip of 24. At a quarter of the joints, three clips besides the tuning one have it, mostly fingers behind a jar.
+- *Pulled from the box.* No GPU work was needed.
+- *Hands.* Hidden frames cost 1 to 13 mm over visible ones.
+- *Objects, with the plane good (1e305afa).* The options work as on the tuning clip: axis 28 → 12 degrees, spin 65 → 18.
+- *Objects, with a flagged plane.* On the two clips whose gravity fit is flagged (halves 24.8 and 14.7 degrees apart), standing objects on that plane made a lid worse (64 → 70 mm). `--support` now skips a flagged plane; the lid then improves (64 → 54).
+- *Other faults found.* A004's object finding failed (a 36 cm flat sheet among its "objects"), and sweep 2's A004 stage 5 output is stale.
+
+**Principle.** A constraint is only as good as the estimate it leans on. Use the estimate's own quality flag before the constraint, not after a bad result.
+
 **Later: a carried object turns with the hand (the user: "Yes, do it").** `--follow_hands`: where the fit moves the object with a hand within 5 cm for 15 frames or more, the object's turn about the vertical follows that hand's.
 
 Found on the way:

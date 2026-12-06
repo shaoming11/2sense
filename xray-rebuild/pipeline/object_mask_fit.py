@@ -38,7 +38,8 @@ One solve per object over all frames:
              mask, not under a hand, and has a reading; Huber, --sigma_surface_m. In place of the centre-only
              "depth" term, which guesses the object's thickness.
   below      with --support (6 Dec): no surface point lower than the table plane (gravity_tracks.npz's plane, less
-             --support_tol), on every frame. The outline cannot tell a bigger object further away from a smaller one
+             --support_tol), on every frame. Not used when gravity_tracks flags its own plane (flag_bad_fit: the clip's
+             two halves disagree on up by more than 5 degrees) unless --support_flagged. The outline cannot tell a bigger object further away from a smaller one
              nearer; on a camera looking down, further away is also lower, so a too-big fit sinks into the table
              (sweep 2 scene_01 O001 6713: the container's bottom a median 65 mm below the table). The plane decides.
   flat       with --support: on frames where the object is still (its centre moves under --rest_m over 10 frames)
@@ -364,7 +365,12 @@ def run(a):
     cfg = dict(sigma_px=3.0, huber_px=10.0, sigma_step_m=a.sigma_step_m, sigma_turn_rad=a.sigma_turn, sigma_acc_m=0.002, sigma_logsize=a.sigma_logsize, sigma_rot_rad=1.0, sigma_depth_m=a.sigma_depth_m, iters=a.iters,
                rest_m=a.rest_m, support_tol=a.support_tol, support_touch=a.support_touch, sigma_support_m=a.sigma_support_m, sigma_surface_m=a.sigma_surface_m, support=None)
     if a.support:
-        g = np.load(a.support); cfg["support"] = (np.asarray(g["up_world_fused"], float), float(g["plane_d_world"]))
+        g = np.load(a.support)
+        if "flag_bad_fit" in g.files and bool(g["flag_bad_fit"]) and not a.support_flagged:
+            print("support: not used. gravity_tracks flags its own plane (the clip's halves disagree on up by %.1f deg); "
+                  "on sweep 2 scene_01 O001 8ec658be (24.8 deg) a flagged plane made the lid's centre worse, 64 to 70 mm" % float(g["halves_spread_deg"]))
+        else:
+            cfg["support"] = (np.asarray(g["up_world_fused"], float), float(g["plane_d_world"]))
     Tw = np.full((N, T, 4, 4), np.nan); scale = np.ones(N); held = np.zeros((N, T), bool); FI = np.full((N, 2, T), np.nan); FC = np.full((N, 2, T), np.nan)
     Tw_start = np.full((N, T, 4, 4), np.nan)
     HM_in = HM
@@ -494,6 +500,7 @@ if __name__ == "__main__":
     ap.add_argument("--sigma_surface_m", type=float, default=0.025, help="depth map error on objects (sweep 2 scene_01 O001 6713 container: 10th to 90th pct -34 to +18 mm against the true surface)")
     ap.add_argument("--one_turn", action="store_true", help="one start rotation for the whole clip, chosen by short fits from each candidate: the object turns only where its outline shows it")
     ap.add_argument("--support", default="", help="gravity_tracks.npz: its table plane; no surface point below it, and a still object touching it stands on a face")
+    ap.add_argument("--support_flagged", action="store_true", help="use the plane even when gravity_tracks flags it (flag_bad_fit)")
     ap.add_argument("--support_tol", type=float, default=0.01, help="how far below the plane a point may go before it counts (m): the plane's own error")
     ap.add_argument("--support_touch", type=float, default=0.015, help="a still object whose lowest point is this close to the plane is resting on it (m)")
     ap.add_argument("--sigma_support_m", type=float, default=0.005)
