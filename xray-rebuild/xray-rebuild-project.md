@@ -2043,6 +2043,25 @@ Seen hands are now the largest part, ahead of the fill.
 
 **Not done.** Only this clip was run. `clean_tracks.py` takes about 10 minutes on it (one SAM 2 pass per resting place judged and per re-seed). Meshes and start poses were not remade from the cleaned masks. Thresholds (70% inside, 60 frames, 15% outside, 4 cm) were set on this clip.
 
+### Objects turned the way their masks show them (5 Dec): `pipeline/obj_shape_match.py`
+
+**Why (the user, scene 3).** At the first grasp the tube's points lie flat while the tube stands in the rack; while it is held it was not drawn at all (previous section). The user's plan: the masks are there for every frame, so put the points where the mask's shape says; for hidden parts, use the frames before and after and what the object is moving with.
+
+**Cause.** The mask fit keeps an object's direction near the pose estimator's guess and only moves and resizes it. For the glass tube that guess is wrong and nothing corrected it.
+
+**What it does (Proposed, not in the runner).** Before `object_mask_fit.py`. On every frame with a mask the mesh is drawn at 120 directions times 4 turns about its long axis; the score is the overlap of drawn outline and mask, with drawn pixels under a hand or another object not counted against it. A frame takes the best direction only if it clearly beats the start pose. An object whose start poses already draw its masks is not touched. 32 s on this clip.
+- **First run, wrong:** every object was matched. The rack and the box were already fine, an outline alone can match them turned the wrong way, and the rack came out 3.9 times too big with its centre 345 mm off (238 before). The gate on already-good objects was added after that.
+- The fit after it runs with `--others_occlude 1`, so the tube's points under the rack or the clothespin are not counted against it.
+- `obj_rest_pose.py --before_first 1` (new) is meant to carry an object's first pose back to frame 0, riding with the object that hides it. **It did nothing on this clip:** the tube already has a (poor) pose at frame 0 from a sliver of mask seen through the rack, so there is no "before the first pose". Not fixed.
+
+**Result on the clip [bench: one clip, the one it was built on].**
+- Outline overlap with the mask, start pose to best direction (median): tube 0.42 to 0.61 (turned on 329 of 506 masked frames), clothespin 0.61 to 0.86 (549 of 773). Rack 0.82 and box 0.77: left alone.
+- Tube frames whose pose its own mask speaks against: 104 to 7. Tube frames with a pose: 444 to 568. Tube centre against truth 593 to 350 mm; clothespin 149 to 138; rack 238 to 234; box 218 to 216.
+- Frames cut from the video. 160, 180, 200: the tube's points stand upright at its tip and along it as it leaves the rack. 240, 290, 330, 380: points along the tube, both sides of the clothespin at 380. 690: tube upright at the rack.
+- The tube's mesh is now 1.52 times its made size (it was 1.04): the size step grew it to its masks.
+
+**Still wrong.** The tube is not drawn in the rack before frame 150. The clothespin is one rigid piece: it does not open when the hand squeezes it (asked for by the user, not built). The tube's points are a block wider than the tube.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

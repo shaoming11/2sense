@@ -21,6 +21,9 @@ Frames in no stretch keep the fitted pose: the object is moving there, or nothin
 Last, on every frame (--drop 1): a pose with more than --drop_share of its own mask outside the drawn object is
 removed, so an object is not drawn where its mask says it is not; and a moving object with no mask keeps a pose
 only inside a gap of --carry frames with masks on both sides (a pose carried out past the last mask is a guess).
+Before its first pose an object has not been handled yet (--before_first 1): those frames take the first pose,
+carried with another object when that object's mask holds most of its outline (a tube standing in a rack), else
+fixed in the world, for as long as no mask speaks against it. These frames are marked `pinned` (N, T).
 Writes the poses file's layout with T_cam_obj, T_world_obj and held replaced, plus rest_anchor (N, T): the anchor
 frame a frame took its pose from, -1 where it kept its own. --gt prints centre error before and after; scoring only.
 Limits: carrying one pose across a stretch is as good as the camera path over it; the anchor's own pose error is
@@ -116,8 +119,27 @@ def run(a):
             print("object %d: on %d frames more than %.0f%% of the mask lies outside the drawn object%s: %s" % (o, bad.sum(), 100 * a.drop_share, "; those poses are removed" if a.drop else "", rng[:400]))
             if a.drop:
                 Tw[o, :T][bad] = np.nan; anchor[o][bad] = -1
+    pinned = np.zeros((N, T), bool)                                 # before its first pose an object has not been touched: it sits where that pose has it, riding with whatever holds it
+    for o in range(min(N, len(M), len(pts))) if a.before_first else []:
+        ok = np.isfinite(Tw[o, :T]).all((1, 2))
+        if not ok.any() or ok[0]:
+            continue
+        t1 = int(np.argmax(ok)); im, _ = drawn(o, t1, Tw[o, t1]); car = None; best = 0.5
+        for j in range(min(N, len(M))):                              # the carrier: another object, posed on all those frames, whose mask holds most of this object's drawn outline
+            if j != o and im is not None and im.sum() and np.isfinite(Tw[j, :t1 + 1]).all():
+                sh = ((im > 0) & (cv2.dilate(M[j, t1].astype(np.uint8), k15) > 0)).sum() / im.sum()
+                if sh >= best:
+                    car, best = j, sh
+        rel = np.linalg.inv(Tw[car, t1]) @ Tw[o, t1] if car is not None else None; n_ = 0
+        for t in range(t1 - 1, -1, -1):
+            pose = Tw[car, t] @ rel if car is not None else Tw[o, t1]
+            if not explains(o, t, pose):
+                break
+            Tw[o, t] = pose; pinned[o, t] = True; n_ += 1
+        if n_:
+            print("object %d: no pose before frame %d; carried back %d frames %s" % (o, t1, n_, "with object %d, whose mask holds %.0f%% of its outline there" % (car, 100 * best) if car is not None else "at the same place in the world"))
     P = np.full(out["T_cam_obj"].shape, np.nan); P[:, :T] = np.einsum("tij,ntjk->ntik", Tcw[:T], Tw[:, :T])
-    out["T_world_obj"] = Tw; out["T_cam_obj"] = P
+    out["T_world_obj"] = Tw; out["T_cam_obj"] = P; out["pinned"] = pinned
     if "held" in out:
         h = out["held"].copy(); h[:, :T][anchor >= 0] = False; out["held"] = h
     np.savez_compressed(a.out, rest_anchor=anchor, **out)
@@ -147,6 +169,7 @@ if __name__ == "__main__":
     ap.add_argument("--out_share", type=float, default=0.15, help="share of a frame's mask that may lie outside the drawn object before the pose no longer explains the frame")
     ap.add_argument("--tol", type=int, default=10, help="px the drawn object is grown by before the test")
     ap.add_argument("--drop", type=int, default=1, help="1: after the stretches, remove the pose on any frame where more than --drop_share of the mask lies outside the object drawn there")
+    ap.add_argument("--before_first", type=int, default=1, help="1: frames before an object's first pose take that pose, moving with the object that hides it if one does")
     ap.add_argument("--drop_share", type=float, default=0.5); ap.add_argument("--carry", type=int, default=15, help="frames a moving object's pose may be carried across a gap in its masks, with masks on both sides")
     ap.add_argument("--break_frames", type=int, default=6); ap.add_argument("--min_frames", type=int, default=20); ap.add_argument("--max_anchors", type=int, default=8)
     run(ap.parse_args())

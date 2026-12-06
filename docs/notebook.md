@@ -28,6 +28,8 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Still wrong.** The held tube has no pose on frames 318 to 397. The rack's mesh draws 11 to 17% too wide. Only this clip was run; the thresholds were set on it.
 
+**Later the same day: the tube lying flat (the user).** At the first grasp the tube's points lay flat though the tube stands in the rack. I started explaining a four-step fix; the user cut it short: "you have the masks, can you not plot the points that match that shape?" Right. The fit never questioned the pose estimator's direction. `obj_shape_match.py` tries the mesh at 480 orientations per frame and keeps the one whose outline fits the mask. First run matched every object and broke the rack (3.9 times too big): an outline alone can match a box or a rack turned the wrong way. Now only objects whose poses do not already draw their masks are touched. Tube: upright at the grasp, drawn while held, 104 frames contradicting its mask down to 7. Not done: the tube in the rack before the grasp (the carry-back I wrote found nothing to do, because a bad pose already exists at frame 0), and the clothespin opening.
+
 **Principle.** When evidence can only be lost one way, test one way. A mask can be hidden but not invented, so "the mask fits inside the object" is a fair test and "the object fits inside the mask" is not.
 
 ---
