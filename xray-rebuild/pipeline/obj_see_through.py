@@ -81,8 +81,8 @@ def frame_of(pts_h, up_obj):
 
 
 def slot(o, h, t, M, P, hf, K, others):
-    """On frame t: None unless the object's mask is at holder h and at no other carried thing; else where along the holder's long axis the object
-    stands (m from the holder's centre): the ray through the mask's centre, cut by the holder's upright middle plane."""
+    """On frame t: None unless the object's mask is at holder h and at no other carried thing; else where the ray through the mask's centre cuts the
+    holder's upright middle plane: how far along the holder's long axis (the slot) and how far up its upright axis, m from the holder's centre."""
     m = M[o, t]
     if m.sum() < 50 or not np.isfinite(P[h, t]).all():
         return None
@@ -92,8 +92,9 @@ def slot(o, h, t, M, P, hf, K, others):
     c, eL, v, _ = hf; ys, xs = np.where(m); ray = np.array([(xs.mean() - K[0, 2]) / K[0, 0], (ys.mean() - K[1, 2]) / K[1, 1], 1.0])
     R = P[h, t, :3, :3]; cc = R @ c + P[h, t, :3, 3]; n = R @ np.cross(eL, v); den = ray @ n
     if abs(den) < 0.15 * np.linalg.norm(ray):                          # looking along the plane: no reading from this frame
-        return np.nan
-    return float((ray * (cc @ n) / den - cc) @ (R @ eL))
+        return np.nan, np.nan
+    w = ray * (cc @ n) / den - cc
+    return float(w @ (R @ eL)), float(w @ (R @ v))                    # along the holder, and up it
 
 
 def stretch(o, h, frames, M, P, hf, K, others, a):
@@ -110,8 +111,8 @@ def stretch(o, h, frames, M, P, hf, K, others, a):
                 break
             continue
         miss = 0
-        if np.isfinite(r):
-            got.append((t, r))
+        if np.isfinite(r[0]):
+            got.append((t, r[0], r[1]))
     for _ in range(3):
         if len(got) < 3:
             break
@@ -135,7 +136,7 @@ def holders(o, N, T, M, P, pts, sc, K, Twc, path, a, up_w):
         hf = frame_of(pts[h] * sc[h], (Twc[th, :3, :3] @ P[h, th, :3, :3]).T @ up_w); got = stretch(o, h, order, M, P, hf, K, others, a)
         if len(got) < a.min_frames:
             print("  %s of the clip: its mask is at object %d but agrees on one slot on only %d frames; not in a holder" % (name, h, len(got))); continue
-        ts = sorted(t for t, _ in got); lo, hi = (0, ts[-1]) if name == "start" else (ts[0], T - 1)
+        ts = sorted(x[0] for x in got); lo, hi = (0, ts[-1]) if name == "start" else (ts[0], T - 1)
         while name == "start" and hi + 1 < T and ar[hi + 1] < 50:       # no mask next: it stays where it stands until it is seen somewhere else
             hi += 1
         while name == "end" and lo > 0 and ar[lo - 1] < 50:
@@ -249,7 +250,83 @@ def along_axis(o, T, M, HM, P, c0, eL, half, K, Twc, J, carried, free):
         nb = k[max(0, n_ - 2):n_ + 3]; nb = nb[np.abs(nb - t) <= 4]; x = np.median(sl[nb] / Lp[nb])
         if abs(x) <= 1.0:
             out[t] = x * Lp[t]
-    return out, U, grip, g, hd, int(np.isfinite(one).sum()), int((held & np.isfinite(js)).sum()) if np.isfinite(grip) else 0
+    return out, U, grip, g, hd, int(np.isfinite(one).sum()), int((held & np.isfinite(js)).sum()) if np.isfinite(grip) else 0, dict(js=js, fe=fe, Lp=Lp, held=held)
+
+
+def lean(o, T, M, P, c0, eL, half, K, Twc, rd, free, upright, up_w, w_side=0.05):
+    """Which way, and how far, a long object leans towards or away from the camera, on carried frames. A stick leaning 35 degrees towards the camera
+    draws the same as one leaning 35 degrees away, and its outline barely changes with the size of the lean, so the fit leaves both to chance
+    (scene 3 tube: 5 to 15 degrees off truth in the picture, 30 to 66 degrees off in 3D). Two readings:
+      * how far: foreshortening. With its distance known (the holding hand's) the object would span a known length in the picture if it lay
+        across the view. The farthest its mask reaches from the jaws on a side, as a share of that length (95th percentile over the carried
+        frames), is that side's share of the object; on a frame, the reach over that share is the sine of its angle to the view ray.
+        Tested first: 8 to 11 degrees median error against 30 from the fit. Median over 11 frames; frames with no reading keep the fit's.
+      * which way: each frame has two candidates (the lean and its mirror). The frames where the object stands in a holder are upright
+        (gravity). The end nearer the camera draws wider: the slope of the mask's width along the axis votes for a side on each frame
+        (tested against truth: right on 85% of hand-held frames, 77% and 60% in the clamp; too weak alone, so it is a vote of w_side per
+        frame, not a decision). The candidates are chosen so the axis turns least from frame to frame in the world, votes counted.
+        Continuity alone picked the wrong side for a whole stretch (frames 375 to 500: 74 degrees off): where the object swings through
+        the picture plane the two candidates meet and the choice can change sides for free. Its angle to the thing carrying it was tried
+        as a vote too and dropped (right on 25% there: the clamp's own lean is no better known).
+    Each chosen axis is reached by the smallest turn about the object's centre. Returns frames mirrored, frames given a size, frames turned."""
+    Tcw = np.linalg.inv(Twc); fr = [t for t in range(T) if (free[t] and np.isfinite(P[o, t]).all()) or upright[t]]; js, fe, Lp, held = rd["js"], rd["fe"], rd["Lp"], rd["held"]
+    ang = lambda x, y: float(np.arccos(np.clip(abs(x @ y) / (np.linalg.norm(x) * np.linalg.norm(y)), 0, 1)))  # noqa: E731
+    sn = np.full(T, np.nan); rho = np.full((T, 2), np.nan); vote = {}
+    for t in range(T):
+        if free[t] and held[t] and np.isfinite(js[t]) and np.isfinite(P[o, t]).all():
+            z_ = (P[o, t, :3, :3] @ c0 + P[o, t, :3, 3])[2]
+            for i_, sg in ((0, -1), (1, 1)):
+                if np.isfinite(fe[t, i_]):
+                    rho[t, i_] = sg * (fe[t, i_] - js[t]) / (K[0, 0] * 2 * half / z_)
+    for i_ in (0, 1):
+        m = np.isfinite(rho[:, i_])
+        if m.sum() >= 20:
+            rho[:, i_] /= np.percentile(rho[m, i_], 95)
+        else:
+            rho[:, i_] = np.nan
+    raw = np.nanmean(rho, 1) if np.isfinite(rho).any() else np.full(T, np.nan); k = np.where(np.isfinite(raw))[0]
+    for t in k:
+        nb = k[np.abs(k - t) <= 5]; sn[t] = float(np.clip(np.median(raw[nb]), 0.2, 1.0))
+    for t in np.where(held & ~np.isfinite(sn))[0]:                     # carried by the same thing, no reading on this frame: the nearest one within 20 frames
+        if len(k):
+            j_ = k[np.argmin(np.abs(k - t))]
+            if abs(j_ - t) <= 20:
+                sn[t] = sn[j_]
+    cands = []
+    for t in fr:
+        if upright[t]:
+            cands.append([up_w]); continue
+        Xc = P[o, t, :3, :3] @ c0 + P[o, t, :3, 3]; r = Xc / np.linalg.norm(Xc); a_ = P[o, t, :3, :3] @ eL; par = a_ @ r; e = a_ - par * r; ne = np.linalg.norm(e)
+        if ne < 1e-3:
+            cands.append([Twc[t, :3, :3] @ a_]); continue
+        e /= ne; s_ = sn[t] if np.isfinite(sn[t]) else ne; c_ = np.sqrt(max(0.0, 1 - s_ * s_)); sg = 1.0 if par >= 0 else -1.0
+        cands.append([Twc[t, :3, :3] @ (s_ * e + sg * c_ * r), Twc[t, :3, :3] @ (s_ * e - sg * c_ * r)])     # the fit's side first, then its mirror
+        if M[o, t].sum() >= 300:                                         # the width vote: wider towards +axis in the picture = that end nearer = the axis leans towards the camera
+            px = lambda X: K[:2, :2] @ (X[:2] / X[2]) + K[:2, 2]  # noqa: E731
+            pa, pb = px(Xc - half * a_), px(Xc + half * a_); u = pb - pa; L_ = np.linalg.norm(u)
+            if L_ >= 20:
+                u /= L_; ys, xs = np.where(M[o, t]); d = np.stack([xs, ys], 1) - px(Xc); sv = d @ u; nr = np.abs(d @ np.array([-u[1], u[0]])) < max(12, 0.12 * L_)
+                if nr.sum() >= 150:
+                    lo_, hi_ = np.percentile(sv[nr], [5, 95]); b = np.linspace(lo_, hi_, 7); w = [(nr & (sv >= b[i]) & (sv < b[i + 1])).sum() / max(b[i + 1] - b[i], 1e-6) for i in range(6)]
+                    if hi_ - lo_ >= 40 and min(w) * (hi_ - lo_) / 6 >= 8:
+                        sl = np.polyfit((b[:-1] + b[1:]) / 2 / L_, np.array(w) / np.mean(w), 1)[0]; want = -np.sign(sl); vote[t] = (0.0, w_side * min(abs(sl), 1.0)) if want == sg else (w_side * min(abs(sl), 1.0), 0.0)
+    if not fr:
+        return 0, 0, 0
+    un = lambda i: np.array(vote[fr[i]]) if fr[i] in vote and len(cands[i]) == 2 else np.zeros(len(cands[i]))  # noqa: E731
+    cost = [un(0)]; back = []
+    for i in range(1, len(fr)):
+        tr = np.array([[ang(x, y) for x in cands[i - 1]] for y in cands[i]]) / (1 + (fr[i] - fr[i - 1] - 1) / 10.0); tot = tr + cost[-1][None]; back.append(tot.argmin(1)); cost.append(tot.min(1) + un(i))
+    k_ = int(cost[-1].argmin()); n_mir = n_turn = 0
+    for i in range(len(fr) - 1, -1, -1):
+        t = fr[i]
+        if not upright[t]:
+            b = Tcw[t, :3, :3] @ cands[i][k_]; R = P[o, t, :3, :3]; a_ = R @ eL; b = b if a_ @ b >= 0 else -b; v = np.cross(a_, b); nv = np.linalg.norm(v)
+            if nv > 1e-6:
+                Xc = R @ c0 + P[o, t, :3, 3]; Rn = cv2.Rodrigues(v / nv * np.arctan2(nv, a_ @ b))[0] @ R; P[o, t, :3, :3] = Rn; P[o, t, :3, 3] = Xc - Rn @ c0; n_turn += 1
+            n_mir += int(k_ == 1 and len(cands[i]) == 2)
+        if i:
+            k_ = int(back[i - 1][k_])
+    return n_mir, int((np.isfinite(sn) & free[:T]).sum()), n_turn
 
 
 def lowered_in(o, h, lo, T, M, HM, P, fitted, c0, eL, half, Th, hv, K, Twc, J, up_w, carried):
@@ -403,36 +480,46 @@ def run(a):
                     np.isfinite(fm[free]).sum(), len(k), a.carry, n_fill, np.nanmedian(fm[free]), (~np.isfinite(fm[free])).sum()))
         # 3b. along its own axis: one free end, and the grip of what carries it
         Jh0 = clipdata.load(a.hands_clip)[1]["hand_joints"] if a.hands_clip else None; carried0 = [i for i in range(min(N, len(M))) if i != o and path[i] >= a.min_path]
-        mv, U, grip, g_, hd_, n_one, n_grip = along_axis(o, T, M, HM, P, c0, eL, half, K, Twc, Jh0, carried0, ~pinned[o, :T])
+        mv, U, grip, g_, hd_, n_one, n_grip, rd = along_axis(o, T, M, HM, P, c0, eL, half, K, Twc, Jh0, carried0, ~pinned[o, :T])
         for t in np.where(np.isfinite(mv))[0]:                           # in the picture, at the centre's own distance
             Xc = P[o, t, :3, :3] @ c0 + P[o, t, :3, 3]; P[o, t, :3, 3] += Xc[2] * np.array([U[t, 0] * mv[t] / K[0, 0], U[t, 1] * mv[t] / K[1, 1], 0.0])
         print("  along its own axis: moved on %d carried frames (median %.0f px, largest %.0f); one free end read on %d frames%s" % (
             np.isfinite(mv).sum(), np.nanmedian(np.abs(mv)) if np.isfinite(mv).any() else 0, np.nanmax(np.abs(mv)) if np.isfinite(mv).any() else 0, n_one,
             "; object %d (in the %s hand) grips it %.0f mm from its middle, held at the jaws on %d frames" % (g_, clipdata.HAND_ORDER[hd_], 1000 * grip * 2 * half, n_grip) if np.isfinite(grip) else ""))
+        # 3c. its lean towards or away from the camera: size from foreshortening, side from the frames around (upright where it stands in a holder)
+        hl = holders(o, N, T, M, P, pts, sc, K, Twc, path, a, up_w) if up_w is not None else []; upr = np.zeros(T, bool)
+        for _, _, _, lo_, hi_, _ in hl:
+            upr[lo_:hi_ + 1] = True
+        if up_w is not None:
+            n_mir, n_mag, n_turn = lean(o, T, M, P, c0, eL, half, K, Twc, rd, ~pinned[o, :T] & ~upr, upr, up_w)
+            print("  lean towards or away from the camera: size read from foreshortening on %d carried frames; side chosen over time, upright where it stands in a holder: mirrored on %d frames; %d poses turned" % (n_mag, n_mir, n_turn))
         # 2. in a holder at the clip's start and end: upright on the holder's base, at the slot the mask shows
         if up_w is None:
             print("  no gravity estimate (--gravity): which way is upright is not known; not pinned in a holder")
         slide = {}; Jh = clipdata.load(a.hands_clip)[1]["hand_joints"] if a.hands_clip else None; fitted = np.isfinite(P0[o, :T]).all((1, 2)) & ~(po["pinned"][o, :T] if "pinned" in po.files else False)
-        for name, h, hf, lo, hi, got in (sorted(holders(o, N, T, M, P, pts, sc, K, Twc, path, a, up_w), key=lambda x: x[0] != "end") if up_w is not None else []):
-            ch, hL, hv, base = hf; sl = float(np.median([x[1] for x in got])); cen = ch + hL * sl + hv * (base + half)          # the object's centre in the holder's own frame
-            x_ = np.cross(hv, hL); Rh = np.stack([x_, np.cross(hv, x_), hv], 1); b0 = np.linalg.eigh(q.T @ q)[1][:, 0]
+        for name, h, hf, lo, hi, got in sorted(hl, key=lambda x: x[0] != "end"):
+            ch, hL, hv, base = hf; sl = float(np.median([x[1] for x in got]))
+            th_ = next(t for t in range(lo, hi + 1) if np.isfinite(P[h, t]).all()); uh = (Twc[th_, :3, :3] @ P[h, th_, :3, :3]).T @ up_w      # upright = against gravity, seen from the holder (its own upright axis is only as good as its pose: 19 degrees off on scene 3)
+            hm = float(np.median([x[2] for x in got])); pm = ch + hL * sl + hv * hm      # where its masks are, in the holder's middle plane
+            cen = pm + uh * ((base - hm) / max(uh @ hv, 0.3) + half)     # the object's centre in the holder's own frame: an upright line through its masks, its foot at the height of the holder's base
+            x_ = np.cross(uh, hL); x_ /= np.linalg.norm(x_); Rh = np.stack([x_, np.cross(uh, x_), uh], 1); b0 = np.linalg.eigh(q.T @ q)[1][:, 0]
             nb = [t for t in (range(lo - 1, max(0, lo - 200), -1) if name == "end" else range(hi + 1, min(T, hi + 200))) if fitted[t]][:1]      # which end is up: as on the carried frame next to the stretch
             sg = -1.0 if nb and (Twc[nb[0], :3, :3] @ P[o, nb[0], :3, :3] @ eL) @ up_w < 0 else 1.0; Ro = np.stack([b0, np.cross(sg * eL, b0), sg * eL], 1)      # the object's long axis onto the holder's upright one
             Rho = Rh @ Ro.T; Th = np.eye(4); Th[:3, :3] = Rho; Th[:3, 3] = cen - Rho @ c0; n_new = 0; inside = []; low = None
             if name == "end" and Jh is not None:                         # it was carried in: it follows the hand down and stays at the height it was left at
-                low = lowered_in(o, h, lo, T, M, HM, P, fitted, c0, eL, half, Th, hv, K, Twc, Jh, up_w, [i for i in range(min(N, len(M))) if i not in (o, h) and path[i] >= a.min_path])
+                low = lowered_in(o, h, lo, T, M, HM, P, fitted, c0, eL, half, Th, uh, K, Twc, Jh, up_w, [i for i in range(min(N, len(M))) if i not in (o, h) and path[i] >= a.min_path])
                 if low is not None:
-                    t_s, t_r, d, miss, Th, follow, hd, g, t_e, moved, by = low; d0 = d; Tb = Th.copy(); Tb[:3, 3] -= hv * d
+                    t_s, t_r, d, miss, Th, follow, hd, g, t_e, moved, by = low; d0 = d; Tb = Th.copy(); Tb[:3, 3] -= uh * d
                     def cover(dd, fr_=[t for t in range(lo, hi + 1) if M[o, t].sum() >= 50 and np.isfinite(P[h, t]).all()][::max(1, (hi - lo) // 40)]):   # share of its masks in the holder that the standing pose, slid dd, draws on
                         v = []
                         for t in fr_:
-                            Tc = P[h, t] @ Tb; X = p[::4] @ Tc[:3, :3].T + Tc[:3, 3] + P[h, t, :3, :3] @ (hv * dd); uv = np.round(X[:, :2] / X[:, 2:] * (K[0, 0], K[1, 1]) + (K[0, 2], K[1, 2])).astype(int); im = np.zeros(M.shape[2:], np.uint8)
+                            Tc = P[h, t] @ Tb; X = p[::4] @ Tc[:3, :3].T + Tc[:3, 3] + P[h, t, :3, :3] @ (uh * dd); uv = np.round(X[:, :2] / X[:, 2:] * (K[0, 0], K[1, 1]) + (K[0, 2], K[1, 2])).astype(int); im = np.zeros(M.shape[2:], np.uint8)
                             g2 = (uv[:, 0] >= 0) & (uv[:, 0] < im.shape[1]) & (uv[:, 1] >= 0) & (uv[:, 1] < im.shape[0]); im[uv[g2, 1], uv[g2, 0]] = 1; v.append((cv2.dilate(im, el(11)) > 0)[M[o, t]].mean())
                         return np.median(v) if v else 1.0
                     while d > 0 and cover(d) < a.holder_cover:                      # its masks in the holder are part of it: the slide may not take the object off them
                         d -= 0.002
                     if d != d0:
-                        Th = Tb.copy(); Th[:3, 3] += hv * d; Fw = Twc[t_r] @ P[h, t_r] @ Th; T0 = Twc[t_s] @ P[o, t_s]; Tcw_ = np.linalg.inv(Twc); dR = cv2.Rodrigues(Fw[:3, :3] @ T0[:3, :3].T)[0].ravel(); ca, cb = T0[:3, :3] @ c0 + T0[:3, 3], Fw[:3, :3] @ c0 + Fw[:3, 3]
+                        Th = Tb.copy(); Th[:3, 3] += uh * d; Fw = Twc[t_r] @ P[h, t_r] @ Th; T0 = Twc[t_s] @ P[o, t_s]; Tcw_ = np.linalg.inv(Twc); dR = cv2.Rodrigues(Fw[:3, :3] @ T0[:3, :3].T)[0].ravel(); ca, cb = T0[:3, :3] @ c0 + T0[:3, 3], Fw[:3, :3] @ c0 + Fw[:3, 3]
                         for t in follow:
                             al = (t - t_s) / (t_r - t_s); al = al * al * (3 - 2 * al); Tn = np.eye(4); Tn[:3, :3] = cv2.Rodrigues(dR * al)[0] @ T0[:3, :3]; Tn[:3, 3] = ca + al * (cb - ca) - Tn[:3, :3] @ c0; follow[t] = Tcw_[t] @ Tn
                     slide[(h, round(sl / a.tol))] = d
@@ -443,7 +530,7 @@ def run(a):
                         clipdata.HAND_ORDER[hd], " holding object %d" % g if g is not None else "", t_r, "object %d's mask leaves the holder's at %d" % (g, t_e) if g is not None else "window to %d" % t_e, t_s))
                     print("    height: " + ("%s moves %.0f px in the picture from frame %d to %d (camera motion taken out); the standing pose is slid %+.0f mm along the holder's upright axis so the object ends where that puts it (%.0f px left, sideways)%s" % (by, moved, t_s, t_r, 1000 * d0, miss, "; cut back to %+.0f mm, the most that keeps %.0f%% of its masks in the holder on it" % (1000 * d, 100 * a.holder_cover) if d != d0 else "") if np.isfinite(moved) else "the grasper's motion could not be read; left on the holder's base"))
             elif (h, round(sl / a.tol)) in slide:                         # the same slot it ends in: the same height
-                Th[:3, 3] += hv * slide[(h, round(sl / a.tol))]; print("  %s of the clip: the same slot as at the end; stood at the same height (%+.0f mm)" % (name, 1000 * slide[(h, round(sl / a.tol))]))
+                Th[:3, 3] += uh * slide[(h, round(sl / a.tol))]; print("  %s of the clip: the same slot as at the end; stood at the same height (%+.0f mm)" % (name, 1000 * slide[(h, round(sl / a.tol))]))
             for t in range(lo, hi + 1):
                 if np.isfinite(P[h, t]).all():
                     n_new += not np.isfinite(P0[o, t]).all(); P[o, t] = P[h, t] @ Th; pinned[o, t] = True

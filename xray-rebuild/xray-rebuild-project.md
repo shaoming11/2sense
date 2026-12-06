@@ -2187,6 +2187,30 @@ Seen hands are now the largest part, ahead of the fill.
 - **Against truth:** in the rack the centre error goes 184 to 159 mm (start) and 181 to 156 (end); drawn against truth on 0, 120, 742, 760, 950 the tube now overlaps the true one, a little low and to the left. Frames 717 to 742: a pose on 26 of 26 (centre error 78 mm). Tube posed on 1,013 of 1,031 frames. All objects, centre: 164 mm (3 scored).
 - Frames looked at in the video file, 690 to 800 every 6 to 10: upright in the jaws to 740, standing from 746, no blank frames and no jump.
 
+**Its tilt in 3D: upright by gravity, and the lean towards the camera (6 Dec, the user: "there's still that tilt between the test tube and the ground truth, and this will break if you retarget on sim").** `obj_see_through.py`, `lean()` (Proposed); `pipeline/analysis/obj_axis_vs_truth.py` [bench: one clip].
+- **Measured first, and it was worse than the overlay showed.** The tube's axis against truth in 3D: 13 to 14° in the rack, 32 to 34° in the hand and the clamp, 66° on the way to the rack. In the picture the same frames are only 5 to 16° off. The rest is lean towards or away from the camera, which an overlay does not show.
+- **Three causes, three fixes.**
+  - **In the rack** the tube stood along the rack's own upright axis, and the rack as posed is 19° off gravity. Now it stands against gravity (the run's estimate, 5 to 6° from the true tube), on a line through its masks in the rack.
+  - **Which way it leans.** A stick leaning 35° towards the camera draws the same as one leaning 35° away, and on 600 to 716 the fit had the wrong one (66° off; its mirror is 21°). Each carried frame gets both candidates. The rack frames are upright; the end nearer the camera draws wider, so the slope of the mask's width along the tube votes on each frame; the choice over time turns the axis least, votes counted.
+  - **How far it leans.** Foreshortening: at the hand's distance the tube would span a known length across the view; the mask's reach from the jaws, over that side's share of the tube, is the sine of its angle to the view ray.
+- **Tested before building, each against truth:** the mirror explains 600 to 716 (66° to 21°) but not the open carry (the better of the two per frame is still 30°: the size is wrong too); foreshortening gives the angle to 8 to 11° (median error); the width vote is right on 85% of hand-held frames, 77% and 60% in the clamp.
+- **Versions that failed.** Continuity alone, without the vote, put 375 to 500 on the wrong side (32° to 74°): where the tube swings through the picture plane the two candidates meet and the path changes sides for free. The tube's angle to the clamp as a vote: right on 25% of those frames (the clamp's own lean is no better known); dropped. Standing the upright tube from its foot on the rack's base: 3 cm off its masks, because the rack's base is where the tilted rack pose puts it; it now passes through the masks.
+- **Result against truth, tube axis off truth in 3D (median, 90th percentile):**
+
+  | Frames | Before | After | Centre off along the tube, px |
+  |---|---|---|---|
+  | 0 to 150, in the rack | 13.0° (13.1) | 6.2° (6.4) | 18 to 2 |
+  | 151 to 374, in the hand | 33.9° (64.3) | 23.9° (35.9) | 14 to 20 |
+  | 375 to 500, in the clamp | 32.4° (84.4) | 9.8° (22.2) | 62 to 4 |
+  | 600 to 716, in the clamp, to the rack | 65.8° (72.7) | 12.9° (54.3) | 58 to 11 |
+  | 717 to 742, lowered in | 28.7° (55.5) | 7.2° (12.5) | 27 to 7 |
+  | 743 to 1,030, in the rack | 14.4° (20.3) | 4.9° (5.5) | 19 to 3 |
+
+  "Before" is the poses before this and the along-its-length fix below. In the rack the tube's centre error is 136 and 132 mm (was 154 and 150); all objects 152 mm (3 scored). The clamp still opens on 332 to 349.
+- **Still wrong.** In the hand (151 to 374) the axis is 24° off: there are no jaws there, so no foreshortening reading; the size of the lean is the fit's. On 600 to 716 one frame in ten is still over 54° off. The rack floor of 5 to 6° is the gravity estimate against a tube that leans in its slot.
+- **For the sim.** The overlay cannot be the check for 3D; the axis angle against truth is. And these angles are for the tube only: the clamp's own lean has not been measured this way (its direction error is 27° median) and the rack is posed 19° off gravity.
+- **Principle.** A picture checks two of an object's three dimensions. A result that will be used in 3D is scored in 3D, or it is not checked.
+
 **Along its own length: the grip of what carries it (6 Dec, the user, with a screenshot of the insertion: "still drawn too low and drawn too long").** `obj_see_through.py`, `along_axis()` (Proposed) [bench: one clip].
 - **Measured first.** Truth agrees: on the clamp frames the tube's centre was about 60 px too far down its own axis (63 px on 375 to 500, 58 on 600 to 716). The real tube is gripped near its middle and stands out above the jaws, mostly out of the top of the picture; ours hung below them. "Too long" was the same error seen at the bottom end: the mesh is 158 mm against 149, 6% long.
 - **Why.** The tube's mask is patches of glass, so the fit can slide the tube along itself without cost.
