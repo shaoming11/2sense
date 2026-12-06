@@ -10,8 +10,10 @@ One solve per object over all frames:
   unknowns   one size factor for the mesh (the whole clip); per frame a position and a small turn, in the world.
   start      the estimator's poses with each rotation replaced by the one its neighbours agree on
              (stage6_objects.smooth_object), carried to every frame. With --one_turn (6 Dec): one rotation for the
-             whole clip, the one the estimates agree on most, so the object turns only where its outline shows a
-             turn. Without it, an object that looks alike from several sides (a jar) takes the estimator's jumps
+             whole clip, so the object turns only where its outline shows a turn. Which one: rotation_candidates()
+             (the estimates' favourite and, with --support, the mesh resting on each face that has area, 4 turns
+             each); a short fit from each, with the visible surface's depth, and the lowest cost wins. (The
+             estimates' favourite alone laid the jar on its side, 85 degrees off.) Without it, an object that looks alike from several sides (a jar) takes the estimator's jumps
              between look-alike rotations: on sweep 2 scene_01 O001 6713 the jar spun up to 170 degrees while the
              true jar turned at most 24, and only while carried.
   inside     the mesh's surface points, drawn through the camera, should land inside the mask;
@@ -121,7 +123,7 @@ def mask_size(Tw0, pts, K, Tcw, Mo, HM, log):
     return s, len(fr)
 
 
-def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0, Dobj=None):
+def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0, Dobj=None, info=None):
     T = len(Tw0); tt = lambda x: torch.as_tensor(x, dtype=torch.float64)  # noqa: E731
     P = tt(pts[np.linspace(0, len(pts) - 1, NPTS).astype(int)]); mean = tt(pts.mean(0)); thick = float(np.sort(pts.max(0) - pts.min(0))[0])
     R0, c0 = tt(Tw0[:, :3, :3]), tt(Tw0[:, :3, 3]); Rc, tc = tt(Tcw[:, :3, :3]), tt(Tcw[:, :3, 3]); Kt = tt(K)
@@ -213,6 +215,8 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0,
     Tw[:, :3, 3] = pos.detach().numpy() + np.einsum("tij,j->ti", R, (1 - s) * pts.mean(0))
     if sup is not None:
         log("  support: %d frames resting on the table at the end" % int(gate.sum()))
+    if info is not None:
+        info["cost"] = float(sum(float(v) for v in t1.values()))
     log("  size factor %.3f | inside %.1f -> %.1f px, outline to drawn points %.1f -> %.1f px | cost %s" % (
         s, float(din0.mean()), float(din1.mean()), float(dcov0.mean()), float(dcov1.mean()), "  ".join("%s %.2f->%.2f" % (k, float(t0[k]), float(t1[k])) for k in t1)))
     fi = np.full((2, T), np.nan); fc = np.full((2, T), np.nan); fi[0, use], fi[1, use] = din0.mean(1).numpy(), din1.mean(1).numpy()
@@ -221,15 +225,54 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0,
     return Tw, s, fi, fc
 
 
-def one_rotation(Tw0, mean, log):
-    """Every frame takes the start rotation that agrees best with all the others (smallest summed distance 1 - |q.q'|,
-    over up to 300 frames), turned about the mesh's mean point so that point stays where it was."""
-    q = Rotation.from_matrix(Tw0[:, :3, :3]).as_quat(); i = np.linspace(0, len(q) - 1, min(len(q), 300)).astype(int)
-    d = 1 - np.abs(q[i] @ q[i].T); Rm = Rotation.from_quat(q[i[d.sum(1).argmin()]]).as_matrix()
-    spread = np.degrees(2 * np.arccos(np.clip(np.abs(q @ Rotation.from_matrix(Rm).as_quat()), 0, 1)))
-    out = Tw0.copy(); out[:, :3, 3] = Tw0[:, :3, 3] + np.einsum("tij,j->ti", Tw0[:, :3, :3], mean) - Rm @ mean; out[:, :3, :3] = Rm
-    log("  one rotation for the clip: the start's rotations lie a median %.0f degrees from it (90th pct %.0f)" % (np.median(spread), np.percentile(spread, 90)))
+def object_depth(depth, Mo, HM, T):
+    """(T, h, w) float32: the depth map where it reads this object (inside its mask, not under a hand), else 0."""
+    dd = depth[:T].astype(np.float32); dh, dw = dd.shape[1:]; st = Mo.shape[1] // dh
+    keep = Mo[:len(dd), ::st, ::st][:, :dh, :dw].copy()
+    if HM is not None:
+        n_h = min(len(dd), HM.shape[1]); keep[:n_h] &= ~(HM[0, :n_h] | HM[1, :n_h])[:, ::st, ::st][:, :dh, :dw]
+    out = np.where(keep & (dd > 0.05), dd, 0).astype(np.float32)
+    return np.concatenate([out, np.zeros((T - len(out), dh, dw), np.float32)]) if len(out) < T else out
+
+
+def set_rotation(Tw0, R, mean):
+    """Every frame at rotation R, turned about the mesh's mean point so that point stays where it was."""
+    out = Tw0.copy(); out[:, :3, 3] = Tw0[:, :3, 3] + np.einsum("tij,j->ti", Tw0[:, :3, :3], mean) - R @ mean; out[:, :3, :3] = R
     return out
+
+
+def _fib(n):
+    i = np.arange(n) + 0.5; ph = np.arccos(1 - 2 * i / n); th = np.pi * (1 + 5 ** 0.5) * i
+    return np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1)
+
+
+def rotation_candidates(Tw0, pts, up, log):
+    """Rotations for the whole clip to start the fit from (--one_turn); the fit's own cost decides between them.
+    Always: the start rotation the per-frame estimates agree on most. With a table plane (up given): the mesh resting on
+    each face that has area, at 4 turns about the vertical. A face: the surface points within 3 mm of a plane at the
+    mesh's extreme along a direction (2,000 directions), at least 3% of the points, spread over an area and not a
+    line (the smaller in-plane spread at least half the larger: a cylinder's side is a line contact and is left out),
+    faces 30 degrees apart. "Resting on" means that face lowest: R n = up for the face found at the minimum of p.n.
+    (6 Dec: an outline-shape score was tried for picking and dropped: it gave the true jar in its true pose 0.51, no
+    better than wrong candidates, and moved 0.38 to 0.48 across turns of a round jar.)"""
+    T = len(Tw0); q = Rotation.from_matrix(Tw0[:, :3, :3]).as_quat(); i = np.linspace(0, T - 1, min(T, 300)).astype(int); d = 1 - np.abs(q[i] @ q[i].T)
+    cands = [("the rotation the estimates agree on most", Rotation.from_quat(q[i[d.sum(1).argmin()]]).as_matrix())]
+    if up is None:
+        return cands
+    N = _fib(2000); h = pts @ N.T; on = h < h.min(0) + 0.003; cnt = on.sum(0); faces = []
+    for k in np.argsort(-cnt):
+        if cnt[k] < 0.03 * len(pts):
+            break
+        F = pts[on[:, k]]; F = F - F.mean(0); F = F - np.outer(F @ N[k], N[k]); ev = np.sort(np.linalg.eigvalsh(F.T @ F))[1:]
+        if ev[0] < 0.25 * ev[1]:                           # spreads (sqrt) under 1:2: a strip, not a face
+            continue
+        if all(N[k] @ f < np.cos(np.radians(30)) for f in faces):
+            faces.append(N[k])
+    for fi, n in enumerate(faces):
+        ax = np.cross(n, up); sn = np.linalg.norm(ax); Ra = Rotation.from_rotvec(ax / sn * np.arctan2(sn, n @ up)).as_matrix() if sn > 1e-9 else np.eye(3)
+        cands += [("resting on face %d of %d, turned %d deg" % (fi, len(faces), 90 * y), Rotation.from_rotvec(up * np.radians(90 * y)).as_matrix() @ Ra) for y in range(4)]
+    log("  one rotation: %d faces with area; %d candidates" % (len(faces), len(cands)))
+    return cands
 
 
 def slide_to_table(Tw, s, pts, Twc, cfg, log):
@@ -271,8 +314,6 @@ def run(a):
         Tw0, ok = s6o.smooth_object(np.einsum("tij,tjk->tik", Twc, P[o]), half=15)    # rotation: what the 31 estimates around agree on (about 3 s)
         if not np.isfinite(Tw0).all() or o >= len(M):
             print("object %d: no poses to start from" % o); continue
-        if a.one_turn:
-            Tw0 = one_rotation(Tw0, pts[o].mean(0), print)
         Tw_start[o] = Tw0; Mo = M[o][:T]; HM_all = HM_in
         if a.others_occlude and len(M) > 1:            # another object lying across this one hides it, as a hand does: its mask is a cut, not this object's edge
             oth = np.zeros_like(Mo); hands = np.zeros_like(Mo)
@@ -304,15 +345,18 @@ def run(a):
             thick = float(np.sort(pts[o].max(0) - pts[o].min(0))[0]); cc = np.einsum("tij,tj->ti", Tcw[:, :3, :3], np.einsum("tij,j->ti", Tw0[:, :3, :3], pts[o].mean(0)) + Tw0[:, :3, 3]) + Tcw[:, :3, 3]
             f = (zmask[k] + 0.5 * thick) / cc[k, 2]; f = np.array([np.median(f[max(0, i - 7):i + 8]) for i in range(len(k))]); f = np.interp(np.arange(T), k, f)
             Tw0 = Tw0.copy(); Tw0[:, :3, 3] += np.einsum("tij,tj->ti", Twc[:, :3, :3], (f - 1)[:, None] * cc)
-        Dobj = None
-        if a.depth_points and D is not None and not glass:      # the depth map where it reads this object: inside its mask, not under a hand
-            dd = D["depth"][:T].astype(np.float32); dh, dw = dd.shape[1:]; st = Mo.shape[1] // dh
-            keep = Mo[:len(dd), ::st, ::st][:, :dh, :dw].copy()
-            if HM_in is not None:
-                n_h = min(len(dd), HM_in.shape[1]); keep[:n_h] &= ~(HM_in[0, :n_h] | HM_in[1, :n_h])[:, ::st, ::st][:, :dh, :dw]
-            Dobj = np.where(keep & (dd > 0.05), dd, 0).astype(np.float32)
-            if len(Dobj) < T:
-                Dobj = np.concatenate([Dobj, np.zeros((T - len(Dobj), dh, dw), np.float32)])
+        Dobj = object_depth(D["depth"], Mo, HM_in, T) if a.depth_points and D is not None and not glass else None
+        if a.one_turn:                                         # one rotation for the clip; a short fit from each candidate, the lowest cost wins
+            cand = rotation_candidates(Tw0, pts[o], cfg["support"][0] if cfg["support"] is not None else None, print)
+            Darb = Dobj
+            if Darb is None and D is not None and not glass:   # the arbiter sees the visible surface's depth even when the main fit does not: the centre alone cannot see an opening
+                Darb = object_depth(D["depth"], Mo, HM_in, T)
+            res = []
+            for nm, Rc_ in cand:
+                Tc_ = set_rotation(Tw0, Rc_, pts[o].mean(0)); sc_ = 1.0 if a.no_mask_size or glass else mask_size(Tc_, pts[o], K, Tcw, Mo, HM, lambda *_: None)[0]
+                inf = {}; fit_object(Tc_, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, iters=max(60, cfg["iters"] // 3)), lambda *_: None, sc_, Dobj=Darb, info=inf)
+                res.append((inf["cost"], nm, Tc_)); print("  candidate %s: the fit's cost %.2f" % (nm, inf["cost"]))
+            _, nm, Tw0 = min(res, key=lambda r: r[0]); print("  one rotation: %s" % nm)
         s0 = 1.0 if a.no_mask_size or glass else mask_size(Tw0, pts[o], K, Tcw, Mo, HM, print)[0]
         Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, sigma_logsize=0.03) if glass else cfg, print, s0, Dobj=Dobj)
         if cfg["support"] is not None and not glass:          # the outline fit sinks a too-big object: slide it towards the camera until it stops, then fit again from there
@@ -381,7 +425,7 @@ if __name__ == "__main__":
     ap.add_argument("--size_rounds", type=int, default=2, help="after the fit, how many times to re-measure the drawn mesh against its mask on whole-object frames, resize and fit again with the size held there")
     ap.add_argument("--depth_points", action="store_true", help="with --depth: the visible drawn points at the depth map's reading, in place of the centre-only depth term")
     ap.add_argument("--sigma_surface_m", type=float, default=0.025, help="depth map error on objects (sweep 2 scene_01 O001 6713 container: 10th to 90th pct -34 to +18 mm against the true surface)")
-    ap.add_argument("--one_turn", action="store_true", help="one start rotation for the whole clip: the object turns only where its outline shows it")
+    ap.add_argument("--one_turn", action="store_true", help="one start rotation for the whole clip, chosen by short fits from each candidate: the object turns only where its outline shows it")
     ap.add_argument("--support", default="", help="gravity_tracks.npz: its table plane; no surface point below it, and a still object touching it stands on a face")
     ap.add_argument("--support_tol", type=float, default=0.01, help="how far below the plane a point may go before it counts (m): the plane's own error")
     ap.add_argument("--support_touch", type=float, default=0.015, help="a still object whose lowest point is this close to the plane is resting on it (m)")

@@ -2309,7 +2309,27 @@ Results, full run with `--support`, without and with `--one_turn` [bench: this c
 - **Outline:** jar points outside the mask 6.6 to 9.5 px. The spin had let the lumpy generated mesh hug its outline.
 - **Lid centre:** on the table 48 to 55 mm, on the jar 19 to 23 mm.
 
-The run folder's `obj_pose_fit.npz` is now this fit (support + one rotation); the support-only fit is `obj_pose_fit_sup.npz`, its overlay `..._overlay_mesh_objfit_sup.mp4`.
+**Correction, the same evening (the user: "the initial orientation isn't correct, it doesn't match the depth map and masking").** The single rotation above was the one the estimates agree on most, and it laid the jar on its side: its round axis 85 degrees from vertical on most frames. The 7-degree error above was measured after one constant alignment of the two meshes, and that alignment absorbed the whole mistake.
+
+`analysis/obj_support_vs_truth.py` now also prints, for an object round about an axis, the angle between the fitted and the true axis in the gravity frame, with nothing aligned first.
+
+Now `rotation_candidates()` lists:
+- the estimates' favourite;
+- with `--support`, the mesh resting on each face that has area, at 4 turns. A face here is at least 3% of the points within 3 mm of a plane, spread over an area. A cylinder's side is a line contact and is left out.
+
+A short fit runs from each candidate, with the visible-surface depth term in the arbiter even when the main fit does not use it. The lowest cost wins.
+
+What was tried on the way:
+- *An outline-shape score as the picker.* It gave the true jar in its true pose 0.51, no better than wrong candidates, and moved 0.38 to 0.48 between turns of a round jar about its own axis. Dropped.
+- *A sign error.* The face candidates first put the face on top (R n = -up for a face found at the minimum of p.n). Fixed to R n = up.
+- *Which end of the generated jar is open* comes from the points: 561 points near the axis in the closed end's slab, none in the open end's.
+
+Results, full run with `--support --one_turn` [bench: this clip]. The short fits cost 24.5 to 26.2 for the four upright jars against 37.3 for the estimates' favourite. For the lid: 14.7 to 15.3 resting flat against 21.8 to 37.2 for the rest.
+- **Jar:** axis off the true axis 23 degrees (support only) to 6 degrees (10th to 90th percentile 6 to 10); true axis 3 degrees from vertical, ours 4. Centre resting 36 to 29 mm; top 146 to 120 mm (true 130); outline 6.6 to 5.5 px outside the mask.
+- **Lid:** on the table, centre 48 to 29 mm and top 93 to 53 mm (true 13); on the jar 19 to 15 mm. Outline 1.0 to 0.5 px.
+- **Still wrong:** the jar no longer takes its real turn. The true jar tilts 23 degrees while carried; the fit turns 25 degrees in all over the clip, against 150 true (about 100 of the 150 is the truth's own per-frame noise). Carried centre 16 to 35 mm.
+
+The run folder's `obj_pose_fit.npz` is now this fit. Kept for comparison: `obj_pose_fit_sup.npz` (support only) and `obj_pose_fit_sup1.npz` (the estimates' favourite), with overlays `..._overlay_mesh_objfit_sup.mp4` and `..._sup1.mp4`.
 
 Limit: one rotation to start from assumes the object ends where it began, give or take what its outline shows. An object turned for real (a jar unscrewed, a box flipped) has to be turned by the outline alone, against the stillness term. Proposed next: while a hand holds the object, its turn follows the hand's turn.
 

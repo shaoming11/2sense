@@ -45,6 +45,21 @@ The lid got worse on the table (19 to 48 mm). Its generated mesh is a 9 cm blob 
 - lid: 78 to 16 degrees;
 - the cost: the jar's centre while carried 16 to 36 mm, and its outline looser (6.6 to 9.5 px outside the mask).
 
+**Correction, the same evening (the user: the starting orientation does not match the depth map or the mask).** The one rotation was the estimates' favourite, and it laid the jar on its side: axis 85 degrees from vertical. My rotation score had aligned the two meshes by one constant rotation first, which hid exactly that, and reported 7 degrees.
+
+Now the candidates are the estimates' favourite and the mesh resting on each face with area (4 turns), and a short fit from each decides. Upright jars cost 24.5 to 26.2 against 37.3. Jar axis against the true axis: 23 to 6 degrees. Centre resting 36 to 29 mm. Lid on the table 48 to 29 mm.
+
+On the way:
+- an outline-shape score that could not rank (the true pose scored 0.51, like the wrong ones);
+- a sign error that put each face on top;
+- a misreading of which end of the generated jar is open. Counting points near the axis settled it; the double line in the picture did not.
+
+Still wrong: the jar holds its orientation through the carry, where the true one tilts 23 degrees.
+
+**Principle.** A score that first aligns by one constant transform cannot see a constant error. Check every score on the failure the user reported before trusting it.
+
+**Principle.** Before ranking candidates with a score, run the score on the truth. If the truth does not stand out, the score is noise.
+
 **Principle.** A prior should hold what the physics holds. A jar that is not being turned keeps its orientation; letting each frame's guess decide it fits the noise. The looser outline afterwards is the size of that overfit.
 
 **Principle.** A constraint that is right can still make an answer worse when another part is wrong: the plane is right about the lid, the mesh is not. Report the regression and name its cause; don't tune it away.

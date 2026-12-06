@@ -20,8 +20,13 @@ Per pose file and object, median over the frames in each group (10th to 90th per
                    in each 4 x 4 cell of the half-size depth grid, kept only where the cell has at least 3 points
                    (a single point may be from the back). And the depth map minus the true front surface, the depth's own error.
 Turning, per object over all frames with a pose (printed after the groups):
+  round axis       for an object round about an axis (both meshes: spread of the distance from the best axis under
+                   25% of its mean), the angle between the fitted and the true axis in the world, ends not told apart,
+                   median and 90th percentile (degrees); and each one's angle from vertical. Nothing is aligned first;
   turn error       the fitted rotation against the true one after ONE constant rotation that maps the mesh's axes
-                   onto the true mesh's (the meshes are made separately), median and 90th percentile (degrees);
+                   onto the true mesh's (the meshes are made separately), median and 90th percentile (degrees). It
+                   absorbs any constant error: a jar lying on its side the whole clip scores 7 degrees. Read it as
+                   "does the object turn when the truth does", not as "is it the right way up";
   turned in all    the sum of the frame-to-frame turns over the clip (degrees), ours and true: an object that spins
                    while it is only held shows as a large sum on our side.
 Groups: frames where the true object rests on the table (true bottom within 15 mm of the plane and the true centre
@@ -51,6 +56,21 @@ def true_world(j):                                                   # (T, n, 3)
     return (np.einsum("tij,nj->tni", To[:, :3, :3], Q) + To[:, None, :3, 3]) @ Rf.T + tf
 
 TRUE = [true_world(j) for j in range(NG)]
+
+def _fib(n):
+    i = np.arange(n) + 0.5; ph = np.arccos(1 - 2 * i / n); th = np.pi * (1 + 5 ** 0.5) * i
+    return np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1)
+
+
+def round_axis(P):
+    """(axis, spread): the direction about which the points are most nearly round"""
+    Y = P[::max(1, len(P) // 1500)] - P.mean(0); best = (np.inf, None)
+    for n in _fib(3000)[:1500]:                                     # one hemisphere
+        r = np.linalg.norm(Y - np.outer(Y @ n, n), axis=1); s_ = np.std(r) / np.mean(r)
+        if s_ < best[0]:
+            best = (s_, n)
+    return best[1], best[0]
+
 
 def base_spread(Z):
     z = np.sort(Z, axis=-1)[..., :max(3, int(0.03 * Z.shape[-1]))]
@@ -97,6 +117,12 @@ for pf in a.poses:
             o, str(z["obj_ids"][o]) if "obj_ids" in z.files else o, go["obj_ids"][j], sc[o],
             np.round(1000 * np.ptp(pts, 0)).astype(int).tolist(), np.round(1000 * np.ptp(go["obj_points"][j], 0)).astype(int).tolist()))
         Rt = np.einsum("ij,tjk->tik", Rf, go["obj_T_world"][j][:T, :3, :3]); Ro_ = P[o][:, :3, :3]; k = okf & np.isfinite(Rt).all((1, 2))
+        ax_line = ""
+        af, sf = round_axis(pts_all[o]); at, st_ = round_axis(go["obj_points"][j])
+        if sf < 0.25 and st_ < 0.25 and k.sum() >= 5:
+            wf = np.einsum("ij,tjk,k->ti", A[:3, :3], Ro_[k], af); wt = np.einsum("tij,j->ti", Rt[k], at); upz = np.array([0, 0, 1.0])   # both in the gravity frame
+            angd = lambda x, y: np.degrees(np.arccos(np.clip(np.abs((x * y).sum(-1)), 0, 1)))  # noqa: E731
+            ax_line = "    round axis: off the true axis %s deg | from vertical %s, true %s" % (q(angd(wf, wt)), q(angd(wf, upz[None])), q(angd(wt, upz[None])))
         if k.sum() >= 5:
             U, _, Vt = np.linalg.svd(np.einsum("tji,tjk->ik", Ro_[k], Rt[k])); Cm = U @ np.diag([1, 1, np.linalg.det(U @ Vt)]) @ Vt   # R_fit C ~ R_true
             ang = lambda A, B: np.degrees(np.arccos(np.clip((np.einsum("tij,tij->t", A, B) - 1) / 2, -1, 1)))  # noqa: E731
@@ -129,5 +155,7 @@ for pf in a.poses:
                         dt.append(np.median(fo[k2] - ft[k2]))
                 s += " | front minus depth map %s, minus true front %s | depth map minus true front %s" % (q(1000 * np.array(dd)), q(1000 * np.array(dt)), q(1000 * np.array(dm)))
             print(s)
+        if ax_line:
+            print(ax_line)
         if turn_line:
             print(turn_line)
