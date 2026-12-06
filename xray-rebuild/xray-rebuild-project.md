@@ -2187,6 +2187,25 @@ Seen hands are now the largest part, ahead of the fill.
 - **Against truth:** in the rack the centre error goes 184 to 159 mm (start) and 181 to 156 (end); drawn against truth on 0, 120, 742, 760, 950 the tube now overlaps the true one, a little low and to the left. Frames 717 to 742: a pose on 26 of 26 (centre error 78 mm). Tube posed on 1,013 of 1,031 frames. All objects, centre: 164 mm (3 scored).
 - Frames looked at in the video file, 690 to 800 every 6 to 10: upright in the jaws to 740, standing from 746, no blank frames and no jump.
 
+**Along its own length: the grip of what carries it (6 Dec, the user, with a screenshot of the insertion: "still drawn too low and drawn too long").** `obj_see_through.py`, `along_axis()` (Proposed) [bench: one clip].
+- **Measured first.** Truth agrees: on the clamp frames the tube's centre was about 60 px too far down its own axis (63 px on 375 to 500, 58 on 600 to 716). The real tube is gripped near its middle and stands out above the jaws, mostly out of the top of the picture; ours hung below them. "Too long" was the same error seen at the bottom end: the mesh is 158 mm against 149, 6% long.
+- **Why.** The tube's mask is patches of glass, so the fit can slide the tube along itself without cost.
+- **Rule.** The clamp grips the tube at one point for as long as it carries it. Where that point is along the tube comes from the masks: the mask is never past the tube's end, so the farthest it ever reaches from the jaws on a side (90th percentile over the frames where that mask end has nothing at it) is that end. The jaws are the far end of the clamp's mask from the hand holding it; a frame where a hand is at the jaws gives no reading and takes its neighbour's. Grip: 9 mm from the tube's middle. On every frame the clamp carries the tube, that point is put at the jaws, moving the tube in the picture at its own distance.
+- **Versions that failed.** (1) The median of "one mask end free" frames as the grip: 29 mm off the middle, tube still 30 px low; a free mask end is often short of the tube's end. (2) Sliding along the axis in 3D: the distance went from 1.01 to 0.84 of true, because which way the axis leans towards the camera is the fit's weakest part. (3) Applying the one-free-end reading to hand-held frames: 3D centre 62 to 98 mm.
+- **Standing height in the rack.** The grasp now puts the tube 114 mm above the rack's base; that leaves its masks in the rack almost off it. The slide is cut back to the most that keeps half of those masks on the tube: +76 mm. Three settings tried with truth in view (90%: +56 mm, tube 22 px low; none: +114, 34 px high; 50%: 3 px). The masks in the rack overlap the true tube only 0.2 to 0.3, which is why they get half a say.
+- **Against truth, centre off along the true tube (px, median):**
+
+  | Frames | Before | After |
+  |---|---|---|
+  | 0 to 150, in the rack | 17 | 3 |
+  | 151 to 374, in the hand | 14 | 19 |
+  | 375 to 500, in the clamp | 63 | 4 |
+  | 600 to 716, in the clamp | 58 | 11 |
+  | 717 to 742, lowered in | 27 | 7 |
+  | 743 to 800, in the rack | 24 | 3 |
+
+  3D centre error is unchanged within a few mm on every stretch (it is set by the distance, not by this). The hand-held stretch is 5 px worse: the clamp's frames start at 336, while the hand still has the tube. Drawn against truth (`outputs/jitter/tube_vs_truth_insertion.jpg`) on 120, 440, 700, 708, 716, 742, 770, 950: on the true tube, about 7 px to the side and 10 px low on 700 to 716.
+
 **The tube drew 2.17 times too wide: diagnosed, then fixed (6 Dec, the user: "it looks too wide", then a screenshot of its points spread over the flask behind it).** `pipeline/analysis/obj_width_diag.py` [bench: one clip]. Two separate faults.
 - **The mesh's shape.** The mesh was 157 by 37 mm; the tube is 147 by 16. Drawn 59 px wide against 28 for the truth outline (median, 585 carried frames).
   - Not the distance it is posed at: 1.08 of true, which draws it 7% narrower. 2.35 x 0.93 = 2.18, all of the 2.17.
