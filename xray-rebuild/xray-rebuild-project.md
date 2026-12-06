@@ -2138,7 +2138,7 @@ Seen hands are now the largest part, ahead of the fill.
   | Pose on, frames 320 to 400 (the clamp takes it) | 81 of 81 | 42 of 81 |
   | Centre error, all frames | 93 mm | 135 mm |
 
-  The pin needs only enough frames to agree on a slot, which the original gives; and the boosted masks split the held tube in two round the hand, which cost the poses on 320 to 400. So `reseed_see_through.py` runs on the original frames, and the boosted copy is used by nothing. One clip, two settings.
+  The pin needs only enough frames to agree on a slot, which the original gives; and on the boosted masks half the poses on 320 to 400 are lost (on frame 340 that mask is in two pieces round the hand; whether that is the cause was not checked). So `reseed_see_through.py` runs on the original frames, and the boosted copy is used by nothing. One clip, two settings.
 
 **`reseed_see_through.py` (Proposed).** Follows a see-through object again with SAM 2, seeded on its own mask at its first sighting. Tube track: a mask on 549 to 932 of 1,031 frames. The seed rule was chosen on this clip with truth in view.
 
