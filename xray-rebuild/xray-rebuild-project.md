@@ -2110,6 +2110,71 @@ Seen hands are now the largest part, ahead of the fill.
 - **Where that leaves the release.** On 724 to 752 a jaw is hidden. On 756 to 772 the opening faces the camera and only changes the outline by as much as the fit's own noise on other frames. Not tested: a truer mesh (this one is one made-up view and thicker than the clamp), which is what the outline test leans on; timing the release from when the clamp moves off while the tube stays.
 - **Principle.** Test a candidate with a short script before offering it as an option. I offered the hand squeeze as my pick with no test behind it; twenty lines against truth would have shown it does not carry over from one squeeze to the next. The same goes for a cause: "the mask has the gap filled in" was said from a glance at a small frame, and an enlarged crop showed there is no gap.
 
+### Clear glass: contrast for the masks, the rack and the hand for the distance (6 Dec): `enhance_contrast.py`, `reseed_see_through.py`, `obj_see_through.py`
+
+**Why (the user, scene 3).** The glass is barely visible to the pipeline. Asked for: raise the contrast of the video before the pipeline runs, and draw the final overlay on the original. And the test tube's first and last positions, standing in the rack, are wrong: drawn far too small; the depth model should place it relative to the rack and keep it the right way up.
+
+**What was wrong, measured first [bench: one clip].**
+- In the rack the tube had a pose on 31 of the first 174 frames and none of the last 216. Where it had one it was 1.1 to 1.8 m away (truth 0.6): its mask there is a sliver, and the fit shrank the whole tube into the sliver by pushing it away.
+- Held, it was 2.2 times too far. Metric3D reads through the glass: depth at the held tube is 1.87 of true, at the rack 1.25. The size step turned that into a tube 1.52 times too big.
+
+**Contrast: tested stage by stage instead of run on everything (Proposed: SAM 2 for see-through objects only).** `enhance_contrast.py` writes a boosted copy of the frames (CLAHE on lightness). Two settings tried, mild (clip 3) and strong (clip 8 plus sharpening). `box/components/sam2/contrast_test.py` scores SAM 2's tube track against the truth tube's outline. Share of frames with a mask, clip start in the rack / held / clip end in the rack:
+
+| SAM 2 seeded on | Original frames | Mild boost | Strong boost |
+|---|---|---|---|
+| a held frame (as it was) | 7% / 99% / 59% | 3% / 93% / 14% | 1% / 83% / 0% |
+| the tube's first sighting, in the rack | 40% / 100% / 99% | **100% / 97% / 88%** | not run |
+| both | 37% / 100% / 68% | 99% / 100% / 14% | not run |
+
+- The seed matters more than the contrast: seeded on a held frame SAM 2 never finds the tube in the rack, on any copy, and on the original 94% of what it marks at the end is not the tube. Seeded where the tube stands in the rack it carries through.
+- With that seed the mild boost holds the tube through the whole start (100% of frames against 40%) and does not leak onto the flask while held (0% against 8% of mask pixels off the tube). The strong boost is worse everywhere.
+- **Depth is not helped.** Metric3D on the boosted copy, every 10th frame, depth / true at the truth outline: held tube 1.92 against 1.87 (it still reads through the glass); rack over the first 150 frames 1.75 against 1.32, flask 2.26 against 1.33 (13 to 16 frames each); the rest unchanged. So only the mask step uses the copy. Hands, camera, depth and meshes stay on the original, and `render_chain.py` already draws on the original.
+- `reseed_see_through.py` (Proposed): follows a see-through object again from its first sighting on the boosted copy. Tube track: a mask on 549 to 980 of 1,031 frames. The seed rule and the choice of copy were made on this clip with truth in view.
+
+**Which object is see-through, without truth.** On frames with a hand at it, the depth inside its mask is the same as in a ring round it: tube 0.95, clamp 0.70. Only objects that are carried about are tested; the first run flagged the rack (0.94) and the box (0.96), which read the same as the table they stand on.
+
+**`obj_see_through.py` (Proposed), and two changes to `object_mask_fit.py`.**
+1. **In the rack: one upright pose fixed to the rack.** The rack's own frame comes from its mesh (long axis; upright axis = its short axis nearest the run's gravity estimate; base). The slot is where the ray through the tube's mask cuts the rack's upright middle plane. The tube stands upright on the rack's base at the slot most frames agree on, for every frame from the clip's start until it is seen leaving and from its return to the end, masked or not. Those frames are blanked for the fits.
+2. **Size: the mesh's own.** The mask fit holds a see-through object at size 1 and ignores the depth map for it.
+3. **Held: the holding hand's distance.** The five hand joints drawing nearest the tube's mask (or nearest the clamp's when the tube is in its jaws), from the mask-sized hands, give the distance the fit holds the tube to. Tested before building: 1.13 of true (1.03 to 1.23) against 2.22.
+
+**Three versions of the in-rack rule failed first.**
+- Direction from the first held frames, top of the mesh on the top of the mask: the tube lay sideways at the start, and only frames 0 to 35 agreed, because on the first frames the picture's edge cuts the tube and the "top of the mask" was the frame border.
+- Upright, top on the top of the mask: 2 px from the mask, and wrong. Drawn against truth, the sliver is the middle of the tube (the glass shows where wood is behind it), so the tube hung through the rack's base. A check that agrees with the same mask it was built from proves nothing.
+- With the tube masked in the rack, the size step's one factor for the object fell from 1.52 to 0.78 and the held frames got worse. Hence the blanking.
+
+**Result against truth [bench: one clip, the one it was built on]** (`pipeline/analysis/obj_vs_truth_spans.py`):
+
+| Frames | | Pose on | Centre error | Distance / true | Offset from the rack against truth's |
+|---|---|---|---|---|---|
+| 0 to 173, in the rack | before | 31 of 174 | 1,230 mm | 2.93 | 1,014 mm |
+| | after | 174 of 174 | 182 mm | 1.30 | 78 mm |
+| 174 to 814, carried | before | 537 of 641 | 362 mm | 2.22 | |
+| | after | 543 of 641 | 64 mm | 1.08 | |
+| 815 to 1,030, in the rack | before | 0 of 216 | | | |
+| | after | 216 of 216 | 182 mm | 1.30 | 78 mm |
+
+- Start and end give the same slot, 117 mm from the rack's middle, from separate frames.
+- The 182 mm left in the rack is the rack's own depth error (it is posed 1.36 times too far, and the tube with it); relative to the rack the tube is 78 mm off.
+- Clamp unchanged: opens on 334 to 349, 0 false openings. All objects, centre (3 scored): 238 to 185 mm.
+- Frames looked at in the video file: upright in the rack on 0, 60, 120, 150, 166, 800, 850, 1020; along the tube on 200, 250, 300, 400, 640, 700.
+
+**Still wrong.**
+- No tube on 334 to 390 (most frames) and 731 to 782, 808 to 814: the pose there is contradicted by its own mask and removed. On 340 it is drawn across the hand.
+- Held, the tube draws about twice as wide as the glass: the mesh is 47 mm across, the tube 21.
+- The step needs poses from an earlier pass to know which objects stand still; it is not in the runner.
+- One clip, one tube. The flask is glass too and is not an object (nobody touches it).
+
+**Leads this turned up, not built.**
+- **The table plane fixes resting objects' depth.** As posed, the rack spans 12 cm below to 13 cm above the run's own table plane: everything placed 1.3 times too far ends up under the table. A resting object's base on that plane gives its distance without the depth map.
+- **The hand's distance for solid held objects too.** The clamp is 1.41 times too far, the hand that holds it 1.13.
+- The black box reads 1.98 times too far.
+
+**Principles.**
+- When a thing cannot be measured directly, measure what it is attached to. Glass gives no depth; the hand holding it and the rack it stands in do.
+- A fix proposed for the whole pipeline is tested per stage. Contrast helps the mask model and harms the depth model; applying it everywhere would have traded one for the other.
+- A check built from the same evidence as the fit agrees with it by construction (the tube's top on the mask's top, 2 px). Use evidence the fit did not see.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.
