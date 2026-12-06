@@ -2261,6 +2261,17 @@ Seen hands are now the largest part, ahead of the fill.
 - A fix proposed for the whole pipeline is tested per stage, and then end to end. Contrast helped one stage's own score and harmed another's; end to end it lost. The stage score (frames with a mask) was not what the result needed.
 - A check built from the same evidence as the fit agrees with it by construction (the tube's top on the mask's top, 2 px). Use evidence the fit did not see.
 
+### The world frame in 3D: depth maps lifted through the camera path (6 Dec, Proposed): `pipeline/view_scene3d.py`
+
+**Why.** The overlay draws the 3D result back through the same camera, so depth along the ray, scale, gravity and camera drift cancel there. This page lifts every depth map into the world through its frame's camera, merges them, and draws the camera path, the fitted table plane (z = 0 in the `gravity_plane` frame), hands and objects in one interactive 3D view, with orthographic side, front and top buttons and a frame slider. With truth, the grey layers come from ONE rigid fit of the true camera positions onto the estimated ones (no scale), so scale shows as size and gravity as tilt.
+
+**What it reads:** of a chain run, `clip_final`, `depth_metric3d_rs.npz`, `gravity_tracks.npz` (rerun on the Mac with `gravity_tracks.py`, since the box's copy was not pulled), the video, hand and object masks (kept out of the merged cloud), object poses and points.
+
+**First clip, `sweep2/scene_01__O001_67132180` [bench: one clip].**
+- Camera path 9 mm RMS after the one rigid fit; estimate 1.03 times true size. Up 3.7 degrees off truth measured with no alignment (both in the camera frame), 3.4 degrees after the camera fit: the two agree.
+- **What the view showed: a second table sheet below the first.** Measured per frame (lower part of the image, hands and objects masked): the table sits within about 25 mm of the plane on most frames, but frame 675 puts it 136 mm below and 700 79 mm above. The camera is 2 to 4 mm from truth on those frames, so it is the depth: frames 670 to 690 all carry one rescale factor, 1.08, while their neighbours are near 0.85 to 0.95. The rescale factor swings 0.42 to 1.14 over the clip. **The fault is in stage 1.3's rescale (`depth_rescale.py`), not in the camera or gravity.** Not yet traced: whether those frames had too few tracked points and took a neighbour's factor.
+- Limits: one clip; the merged cloud keeps only voxels seen from at least two merged frames; the depth past the table (to 2.5 m) is drawn and is not checked.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

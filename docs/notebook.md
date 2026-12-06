@@ -4,6 +4,18 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-06 (world frame): X-Ray rebuild. Looking at the world frame in 3D instead of in the overlay
+
+**The question (the user).** How do I check the world frame, given the overlay cannot show it? Then: can the depth map be drawn in 3D with the camera on it, and analysed there?
+
+**What was built.** `xray-rebuild/pipeline/view_scene3d.py`: every depth map lifted into the world through its frame's camera, merged, with the camera path, the fitted table plane, hands, objects, and truth in grey after one rigid fit of the camera path. One HTML page, side/front/top buttons, a frame slider. Served from `xray-rebuild/outputs` by the `xray-outputs` entry in `.claude/launch.json`.
+
+**First result [bench: one clip, sweep 2 `scene_01__O001_67132180`].** Camera 9 mm RMS, scale 1.03, up 3.7 degrees off: the camera and gravity are fine. The side view showed a second table sheet below the first. Per frame, the table lands within 25 mm of the plane on most frames, 136 mm low on frame 675, with the camera 2 mm from truth there. It is the depth rescale (one factor, 1.08, held across frames 670 to 690), not the camera.
+
+**Principle.** A check that redraws the result through the same camera agrees with it by construction. Look from a viewpoint the fit never used.
+
+---
+
 ## 2026-12-05 (objects): X-Ray rebuild. Four object faults on scene 3, and one cause behind three of them
 
 **The issue (the user, from the overlay of 03 A007 847b).** Rack outline wrong at the start; black box only half covered at frame 136; a cube floating by the hand; a cube on the flask.
