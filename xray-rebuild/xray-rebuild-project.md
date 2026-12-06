@@ -2091,7 +2091,20 @@ Seen hands are now the largest part, ahead of the fill.
 
 **Limits.** Which arm is the lever is taken from the mesh (the arm that does not run on into the handle) and the mesh is ambiguous there; the other choice read the same squeeze (335 to 349) in a run made before the which-way-round step and the smoothing were added; not rerun on the final code. The mesh is one made-up view of the clamp, thicker than the real one. One clip, one hinged object.
 
-**Other sources for the angle, not built (candidates).** The tube held between the jaws (its width sets the angle while it rides with the clamp); the holding hand's finger closure, calibrated on the frames the mask does read; the picture itself inside the mask (the gap is visible to the eye on 745 to 765 where the mask has it filled); a re-made mask prompted on each jaw.
+**Two other sources for the angle, tested and not built (6 Dec): `pipeline/analysis/hinge_other_sources.py`.** Both were tested against truth before any pipeline code was written. Truth scored them; nothing was calibrated on it. [bench: one clip]
+- **The holding hand's squeeze (the user's pick from two I offered untested).** Thumb tip to a fingertip on the holding hand, a line fitted on the frames the mask reads (16 open, 21 shut just before), applied to every held frame.
+
+  | Frames | Truth | Clip's hand track reads | Truth hand joints read (upper bound) |
+  |---|---|---|---|
+  | First squeeze, 332 to 367 | 16.0° | 7.9° | 12.2° |
+  | Release squeeze, 705 to 776 | 15.0° | 3.4° | 5.0° |
+  | The hold between | 7.5° | 2.3° | 5.1° |
+  | After the release | 2.3° | 0.6° | 16.9° |
+
+  It reads the squeeze it was calibrated on and not the release, and a perfect hand track would not fix that: with the truth's own joints it reads 5° at the release and 17° after the clamp is let go. The hand squeezes with a different grip the second time, so a line fitted on one squeeze measures that grip, not the jaws. The thumb-to-fingertip family was picked after looking at which joint distances follow the truth angle on this clip, so even this is the favourable case. Closed.
+- **The tube in the jaws.** When the tube's mask stops touching the clamp's, the jaws must have opened. The masks part at frame 709; truth's release opening runs 705 to 776 and is widest (20°) at about 750. The masks part 40 frames before the widest point because the tube's mask shrinks as it goes behind the hand and into the rack (1,468 to 484 px in 20 frames), not because the jaws let go. It does not time the release. Not built.
+- **Still untested:** the picture itself inside the mask (the gap is visible to the eye on 756 to 772, both jaws seen; it cannot help on 724 to 752, where a jaw is under the left hand); a re-made mask prompted on each jaw.
+- **Principle.** Test a candidate with a short script before offering it as an option. I offered the hand squeeze as my pick with no test behind it; twenty lines against truth would have shown it does not carry over from one squeeze to the next.
 
 ## 5. Who does what
 
