@@ -14,6 +14,10 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Principle.** A check that redraws the result through the same camera agrees with it by construction. Look from a viewpoint the fit never used.
 
+**The fix, the same day.** Frames 640 to 689 had no tracked point at all, so the rescale copied a neighbour's factor, and the copy switched from 0.84 to 1.08 halfway through the gap. Those frames now take their factor from where each pixel's ray meets the table plane. Scored against the true object surfaces, not the plane (scoring the plane against itself would prove nothing): the gap frames go from 8.5% off to 2.6% (raw Metric3D was 5.9%, so the old fill was worse than none), and the object centres there improve from 159 to 109 mm and 48 to 39 mm, with the rest of the clip unchanged. One clip; meshes not rerun.
+
+**Principle.** Score a fix with evidence it did not use. The plane set the factor, so "the table now lies on the plane" is true by construction; the true objects are the test.
+
 ---
 
 ## 2026-12-05 (objects): X-Ray rebuild. Four object faults on scene 3, and one cause behind three of them
