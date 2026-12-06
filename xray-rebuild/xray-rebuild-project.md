@@ -2175,9 +2175,17 @@ Seen hands are now the largest part, ahead of the fill.
 - Frames looked at in the video file: upright in the rack on 0, 60, 120, 150, 740, 760, 800, 1020; along the tube on 200, 250, 300, 340, 360, 400, 480, 640, 700.
 
 **Still wrong.**
-- In the rack the tube sits about a third of its length too low (above).
+- In the rack the tube was about a third of its length too low; fixed below (the height now comes from the grasp).
 - 160 to 180: the hand is pulling the tube out and it is drawn above the rack a little early and small.
-- Frames 717 to 744 (the tube going back into the rack) and 490 have no tube: the pose there is contradicted by its mask and removed. On about 499 to 505 the tube is drawn on the flask (the cut below ends at 498).
+- Frames 490 to 498 and 505 to 513 have no tube: it has no mask there (it is at the top edge of the picture, mostly out of view). On 499 to 504 it is drawn by the flask; the true tube is there too, at the picture's edge.
+
+**Carried into the rack: it cannot stand there before it is let go (6 Dec, the user: at the end it is drawn as if already inserted; it is grasped, so it has to follow what grasps it).** `obj_see_through.py`, `lowered_in()` (Proposed) [bench: one clip].
+- **What the fault was.** Not timing: truth has the tube within 7 mm of its final spot from frame 745, which is when it was pinned. It was drawn about a third of its length too low (stood on the bottom of the rack's mesh), so while the clamp still held its top it looked as if it had dropped out of the jaws; and frames 717 to 744 had no tube at all.
+- **Rule.** The tube was last touched by the clamp, and the right hand holds the clamp. It does not stand in the rack before the frame that hand is lowest (742; truth seats it at about 745), searched up to the frame the clamp's mask leaves the rack's (782). From its last fitted pose (716) to that frame it moves evenly to the standing pose.
+- **Height from the grasp.** Over 716 to 742 the jaws move 18 px in the picture (camera motion taken out), so the tube ends 18 px from where it was last fitted; the standing pose is slid along the rack's upright axis to meet that: +54 mm. The start of the clip is the same slot, so it gets the same height.
+- **Two ways of following dropped.** Carrying the tube in the hand's palm frame swung it sideways (a small error in the hand's turn is large 25 cm away, at the jaws), though it gave the same +54 mm. Holding the grip point on the tube's axis at the jaws gave +12 mm with 40 px left over: the standing pose is to the side of the jaws there, so that rule did not set the height.
+- **Against truth:** in the rack the centre error goes 184 to 159 mm (start) and 181 to 156 (end); drawn against truth on 0, 120, 742, 760, 950 the tube now overlaps the true one, a little low and to the left. Frames 717 to 742: a pose on 26 of 26 (centre error 78 mm). Tube posed on 1,013 of 1,031 frames. All objects, centre: 164 mm (3 scored).
+- Frames looked at in the video file, 690 to 800 every 6 to 10: upright in the jaws to 740, standing from 746, no blank frames and no jump.
 
 **The tube drew 2.17 times too wide: diagnosed, then fixed (6 Dec, the user: "it looks too wide", then a screenshot of its points spread over the flask behind it).** `pipeline/analysis/obj_width_diag.py` [bench: one clip]. Two separate faults.
 - **The mesh's shape.** The mesh was 157 by 37 mm; the tube is 147 by 16. Drawn 59 px wide against 28 for the truth outline (median, 585 carried frames).
