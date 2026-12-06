@@ -2177,7 +2177,13 @@ Seen hands are now the largest part, ahead of the fill.
 **Still wrong.**
 - In the rack the tube sits about a third of its length too low (above).
 - 160 to 180: the hand is pulling the tube out and it is drawn above the rack a little early and small.
-- Carried, the tube draws about twice as wide as the glass: the mesh is about 47 mm across against about 21 for the tube [est, from the spread of their points].
+- Carried, the tube draws 2.17 times as wide as the glass (59 px against 28 for the truth outline, median over 585 frames). **Diagnosed, not fixed** (`pipeline/analysis/obj_width_diag.py`, the user asked for the cause first) [bench: one clip]:
+  - **It is the mesh's shape.** The mesh is 157 by 37 mm; the tube is 147 by 16. Length right, width 2.35 times too big.
+  - **Not the distance it is posed at:** that is 1.08 of true, which makes it draw 7% narrower, not wider. 2.35 x 0.93 = 2.18, the whole of the 2.17.
+  - **Not shake across frames:** the mesh is made from one frame (225), and the masks are not wide: on carried frames the mask is 0.95 of the truth outline's width.
+  - **Where the width came from, on frame 225:** the mask given to SAM 3D covers the bottom quarter of the tube (70 of 275 px), the part that shows grey; it is 0.70 of the tube's width there. The depth map at that mask reads 0.63 m against a true 0.29, 2.19 times too far, through the glass, so the stub was taken for something 2.19 times bigger. SAM 3D then made its mesh 1.5 times wider than even that (37 mm against 25). 0.70 x 2.19 x 1.5 = 2.3.
+  - **The length is right by accident:** a quarter of the tube, times 2.19, times SAM 3D's lengthening of the stub, comes to 1.07.
+  - What a fix can use: the mask's width on carried frames (0.95 of true) at the hand's distance (1.08 of true) gives the tube's width to about 3%.
 - The step needs poses from an earlier pass to know which objects stand still; it is not in the runner.
 - One clip, one tube. The flask is glass too and is not an object (nobody touches it).
 
