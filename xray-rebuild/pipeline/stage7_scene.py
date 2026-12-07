@@ -274,6 +274,10 @@ def human_xml(Hm):
 # ankles, skin past the mid upper arm and above the collar, hair on the top and back of the head. Each face
 # goes by its centre. Colours are a plain look, not estimated from the video.
 REGION_MATERIAL = {"skin": "skin", "shirt": "shirt", "trousers": "trousers", "shoes": "shoes", "hair": "hair"}
+# Each region drawn a few mm out along its normals (MuJoCo skin inflate), clothes over skin and trousers over the shirt's
+# hem, so that where skinning without corrective shapes folds one surface through another (hip crease, shoulders),
+# the outer layer shows.
+REGION_INFLATE = {"skin": 0.0, "hair": 0.002, "shirt": 0.003, "trousers": 0.005, "shoes": 0.005}
 
 
 def human_regions(Hm):
@@ -283,13 +287,13 @@ def human_regions(Hm):
     lab = np.full(len(F), "shirt", object)
     sh = (abs(J[16, 0]) + abs(J[17, 0])) / 2
     el = (abs(J[18, 0]) + abs(J[19, 0])) / 2
-    arm = np.abs(x) > sh + 0.02
+    arm = (np.abs(x) > sh + 0.02) & (y > J[0, 1] + 0.2)          # out past the shoulder, and above the waist (not wide hips)
     lab[(y < J[0, 1] + 0.07) & ~arm] = "trousers"
     lab[y < (J[7, 1] + J[8, 1]) / 2 + 0.02] = "shoes"
     lab[arm & (np.abs(x) > sh + 0.55 * (el - sh))] = "skin"     # short sleeves
     neck = J[12]
-    collar = (((y > neck[1] - 0.035 + 0.25 * np.maximum(z - neck[2], 0)) & (np.abs(x - neck[0]) < 0.075))
-              | (y > neck[1] + 0.03)) & ~arm                    # the neck only: shoulder tops sit at neck height in a T-pose
+    collar = (((y > neck[1] - 0.035 + 0.25 * np.maximum(z - neck[2], 0)) & (np.abs(x - neck[0]) < 0.075) & (z > neck[2] - 0.01))
+              | (y > neck[1] + 0.05)) & ~arm                    # a front scoop and the neck above it; the back stays shirt
     lab[collar] = "skin"
     d = c - J[15]
     hair = (y > J[15, 1] - 0.02) & (((d[:, 1] > 0.09) & (d[:, 2] < 0.04)) | (d[:, 1] > 0.155) | ((d[:, 2] < -0.035) & (d[:, 1] > 0.0)))
@@ -308,7 +312,8 @@ def human_skins(Hm):
         ids = np.unique(Fr)
         remap = -np.ones(len(v), int); remap[ids] = np.arange(len(ids))
         Wr = W[ids]
-        sk = ['<skin name="human_%s" material="%s" vertex="%s" face="%s">' % (r, mat, f(v[ids], 6), " ".join(map(str, remap[Fr].ravel())))]
+        sk = ['<skin name="human_%s" material="%s" inflate="%g" vertex="%s" face="%s">'
+              % (r, mat, REGION_INFLATE[r], f(v[ids], 6), " ".join(map(str, remap[Fr].ravel())))]
         for j in range(22):
             k = np.where(Wr[:, j] > 1e-4)[0]
             if len(k):
@@ -366,6 +371,11 @@ def swing_start(off, tg, R_wrist_want, R_head_want=None):
 
 LEARN_OFFSETS = (1, 2, 3, 12, 13, 14)
 NECK_LIMIT = np.radians(70)   # head against upper spine [est: typical adult range]
+# torso facing, about the vertical: the upper spine within 30 deg of where the head camera points (after one learnt offset per clip), the hips within 20 deg of
+# the upper spine. OakInk2 truth on the 3 tuning clips: camera minus torso -8 to +42 deg (1st to 99th pct), shoulders against
+# hips within 12. The body solve swung the torso 40 to 65 deg away at clip ends and dragged the arms behind the back.
+YAW_CAM_TORSO = np.radians(30)
+YAW_TORSO_HIPS = np.radians(20)
 # soft joint limits [est: typical adult ranges], radians: (joints, limit on the whole turn, limit on twist about the bone)
 JOINT_LIMITS = [((18, 19), np.radians(150), np.radians(90)),   # elbows: bend, and forearm twist
                 ((20, 21), np.radians(90), None),               # wrists against the forearm
@@ -391,7 +401,7 @@ def _twist(R, a):
 
 
 def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print, w_wrist=1000.0, w_turn=10.0, w_smooth=0.0,
-             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0):
+             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0):
     """All frames at once. Returns root position (T,3), joint rotations (T,22,3,3) (0 = root, world),
     world joint positions (T,22,3), world joint rotations, and the bone offsets (22,3) after learning.
 
@@ -416,6 +426,8 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     x6 = swing_start(off0.numpy(), tg, R_wrist_want, Rhw)
     hoff6 = torch.tensor([[1.0, 0, 0, 0, 1.0, 0]], dtype=dt, requires_grad=True)
     Rhw_t = torch.as_tensor(Rhw, dtype=dt) if Rhw is not None else None
+    Rc_t = torch.as_tensor(R_cam, dtype=dt) if R_cam is not None else None
+    yaw_off = torch.zeros((), dtype=dt, requires_grad=True)
     p6 = torch.tensor(x6, dtype=dt, requires_grad=True)
     pr = torch.tensor(tg[:, 0], dtype=dt, requires_grad=True)
     w = torch.ones(22, dtype=dt); w[15] = 10; w[12] = 5; w[18] = w[19] = 2; w[20] = w[21] = 0
@@ -455,6 +467,18 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
                     ax = off0[kid] / off0[kid].norm()
                     e_lim = e_lim + (torch.relu(_twist(R[:, jj], ax).abs() - tlim) ** 2).sum()
         e_lim = w_limits * e_lim / T
+        if Rhw_t is not None:
+            def heading(v):
+                return torch.atan2(v[:, 1], v[:, 0])
+            def wrapd(x):
+                return torch.atan2(torch.sin(x), torch.cos(x))
+            h_cam = heading(Rc_t[:, :, 2])                         # camera looks along its +z
+            h_up = heading(GR[:, 9][:, :, 2])                       # SMPL body looks along +z
+            h_hip = heading(GR[:, 0][:, :, 2])
+            dy = wrapd(h_cam - h_up - yaw_off)                          # yaw_off: one constant per clip, learnt
+            e_lim = e_lim + w_limits * ((torch.relu(dy.abs() - YAW_CAM_TORSO) ** 2).sum()
+                                        + (torch.relu(wrapd(h_up - h_hip).abs() - YAW_TORSO_HIPS) ** 2).sum()) / T
+            e_lim = e_lim + w_yaw * (dy ** 2).sum() / T                 # and a gentle pull to face where the head points
         return e_body + e_wr + e_rot + e_smooth + e_reg + e_off + e_head + e_neck + e_lim, (e_body, e_wr, e_rot)
 
     def show(it):
@@ -463,7 +487,7 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         log("  ik %4d  loss %.6f  body %.6f  wrist %.6f  wrist turn %.6f" % (it, loss.item(), eb.item(), ew.item(), er.item()))
 
     if method == "lbfgs":
-        opt = torch.optim.LBFGS([p6, pr, doff, hoff6], lr=1, max_iter=iters, history_size=50, tolerance_grad=1e-10,
+        opt = torch.optim.LBFGS([p6, pr, doff, hoff6, yaw_off], lr=1, max_iter=iters, history_size=50, tolerance_grad=1e-10,
                                 tolerance_change=1e-14, line_search_fn="strong_wolfe")
 
         def closure():
@@ -475,7 +499,7 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         opt.step(closure)
         show(opt.state[opt._params[0]]["n_iter"])
     else:
-        opt = torch.optim.Adam([p6, pr, doff, hoff6], lr=lr)
+        opt = torch.optim.Adam([p6, pr, doff, hoff6, yaw_off], lr=lr)
         sched = torch.optim.lr_scheduler.MultiStepLR(opt, [int(iters * 0.6), int(iters * 0.85)], 0.3)
         for it in range(iters):
             loss, _ = objective()
@@ -834,6 +858,7 @@ def main():
     ap.add_argument("--smooth", type=float, default=200.0,
                     help="smoothing over time (Whittaker lambda on 2nd differences, robust to jumps) for hands, body and objects; 0 = off (Proposed)")
     ap.add_argument("--ik_smooth", type=float, default=30.0, help="weight on joint and turn accelerations inside the IK (Proposed)")
+    ap.add_argument("--yaw_prior", type=float, default=3.0, help="pull of the torso to face where the head camera points (Proposed)")
     ap.add_argument("--unseen_hands", choices=["place", "on", "turn", "off"], default="place",
                     help="hands not seen: place = the clip's infilled hand, moved just outside the picture where it would show, "
                          "1-2 frame 'seen' blips treated as unseen; on = also a resting turn and relaxed fingers; turn = the turn "
@@ -926,7 +951,8 @@ def main():
     hand_wrist = np.stack([HJ[0][:, 0], HJ[1][:, 0]], 1)                                              # (T, 2, 3)
     print("inverse kinematics, %d frames" % T)
     t0 = time.time()
-    root_p, Rloc, Gt, GR, off = solve_ik(Hm["J"], Jb, bvalid, hand_wrist, R_want, iters=a.iters, w_smooth=a.ik_smooth, R_cam=Tcam[:, :3, :3])
+    root_p, Rloc, Gt, GR, off = solve_ik(Hm["J"], Jb, bvalid, hand_wrist, R_want, iters=a.iters, w_smooth=a.ik_smooth, R_cam=Tcam[:, :3, :3],
+                                         w_yaw=a.yaw_prior)
     moved = {SMPL_NAMES[i]: round(1000 * float(np.linalg.norm(off[i] - Hm["offsets"][i])), 1) for i in LEARN_OFFSETS}
     print("  %.0f s; fixed offsets moved from SMPL-X's (mm): %s" % (time.time() - t0, moved))
     Hm = human_rest(S, L_clip, offsets=off, fitted=Hm["fitted"])

@@ -241,6 +241,14 @@ So stage 7 slides hands only where the plane is not flagged (`--hands_above_tabl
 
 **Principle.** A complaint about realism is a hypothesis about the world, so test it against the world before building to it. Here the "impossible" pose was the calibration pose, and the intuitive fix (rest by the hip) was the worst option measured.
 
+**Then: "bro what is this" (a still from the end of 6713: torso twisted, one arm behind the back, skin showing through the shirt).** This time the complaint was right, and the truth said why.
+- The real person's shoulder line holds at about +86° yaw for the whole clip, and the camera's heading barely moves at the end. The body solve turns the torso 40 to 65° away in the last second. The sim followed it, so the T-pose arms, held at their true places, ended up behind the back.
+- Truth on the 3 clips: the torso faces within -8 to +42° of where the head camera points, and the shoulders stay within 12° of the hips. The IK now keeps the upper spine within 30° of the camera heading (after one constant offset learnt per clip) and the hips within 20° of the upper spine, and pulls it gently towards the heading. Last 3 s of 6713 against the true body: yaw error 38 to 16°, shoulder 182 to 133 mm, elbow 140 to 97 mm.
+- The torn shirt was two of my own bugs, found by recolouring each piece. The collar cut ran down the back, and the "arm" test caught the widest part of the hips, so a patch of thigh was drawn as shirt.
+
+**Principle.** When a picture looks broken, colour the parts before theorising. I had blamed the skinning, which has no corrective shapes, and the fault was a labelling rule.
+
+
 
 
 **Principle.** Putting the estimate into a world with physical rules (nothing inside the table) exposes errors that the image overlay hides, because the error runs along the viewing ray. The fix still had to be scored against truth, and on one clip in three it was wrong.
