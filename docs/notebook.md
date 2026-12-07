@@ -25,7 +25,9 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 Boundaries pass on one clip. Names fail in every run, for one reason you can read in the output: the model does not recognise the lab objects. The test-tube holder becomes "a wooden stick" or "a wooden hammer", the test tube "a glass bottle", and heating the tube over the lamp becomes "hits the glass bottle". At 896 px it says "glass tube" but invents "inserts the glass tube into the wooden tool". The drawn L/R boxes were meant to keep the hands apart and instead made 8B segment worse; with them it also labelled idle hands "rest on the table", which it was told to leave out. Bare frames are the default for now.
 
-**What is open.** Actions have been run on one clip only; the 16 sweep 3 clips have truth built and are next. Naming is the miss to work on (crops of the found objects, a larger model, or a model that reasons over the 3D hand-object motion as well as the pixels). Contact needs better timing: Hands23 starts contact tens of frames early.
+**The 16 sweep 3 clips, same settings** (17 minutes for all on one model load) [bench]: boundaries F1@0.25 median 0.50 (0.25 to 1.00, bar met on 5 of 16), names median 0.35 (0 to 1.00, bar met on 5). The tuning clip's 0.83 was luck of one clip. Names are best on scenes 1 and 2 and near zero on scene 3's lab clips and scene 4, as the misread lab objects predicted.
+
+**What is open.** Both rows miss on the 16 clips. Naming is the larger miss (crops of the found objects, a larger model, or a model that reasons over the 3D hand-object motion as well as the pixels). Contact needs better timing: Hands23 starts contact tens of frames early.
 
 **Box note.** Another session was running the user's own clips on the box at the same time. The new environment and weights went on the shared filesystem (root disk 97% full), and only the new files were copied over, not `push.sh`'s mirror with delete.
 
