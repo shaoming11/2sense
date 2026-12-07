@@ -199,8 +199,9 @@ def main():
                 F = hand_frame(J[h]); G = np.linalg.inv(F[tb]) @ Tw[o, tb]
                 fwd = kind == "pull-out"
                 run_seen = next((r for r in runs(seen) if r[0] <= tb < r[1]), (tb, tb + 1))
-                for t in range(*run_seen):                                     # seen frames: turned as the hand holding it, else as at the grip
-                    Tw[o, t, :3, :3] = (F[t] @ G)[:3, :3] if reliable[h, t] and np.isfinite(F[t]).all() else Tw[o, tb, :3, :3]
+                if a.mask_centre:                                              # raw poses only: seen frames turned as the hand holding it, else as at the grip.
+                    for t in range(*run_seen):                                 # Fitted poses (object_mask_fit.py) keep their own turn: overriding it dropped the
+                        Tw[o, t, :3, :3] = (F[t] @ G)[:3, :3] if reliable[h, t] and np.isfinite(F[t]).all() else Tw[o, tb, :3, :3]   # outline overlap from 0.57 to 0.34
                 ea = e if fwd else s - 1                                       # the seen frame at the hidden stretch's edge, and the hand holding it there
                 Fa = Tw[o, ea] @ np.linalg.inv(G) if np.isfinite(Tw[o, ea]).all() else F[tb]
                 # the other end of the hidden span: the nearest reliable sighting of the hand outside the container

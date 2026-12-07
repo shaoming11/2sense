@@ -428,7 +428,7 @@ def run(a):
         Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg, sigma_logsize=0.03) if glass else cfg, print, s0, Dobj=Dobj)
         cfg_o = cfg
         if a.follow_hands and hand_J is not None and not glass:   # a carried object turns with the hand that carries it: found on the fit so far, then fit again
-            fol = carried_by_hand(Tw[o], scale[o], pts[o], hand_J[:, :T], a.rest_m, print, up=cfg["support"][0] if cfg["support"] is not None else None)
+            fol = carried_by_hand(Tw[o], scale[o], pts[o], hand_J[:, :T], a.rest_m, print, up=None if a.follow_full else (cfg["support"][0] if cfg["support"] is not None else None))
             cfg_o = dict(cfg, follow=fol); Tw0 = turn_with(Tw0, fol, pts[o].mean(0))
             Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, cfg_o, print, scale[o], Dobj=Dobj)
         if cfg["support"] is not None and not glass:          # the outline fit sinks a too-big object: slide it towards the camera until it stops, then fit again from there
@@ -489,6 +489,7 @@ if __name__ == "__main__":
         ap.add_argument("--" + k, required=True)
     ap.add_argument("--others_occlude", type=int, default=0, help="1: the other objects' masks count as occluders of this one, like hand masks (5 Dec; no gain shown on the one clip tried); 0: only hands do"); ap.add_argument("--hand_masks", default=""); ap.add_argument("--depth", default=""); ap.add_argument("--gt", default=""); ap.add_argument("--iters", type=int, default=250)
     ap.add_argument("--hands_clip", default="", help="clip whose hand joints give a see-through object its distance (the mask-sized hands), and the hands --follow_hands follows")
+    ap.add_argument("--follow_full", action="store_true", help="with --follow_hands: the carried object follows the hand's whole turn, not only its twist about the vertical (7 Dec: an object turned over in the hand, the eraser)")
     ap.add_argument("--follow_hands", action="store_true", help="with --hands_clip: where a hand carries the object (the fit moves it, the hand is within 5 cm), it turns with that hand")
     ap.add_argument("--sigma_step_m", type=float, default=0.0003, help="how freely the object moves between frames; smaller holds it stiller")
     ap.add_argument("--sigma_depth_m", type=float, default=0.05, help="how closely the centre follows the depth map's reading inside the mask")

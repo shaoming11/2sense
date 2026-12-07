@@ -18,6 +18,23 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - Then MegaPose, stage 6.6, and `object_mask_fit.py --one_turn --follow_hands`: size factor 0.84. Mean outline-to-points distance went from 54 to 8 px [bench].
 - `hidden_grasp.py` now builds on those fitted poses and no longer moves seen frames to the mask's depth centre (that is `--mask_centre`, off by default).
 
+**The eraser's points still did not sit on it (the user, again).** The mesh was a clean box (22 × 11 × 4 cm before the fit) and the points were sampled from it correctly. Two things turned it wrong in the picture. Scored as the overlap of the drawn outline with the eraser's mask, on the 190 seen frames, hand pixels left out [bench]:
+- `hidden_grasp.py` replaced the fitted rotation on seen frames with "hand times grip". Drawn overlap fell from 0.57 (the fit) to 0.34 (what was drawn). That override now runs only for raw poses (`--mask_centre`).
+- The fit kept one rotation for the clip and let the object follow only the hand's twist about vertical. That was built for a jar spinning on a table; the eraser is turned over in the hand.
+
+New `object_mask_fit.py --follow_full`: the carried object follows the hand's whole turn. Variants:
+
+| Variant | Median overlap | Share above 0.5 |
+|---|---|---|
+| one turn + twist (was) | 0.57 | 0.71 |
+| free per-frame turns | 0.62 | 0.77 |
+| one turn + full follow (kept) | 0.63 | 0.81 |
+| free + full follow | 0.63 | 0.77 |
+
+What is drawn now scores 0.63. Its weak frames are the partly visible ones as the eraser comes out (278 to 285) and goes back (449 to 457).
+
+The bottle scores 0.61 either way: its table plane is flagged, so it already followed the full turn. Its 10th percentile is 0.17 and not yet looked at.
+
 **Hidden hands stay in the picture** (`free_space.py`). The previous version sent 215 of the towel's 246 would-be-seen hand-frames out of the picture. The order now:
 1. Hidden along the line of sight.
 2. Else moved to the nearest part of an occluder in the picture (the towel, the bag, an object), behind its surface.
