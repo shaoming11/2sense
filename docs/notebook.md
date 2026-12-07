@@ -4,6 +4,33 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (labels): X-Ray rebuild. Temporal action and contact labels added as stage L
+
+**The requirement (the user).** The output needs temporal action labels and contact labels. Contact per fingertip per frame already existed (row 5.5, F1 0.35 on the tuning clip). Actions did not exist at all, and neither did contact as timed segments.
+
+**Truth.** OakInk2 ships an action annotation that had not been fetched: `program.tar` (3.6 MB, 627 sequences). Per segment it gives a frame interval for each hand, the primitive each hand does (69 names), the objects, and one sentence [src]. `box/datasets/oakink2/make_label_gt.py` turns it into per-hand segments on the video's frames, and draws contact truth from the true meshes with 5.5's rule. Check: on the tuning clip the left hand's drawn contact with the rack tube (282 to 426) brackets its annotated "remove from rack" and "hold" (298 to 427). The same clip shows why actions cannot come from contact alone: the right hand holds the tube holder from 207 to 924 while its action changes four times (hold, shake, heat, place).
+
+**Scorer.** `pipeline/eval_labels.py`: boundaries without names (segment F1 at IoU thresholds), names by sentence-embedding the estimated description against the dataset's own descriptions of its 69 primitives. Truth fed back in scores 1.00 on boundaries and 0.74 on names, which is the naming ceiling: the dataset's one description per segment is shared by the hand that only holds.
+
+**Contact segments (L.1), `pipeline/contact_segments.py`.** Two per-frame sources the chain already had: the fingertip distance of 5.5, and Hands23's own contact state per detected hand, which row 4.1 saved and nobody had scored. On the 16 sweep 3 clips, frame F1 median 0.73 for Hands23 against 0.22 for the distance, better on 15 of 16, bar 0.7 met on 9 [bench]. The distance is precise (often 0.9 to 1.0) but misses most contact, because it inherits object poses 0.2 to 0.7 m off. Hands23 finds nearly all contact (recall 0.7 to 1.0) but starts it early: grasp and release are tens of frames off, against a bar of 5, and it counts a hand on the table or the rack, which the truth does not. Which object is touched is right on 0 of 4 segments on the tuning clip, again from the object poses.
+
+**Action segments (L.2).** A vision-language model over the clip (`box/components/vlm/label_actions.py`, Qwen3-VL, open weights): frames at 2 fps, each preceded by its time, with the chain's own L and R hand boxes drawn on, asked for per-hand segments in its own words. No action names or object names from the dataset are given. On the tuning clip [bench]:
+
+| Run | Boundaries F1@0.25 (bar 0.6) | Boundary error, frames (L, R) | Names (bar 0.5, ceiling 0.74) |
+|---|---|---|---|
+| 8B, hand boxes drawn, 448 px | 0.50 | 35, 45 | 0.06 |
+| 4B, hand boxes drawn, 448 px | 0.67 | 23, 17 | 0.01 |
+| 8B, bare frames, 448 px (runner default) | 0.83 | 59, 23 | 0.09 |
+| 8B, bare frames, 896 px | 0.53 | 12, 15 | 0.03 |
+
+Boundaries pass on one clip. Names fail in every run, for one reason you can read in the output: the model does not recognise the lab objects. The test-tube holder becomes "a wooden stick" or "a wooden hammer", the test tube "a glass bottle", and heating the tube over the lamp becomes "hits the glass bottle". At 896 px it says "glass tube" but invents "inserts the glass tube into the wooden tool". The drawn L/R boxes were meant to keep the hands apart and instead made 8B segment worse; with them it also labelled idle hands "rest on the table", which it was told to leave out. Bare frames are the default for now.
+
+**What is open.** Actions have been run on one clip only; the 16 sweep 3 clips have truth built and are next. Naming is the miss to work on (crops of the found objects, a larger model, or a model that reasons over the 3D hand-object motion as well as the pixels). Contact needs better timing: Hands23 starts contact tens of frames early.
+
+**Box note.** Another session was running the user's own clips on the box at the same time. The new environment and weights went on the shared filesystem (root disk 97% full), and only the new files were copied over, not `push.sh`'s mirror with delete.
+
+---
+
 ## 2026-12-07 (stage 7): X-Ray rebuild. The retarget to MuJoCo: hands first, a human fitted to them, objects from their points
 
 **The brief (the user).** Draw the hands, map a human to those hands, and give each object a 3D shape from its points: a box if it is close enough to one, otherwise a custom mesh (a bottle). Inputs: clips that already have the whole chain run, so a world frame, the table, object points and poses, and the hands.

@@ -104,6 +104,7 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
     s3d_env = os.path.join(XRAY_HOME, "envs", "sam3d")
     s3d = ["env", "CONDA_PREFIX=" + s3d_env, "CUDA_HOME=" + s3d_env, "PATH=%s/bin:%s" % (s3d_env, os.environ.get("PATH", "")), s3d_env + "/bin/python"]
     rtmw = os.path.join(XRAY_HOME, "envs", "rtmw", "bin", "python")
+    vlm = os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "envs", "vlm", "bin", "python")   # on the shared filesystem: the root disk is near full
     comp = os.path.join(XR, "box", "components")
     hc = "clip_hawor_m" if masked_slam else "clip_hawor"       # the HaWoR clip the later steps read
     s6 = hc + "_s6g"
@@ -186,6 +187,14 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
         Step("contact_labels", ["5.5"], "cpu", ["contact_labels.npz"], needs=["clip_final/clip.npz", "obj_pose_s6.npz", "obj_points.npz"],
              build=lambda: [[PY, os.path.join(PIPE, "contact_labels.py"), "--clip", "clip_final", "--poses", "obj_pose_s6.npz",
                              "--points", "obj_points.npz", "--out", "contact_labels.npz"]]),
+        Step("contact_segments", ["L.1"], "cpu", ["contact_segments.json"], needs=["contact_labels.npz", "hands23.npz"],
+             note="Hands23's contact state where it saw the hand, else the fingertip distance of 5.5; runs under 15 frames merged. "
+                  "Tuning clip: frame F1 0.80 against 0.28 for the distance alone",
+             build=lambda: [[PY, os.path.join(PIPE, "contact_segments.py"), clip, "--source", "h23_else_geom", "--min_len", "15"]]),
+        Step("action_segments", ["L.2"], "box: vlm env", ["action_segments.json"], needs=["video.mp4", "hands23.npz"],
+             note="a vision-language model over bare frames at 2 fps, 448 px, each with its time; open vocabulary. Tuning clip: boundaries "
+                  "F1@0.25 0.83 (bar 0.6), names 0.09 (bar 0.5): it misreads the lab objects. Drawn L/R hand boxes made boundaries worse (0.50)",
+             build=lambda: [[vlm, os.path.join(comp, "vlm", "label_actions.py"), clip, "--model", inp.get("vlm_model", "Qwen/Qwen3-VL-8B-Instruct"), "--no_tags"]]),
         Step("body_inputs", ["3.1 inputs", "1.6"], "cpu", [os.path.join(body_dir, "traj.npz")],
              needs=["video.mp4", "clip_final/clip.npz"], keys=["cam_to_head"],
              note="camera height: the floor of 1.6 when the fit saw one, else camera_height_m from inputs.json, else 1.5 m assumed",

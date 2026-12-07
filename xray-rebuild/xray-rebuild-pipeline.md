@@ -12,7 +12,7 @@ Personal, non-commercial rebuild of what Markov Robotics showed in their X-Ray t
 
 1. **Overlay video.** The original footage with both hands (21 joints each) and both forearms (elbow to wrist) drawn on every frame, including frames where the hand is hidden. Each joint is marked observed or inferred.
 2. **MuJoCo scene.** 100 simulated humans, each with articulated fingers, each performing the task from its own source video, with the objects it handled.
-3. **Data.** Per frame: MANO parameters and joint positions in a metric world frame, body pose, camera pose, object poses, contact flags, and the observed/inferred flag.
+3. **Data.** Per frame: MANO parameters and joint positions in a metric world frame, body pose, camera pose, object poses, contact flags, and the observed/inferred flag. **Over time (added 7 Dec, the user's requirement):** contact segments per hand with the touched object and grasp and release events, and action segments per hand in open vocabulary (verb, object, one sentence). Spec rows L.1 and L.2.
 
 ## The pipeline
 
