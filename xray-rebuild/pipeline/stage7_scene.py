@@ -382,6 +382,29 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
 
 
 # ---------------------------------------------------------------- scene
+def hands_above_table(HJ, cam_centres, plane_flagged, mode, margin=0.01):
+    """Slide a hand that is under the table plane along its wrist's viewing ray, towards the camera, until
+    its lowest joint is on the plane (in place, HJ (2, T, 21, 3)). The wrist stays on its ray, so the
+    picture barely changes. Proposed. Off where gravity_tracks flags the plane: there truth was found under
+    the plane too, and the slide made hands worse (analysis/hands_below_table.py, 3 clips)."""
+    if mode == "off" or (mode == "auto" and plane_flagged):
+        n = int(sum(((HJ[h][..., 2].min(1) < -margin) & np.isfinite(HJ[h]).all((1, 2))).sum() for h in range(2)))
+        return {"slid": 0, "under": n, "note": "%d hand-frames more than %d mm under the plane, not moved (%s)"
+                % (n, 1000 * margin, "plane flagged as a bad fit" if plane_flagged else "--hands_above_table off")}
+    lam_all = []
+    for h in range(2):
+        low = HJ[h][..., 2].min(1)
+        m = np.isfinite(low) & (low < -margin)
+        u = cam_centres - HJ[h][:, 0]
+        u /= np.linalg.norm(u, axis=1, keepdims=True)
+        lam = np.where(m, -low / np.maximum(u[:, 2], 1e-3), 0.0)
+        HJ[h] += lam[:, None, None] * u[:, None, :]
+        lam_all.append(lam[m])
+    lam = np.concatenate(lam_all)
+    return {"slid": int(len(lam)), "median_mm": round(1000 * float(np.median(lam)), 1) if len(lam) else 0.0,
+            "note": "%d hand-frames slid along their rays onto the plane (median %.0f mm)" % (len(lam), 1000 * np.median(lam) if len(lam) else 0)}
+
+
 def table_from_points(pts, hands_xy):
     near = pts[np.abs(pts[:, 2]) < 0.015]
     if len(near) >= 50:
@@ -466,6 +489,8 @@ def main():
     ap.add_argument("--poses", default="obj_pose_fit.npz")
     ap.add_argument("--out", default="")
     ap.add_argument("--iters", type=int, default=1500)
+    ap.add_argument("--hands_above_table", choices=["auto", "on", "off"], default="auto",
+                    help="slide hands under the table plane up their viewing rays; auto = unless the plane is flagged (Proposed)")
     ap.add_argument("--video", action="store_true")
     ap.add_argument("--video_size", nargs=2, type=int, default=[640, 362])
     a = ap.parse_args()
@@ -491,8 +516,10 @@ def main():
         sys.exit("hands moved into the gravity frame no longer match their joints (%.3f mm)" % worst_g)
     T = meta["n_frames"]; fps = meta["fps"]
     Tcam = cg["cam_T_world_cam"]
-    HJ = cg["hand_joints"]                                     # (2, T, 21, 3)
+    HJ = cg["hand_joints"].copy()                              # (2, T, 21, 3)
     src = c["hand_source"]
+    report["hands_slid_above_table"] = slide = hands_above_table(HJ, Tcam[:, :3, 3], bool(g["flag_bad_fit"]), a.hands_above_table)
+    print("hands under the table: %s" % slide["note"])
     print("clip %s: %d frames at %d fps; hands match MANO to %.4f mm; flags %s" % (os.path.basename(R_), T, fps, worst_g, conv))
     if g["flag_bad_fit"]:
         print("  warning: gravity_tracks flags the plane fit as bad")

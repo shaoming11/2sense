@@ -4,6 +4,50 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (stage 7): X-Ray rebuild. The retarget to MuJoCo: hands first, a human fitted to them, objects from their points
+
+**The brief (the user).** Draw the hands, map a human to those hands, and give each object a 3D shape from its points: a box if it is close enough to one, otherwise a custom mesh (a bottle). Inputs: clips that already have the whole chain run, so a world frame, the table, object points and poses, and the hands.
+
+**What was built.** `xray-rebuild/pipeline/stage7_scene.py` and `stage7_objects.py` (both Proposed). One MuJoCo model per clip in the gravity frame, a qpos per frame, a report of checks, and a video: the source, the sim through the head camera, the sim from outside.
+- *Hands.* A body tree per hand with a ball joint at each MANO joint, placed at MANO's rest joints for the clip's hand shape. MANO's joint frames all start aligned with the hand, so the clip's finger rotations go into the ball joints unchanged. Drawn with MANO's own skinning weights.
+- *Human.* SMPL-X with its shape fitted to the clip's bone lengths, then moved by inverse kinematics so its wrists land on the hands. The hands are never moved to meet the arms.
+- *Objects.* A box if the points lie on the smallest box around them. Otherwise a closed surface made from the points, with convex pieces for collision.
+
+**First result [bench: one clip, sweep 2 `scene_01__O001_67132180`].** Hands right at once: playback joints 0.0 mm from the clip, fingertips 0.5 mm median and 6.6 mm at worst (MANO's pose correctives, which a skin does not have). The human did not fit: elbows 59 and 128 mm off the body solve, knees 156 and 175.
+
+**Three causes, one at a time.**
+1. A smoothness term on joint positions held the legs back. Without it, knees 156 to 9 mm. The body solve is already smooth, so the term went.
+2. The shoulders stayed about 100 mm off whatever the optimizer did. The body solve spreads the shoulders at 111 degrees from the upper spine, SMPL-X at 69, and those offsets are rigid in the model, so no joint rotation reaches them. Fix: the offsets out of the pelvis and the upper spine are learnt once per clip inside the solve.
+3. Then convergence. Adam reached shoulders 23 mm only after 4,000 steps, and L-BFGS did worse (the wrist weight of 1000 makes the problem badly conditioned). Starting from every bone swung to point at its target settled it: all body joints 1 to 7 mm (median) after 1,500 steps, 11 seconds.
+
+The human's wrists then meet the hands to 0.0 mm median on observed frames and 3 mm at worst. Earlier I had worried about a 400 mm gap from `wrist_gap_m`; that field is the gap before stage 6.4's tie. Measured after the tie, observed hands are 0 mm from the body and about 66 frames are out of the arm's reach. The solve covers those by leaning the torso.
+
+**Objects.** The synthetic self-test (1.5 mm noise) caught three things before any real object:
+- A noisy box came out as a mesh: the smallest box was inflated by outlier points. Fixed by trimming the edges to percentiles and fitting the box surface to the points.
+- Meshes made from points came out 10 to 20% too large. Fixed by pulling the surface back by its median offset from the points.
+- A sphere filled only 0.89 of its hull, so a volume test for "convex" was wrong. The test became how far the hull stands off the surface.
+
+On the real objects, dilating the points, filling and eroding left the lid as a broken shell and the jar as a partial blob. The points have gaps, so the fill never sealed. The fix grows a sealing radius on a distance field until an inside closes. A shape that never seals is open, and that is right for this jar: its lid is the other object.
+
+All five real objects on the three clips came out as meshes; they are cylinders and a disc. The black boxes on the table were never picked up as objects by stage 4, so the box branch has not met a real box yet.
+
+**Principle.** A synthetic case with a known answer (a box, a cylinder, a mug, all with noise) caught three faults in ten minutes. The real objects would have hidden them, because they have no true shape to check against.
+
+**What the scene showed about earlier stages.** At frame 150 both hands are detected resting on the table, and the clip puts them 5 to 10 cm under it. `pipeline/analysis/hands_below_table.py` checked whether truth agreed: are the true hands above our plane, and does sliding each hand up its viewing ray onto the plane bring it closer to truth?
+- On the two clips with a good plane, the true hands are above it, and the slide cuts error on those frames from 91 to 62 mm (6713) and from 94 to 53 mm (1e30). Mean over all hand-frames: 100 to 89 mm and 66 to 62 mm.
+- On `8ec658be` the true hands are under the plane too (right hand 87 mm). That is the clip whose plane `gravity_tracks` flags (its halves disagree by 25 degrees). There the slide made things worse, 72 to 86 mm.
+
+So stage 7 slides hands only where the plane is not flagged (`--hands_above_table auto`, Proposed) [bench: 2 clips]. It belongs in stage 6 eventually.
+
+**Principle.** Putting the estimate into a world with physical rules (nothing inside the table) exposes errors that the image overlay hides, because the error runs along the viewing ray. The fix still had to be scored against truth, and on one clip in three it was wrong.
+
+After the slide, hand into table (deepest per frame, 90th percentile): 30 to 12 mm on 6713 and 23 to 9 mm on 1e30. What is left is mostly finger capsules hanging under joints that now sit on the plane. Hand into object went up a little (median 7.5 to 10.5 mm on 6713), since a hand moved towards the camera meets the object sooner.
+
+**Left for stage 8 from the checks.** Hands sit 10 to 12 mm (median) inside the objects they hold. On 1e30 the lid sits a median 46 mm inside its container. The table stands 1.04 to 1.14 m above the floor, which is tall for a table and comes from the body solve's height [est]. On the first frame the feet are often a few cm into the floor, because the body solve's legs move.
+
+---
+
+
 ## 2026-12-06 (world frame): X-Ray rebuild. Looking at the world frame in 3D instead of in the overlay
 
 **The question (the user).** How do I check the world frame, given the overlay cannot show it? Then: can the depth map be drawn in 3D with the camera on it, and analysed there?
