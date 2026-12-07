@@ -23,7 +23,12 @@ The user's goal for hidden stretches: the hand goes in, grasps and comes out hol
 - **Towel:** found nothing. The towel is larger than 8% of the image, so it was rejected as a surface, which is what the user asked for.
 - **Bag:** found the eraser only. The bag was rejected the same way.
 
-HaWoR gives no hand at all while the hand is in the bag, so hidden frames really are unobserved; no false "seen" hands were found there. A 6.9 s clip is shorter than the motion prior's 9.6 s window, so `prior_fill.py` now pads it with unknown frames and holds the camera still.
+`clip_hawor` gives no hand while the hand is in the bag. But later steps still count some frames as observed:
+- hands placed from Hands23 boxes;
+- HaWoR on interpolated boxes;
+- some detections that are plainly wrong. On bag frames 436 to 442 HaWoR's "detected" wrist is up to 259 px outside the picture while the real hand is in view.
+
+So "observed" is not trusted inside hidden stretches (below). A 6.9 s clip is shorter than the motion prior's 9.6 s window, so `prior_fill.py` now pads it with unknown frames and holds the camera still.
 
 **What went wrong first (OJ overlay).** The motion prior drew a second hand floating beside the bottle: the hand that holds the phone. It was trained on head-camera footage, where both hands work on the table.
 
@@ -31,40 +36,48 @@ HaWoR gives no hand at all while the hand is in the bag, so hidden frames really
 - **The camera hand.** On a handheld clip (no `cam_to_head`), a hand seen on under 15% of frames while the other is seen at least twice as often is put at the camera.
   - On all three clips that was HaWoR's "right".
   - Its few "observed" frames (9, 82, 87) were the working hand under the wrong label. Where the working hand had no observation of its own, they became its observation (6, 61, 50 frames).
-- **Free space.** A filled joint in the picture counts as seen when either of these holds:
-  - it is nearer than the depth map's surface at its pixel, where the hand mask is empty;
-  - the surface there is less than 3.5 cm above the table (no room under it for a flat hand).
+- **Free space.** A filled joint in the picture counts as seen unless all three hold:
+  - it is behind the depth map's surface at its pixel;
+  - that surface is at least 3.5 cm above the table;
+  - the pixel lies inside an occluder's mask: the towel or bag (tracked by `container_mask.py`) or a tracked object.
 
-  A hand that would be seen is slid away from the camera until it is hidden, as long as every joint stays at least 8 mm above the table. If no depth works, it goes out of the picture past the nearest image edge.
-- **Two failed versions on the way:**
+  A hand that would be seen is slid away from the camera until hidden, keeping every joint at least 8 mm above the table. Otherwise it goes out of the picture past the nearest image edge.
+- **Three failed versions on the way:**
   - A 3 cm depth allowance let a hand lie "hidden" on bare table.
-  - A 2 cm cover let a hand hide under the laptop, which the depth map draws about 4 cm tall.
-- **Towel:** 227 filled hand-frames would have been seen. 119 now sit under raised cloth and 108 out of the picture, including the start of the clip, before the hand enters [bench].
-- **Bag:** 156 would have been seen. 80 are now hidden and 76 out of view [bench].
+  - A 2 cm cover let it hide under the laptop.
+  - Even 3.5 cm let hands sit on bare table and on the laptop: the depth map reads those 4 to 8 cm above the plane in places. Hence the occluder masks.
+- **Towel:** 246 filled hand-frames would have been seen. 31 are now under the towel and 215 out of the picture [bench].
+  - Looked at frame by frame: at the start and between moves, where the real hand is out of the picture, the filled hand now is too.
+  - It is hidden under the folded or lifted towel on frames like 260 and 638. On frames 58 and 188 it sits under the towel's near edge at the bottom of the picture, which the image allows.
+- **Bag:** 203 would have been seen. 35 are now hidden and 168 out of view [bench].
 
 **Rule 2, `hidden_grasp.py` and `box/components/sam2/container_mask.py` (Proposed): the eraser.**
 - **The bag's track.** The largest touched object that discovery rejected, carried by SAM 2: 563 of 626 frames.
-- **Pull-out** [bench: `hidden_grasp.json`]:
-  - Exit: the first frame where an observed hand holds the eraser, 281. The grip is taken there.
-  - Grasp: the hand's lowest frame while its wrist is over the bag, frame 225.
-  - Between grasp and exit the eraser is locked to the hand by that grip. Before the grasp it lies flat on its largest face on the table plane, moving with the bag's centre from the depth map.
-- **Put-back:** the same in reverse. Grip from frame 433, release at 478.
-- **When the bag is out of the picture, so is the eraser.** It has no pose there (63 frames), instead of sitting on the bare table where it was first drawn.
-- Unobserved hand frames are turned and moved towards the pose that holds the resting eraser (25 and 12 frames).
-- Two fixes on the way:
-  - A 10-frame mask blip (frames 51 to 60, the mask leaking onto the bag) split the hidden stretch. Sightings now need 15 frames.
-  - The grip frame is found up to 40 frames into the sighting, because the hand is not observed on the eraser's first frames.
-- Overlay colours: magenta eraser = inferred, pink hand = moved for the grasp.
+- **What it does now:**
+  - On seen frames the eraser sits at its mask's centre in the depth map.
+  - Unseen, it rests under the bag's centre on the table, on its largest face, and moves with the bag.
+  - It has no pose while the bag is out of the picture (63 frames), rather than sitting on the bare table where it was first drawn.
+  - `hidden_grasp` owns the hand on the whole hidden span. One smooth rigid path runs from the last reliable sighting outside the bag, to the pose that holds the resting eraser (fingers closing to the exit grip), to the pose that holds the eraser where it is first seen.
+- **Pull-out** [bench: `hidden_grasp.json`]: sighting at frame 265, grasp at 273, eraser first seen at 278, grip at 293.
+- **Put-back:** last seen at 457, release at 468, sighting at 483.
+- Eraser motion 6 mm per frame median, 136 mm at worst (frame 317, a seen frame where the mask changes).
+- **How it got there, by measurement:**
+  - The first version ramped only unobserved hand frames. The eraser jumped 23 cm at the grasp, because the observed hand frames in the bag were up to 30 cm off and were left alone.
+  - Grasps placed inside the stretch where the eraser is seen contradicted the image (it was visibly in the hand). A grasp or release must happen while the object is unseen.
+  - A 10-frame mask blip (51 to 60) split the hidden stretch, so sightings now need 15 frames.
+- Overlay colours: magenta eraser = inferred, pink hand = set by the grasp path.
 
 **Bottle.** `object_mask_fit.py --one_turn --follow_hands`, size factor 1.16, carried on 62 steps. The support term was skipped: gravity is flagged, with the halves 7.5° apart.
 
 **Open, by size.**
-- Hands at the grasp moved 15 to 21 cm: the prior's hand was far from the resting eraser, so the ramp into the grasp is long and fast.
-- The hand going into the bag is drawn on the forearm (frame 180). Hand-mask pixels count as "seen hand", and nothing ties the hidden hand to the end of the visible arm.
+- The grasp's timing is a choice (60% of the hidden span), and the span is short: about 0.4 s between the sighting and the eraser's first frame, while the hand was really in the bag from about frame 150.
+  - Reliable-looking detections through the translucent bag cut the in-bag stretch short. Around frame 275 the path draws the hand above the bag while the real hand is coming out at the left.
+- Outside the hidden spans, observed hands still include bad placements and detections (bag frame 285, a box-placed hand on the bag; towel frame 45, an oversized one). Neither rule touches observed frames.
 - The eraser's mesh is 121 × 28 × 112 mm, not an eraser's shape.
-- The focal length is unchecked.
-- Not wired into `run_clip.py`, which was being edited by another session.
-- Not looked at in 3D.
+- **Focal length unchecked.** A known length would not settle it here, since sideways sizes hardly depend on f. The laptop deck's corner angle in back-projected depth would.
+- **Handedness unchecked.** HaWoR calls the working hand "left".
+- The thresholds (3.5 cm cover, 15% camera-hand share, 60% grasp) were set on these three clips.
+- Not wired into `run_clip.py`; not looked at in 3D.
 
 **Principle.** Absence is evidence. Every detector looked at those pixels and found no hand, so an inferred hand or object is allowed only where something could hide it, or out of the picture. Each rule here is that one constraint, applied to a different thing.
 

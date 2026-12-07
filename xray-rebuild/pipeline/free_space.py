@@ -15,6 +15,9 @@ that the camera sees clearly is contradicted by the image: had it been there, it
                pixel (by more than --margin_m, default 0), where the SAM 2 hand mask is empty, would have been visible; so would one under a surface less than
                --min_cover_m above the table (no room for a hand: a laptop's base, the table itself). The depth map's
                table height is first matched to the plane (median of near-plane surface heights).
+               And, where occluder masks exist (container_mask.npz: the towel or bag; obj_masks_meshed.npz), a joint
+               outside every occluder's mask (dilated 7 px) would have been visible: the depth map alone reads bare
+               table and a laptop 4 to 8 cm above the plane in places, so height alone cannot tell a cover from noise.
                (A 3 cm allowance, tried first, let a hand lying on bare table pass as hidden: on bare table a hand is
                nearer than the table by about its own thickness.) If more
                than --max_visible of the hand's in-picture joints would be, the hand is slid away from the camera
@@ -92,6 +95,14 @@ def main():
     rep["depth_table_offset_m"] = round(off, 4)
     hm = np.load(os.path.join(R, "hand_masks_sam2.npz"))["masks"] if os.path.exists(os.path.join(R, "hand_masks_sam2.npz")) else None
     hmask = hm.any(0) if hm is not None else None                         # any hand's mask: those pixels show a hand
+    occ = None                                                            # occluders: the container or cloth track (container_mask.py) and the objects' masks
+    for f, key in (("container_mask.npz", "masks"), ("obj_masks_meshed.npz", "masks")):
+        if os.path.exists(os.path.join(R, f)):
+            m = np.load(os.path.join(R, f))[key]; m = m.any(0) if m.ndim == 4 else m
+            occ = m.astype(bool) if occ is None else occ | m[:len(occ)].astype(bool)
+    if occ is not None:
+        k = np.ones((15, 15), np.uint8); occ = np.stack([cv2.dilate(x.astype(np.uint8), k) > 0 for x in occ])
+    rep["occluder_masks"] = occ is not None
     push = np.zeros((2, T, 3)); stats = dict(tested=0, hidden=0, out_of_view=0, no_depth=0)
     steps = np.linspace(0, a.max_push_m, 61)
 
@@ -109,6 +120,9 @@ def main():
         S = np.stack([(u[inn] - Kh[0, 2]) / Kh[0, 0] * dz, (v[inn] - Kh[1, 2]) / Kh[1, 1] * dz, dz], 1)      # the seen surface at those pixels
         cover = (S @ Twc[t, :3, :3].T + Twc[t, :3, 3]) @ up + dpl - off                                 # its height above the table
         vis = (z < dz - a.margin_m) | (cover < a.min_cover_m)
+        if occ is not None:                                               # and only behind a thing that can hide a hand: the towel, the bag, an object
+            ou = np.clip((uv[inn, 0] * occ.shape[2] / D.shape[2]).astype(int), 0, occ.shape[2] - 1); ov = np.clip((uv[inn, 1] * occ.shape[1] / D.shape[1]).astype(int), 0, occ.shape[1] - 1)
+            vis |= ~occ[min(t, len(occ) - 1), ov, ou]
         if hmask is not None:
             uu = np.clip((uv[inn, 0] * hmask.shape[2] / D.shape[2]).astype(int), 0, hmask.shape[2] - 1); vv = np.clip((uv[inn, 1] * hmask.shape[1] / D.shape[1]).astype(int), 0, hmask.shape[1] - 1)
             vis &= ~hmask[t, vv, uu]

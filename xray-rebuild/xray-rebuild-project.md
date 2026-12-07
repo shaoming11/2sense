@@ -2441,27 +2441,32 @@ Next (Proposed): a separate vertical size in the gravity frame. With the bottom 
 - **Gap, shown by the user's clips:** it draws hands where the camera plainly sees open table. That includes the hand holding the phone, which head-camera training data never shows.
 - **Fix 1 (`free_space.py`):**
   - A handheld clip's rarely seen hand is the camera hand and goes to the camera. Its stray "observed" frames go to the working hand.
-  - A filled hand that would be visible is slid behind the seen surface where that surface is at least 3.5 cm above the table, keeping joints 8 mm or more above the table. Otherwise it goes out of the picture.
+  - A filled hand that would be visible is slid behind the seen surface, keeping joints 8 mm or more above the table. Hiding is allowed only where the surface is at least 3.5 cm above the table and inside an occluder's mask (towel or bag from `container_mask.py`, or a tracked object). Otherwise the hand goes out of the picture.
 - **Fix 2 (`hidden_grasp.py`):** an object that comes out of (or goes into) a container in the hand:
-  - grip from the exit frame;
-  - grasp at the hand's lowest frame over the container's mask;
-  - locked to the hand between grasp and exit;
-  - before the grasp, flat on its largest face at the table, moving with the container's depth-map centre;
+  - on seen frames, at its mask's depth-map centre;
+  - grip from the first reliable holding frame;
+  - one smooth rigid hand path: last reliable sighting outside, then the pose holding the object at rest, then the pose holding it where it is first seen;
+  - grasp at 60% of that span, always while the object is unseen;
+  - at rest under the container's centre on the table before the grasp;
   - no pose while the container is out of the picture.
 
 **Evaluate.** By eye only; these clips have no truth [bench: counts from the tools' own reports].
-- **Towel:** 227 filled hand-frames would have been seen. 119 are now under raised cloth, 108 out of view.
+- **Towel:** 246 filled hand-frames would have been seen. 31 are now under the towel, 215 out of view. Frames where the real hand is out of the picture now have the filled hand out of it too.
 - **Bag:**
-  - 156 would have been seen: 80 now hidden, 76 out.
-  - Pull-out: grasp at frame 225, grip at 281, 28 mm from the hand.
-  - Put-back: grip at 433, release at 478.
-  - Eraser-frames: 153 seen, 101 carried hidden, 309 resting in the bag, 63 with the bag out of view.
+  - 203 would have been seen: 35 now hidden, 168 out.
+  - Pull-out: sighting at frame 265, grasp at 273, eraser seen from 278.
+  - Put-back: last seen at 457, release at 468.
+  - Eraser motion: 6 mm per frame median.
+- **Version history:**
+  - Depth height alone was beaten by depth error (bare table read 4 to 8 cm high), hence the occluder masks.
+  - A first grasp version left observed in-bag hands alone, and the eraser jumped 23 cm.
 
 **Open.**
-- The grasp ramp moves hands 15 to 21 cm.
-- The hidden hand is not tied to the end of the visible forearm at the bag's opening.
+- The hidden span is cut short by detections through the translucent bag: about 0.4 s against roughly 4 s in the bag.
+- Observed frames outside hidden spans still include bad box placements.
 - The eraser mesh has the wrong shape.
-- The focal length is unchecked.
+- The focal length is unchecked; a corner angle in back-projected depth, not a length, would test it.
+- Handedness is unchecked.
 - Not in `run_clip.py`; not viewed in 3D.
 - The rules' thresholds (3.5 cm cover, 15% camera-hand share) were set on these three clips.
 
