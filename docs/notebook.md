@@ -304,6 +304,10 @@ So stage 7 slides hands only where the plane is not flagged (`--hands_above_tabl
 
 **Principle.** A prior learnt from many recordings beats patching the one clip you are staring at. Each rule here was a single number read off 24 sequences, and the clip in the screenshot was only the test.
 
+**Then: "it should be standing straight... only control the motion of the arms. assume human stands still" (the user).** A head camera says nothing about the legs, so the IK should not move them. The person now has one pelvis position and heading for the whole clip, straight legs and one spine bend; only the neck, head and arms move. The arms still reach the hands (median 0 mm, worst 20 mm on one guessed frame). It also scored better against the true body on every clip: knees 186/177 to 128/129 mm, 181/251 to 152/184 and 181/195 to 136/171; pelvis 138 to 106, 140 to 131 and 100 to 72. The cost: the real person shifts weight and steps a little, and the arm's swing into the end T-pose is sharper now that the torso no longer shares it.
+
+**Principle.** Model only what the sensor sees. Fewer free joints fitted to the same evidence came out closer to the truth, because the extra freedom had only been fitting the body solve's guesses.
+
 
 
 

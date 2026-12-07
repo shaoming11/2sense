@@ -413,13 +413,17 @@ def _twist(R, a):
 
 
 def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print, w_wrist=1000.0, w_turn=10.0, w_smooth=0.0,
-             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0, w_front=1000.0, w_stand=0.0, leg_trust=1.0):
+             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0, w_front=1000.0, w_stand=0.0, leg_trust=1.0, still=False):
     """All frames at once. Returns root position (T,3), joint rotations (T,22,3,3) (0 = root, world),
     world joint positions (T,22,3), world joint rotations, and the bone offsets (22,3) after learning.
 
     The bones in `learn` are one constant vector each for the whole clip, learnt here, pulled weakly
     (w_off) towards their start: the body solve's skeleton spreads the shoulders and hips at other
-    angles than SMPL-X's, and with those offsets fixed no joint rotation can reach it."""
+    angles than SMPL-X's, and with those offsets fixed no joint rotation can reach it.
+
+    still=True: the person stands still. One pelvis position and one heading for the whole clip, the pelvis
+    upright, the legs straight (rest pose), the spine one bend for the whole clip; only the neck, head and
+    arms (collarbones down) move from frame to frame."""
     T = len(targets)
     tg = targets.copy()
     good = np.where(valid)[0]
@@ -440,8 +444,29 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     Rhw_t = torch.as_tensor(Rhw, dtype=dt) if Rhw is not None else None
     Rc_t = torch.as_tensor(R_cam, dtype=dt) if R_cam is not None else None
     yaw_off = torch.zeros((), dtype=dt, requires_grad=True)
+    if still:
+        # SMPL axes (x left, y up, z forward) to world (z up) for a body facing +x, then turned by `yaw` about z
+        Rbase = torch.tensor([[0.0, 0, 1], [1, 0, 0], [0, 1, 0]], dtype=dt)
+        hc = Rc_t[:, :, 2] if Rc_t is not None else torch.as_tensor(tg[:, 12] - tg[:, 0], dtype=dt)
+        y0 = float(torch.atan2(hc[:, 1].mean(), hc[:, 0].mean()))           # where the camera points on average
+        yaw = torch.tensor(y0, dtype=dt, requires_grad=True)
+        sp6 = torch.tensor([[1.0, 0, 0, 0, 1.0, 0]] * 3, dtype=dt, requires_grad=True)   # spine1, 2, 3: one bend each
+        # arms and neck start at the turns the swing start gave them in the world, under the still upper body
+        R0 = Rotation.from_rotvec([0, 0, y0]).as_matrix() @ Rbase.numpy()
+        loc = np.stack([x6[..., :3], x6[..., 3:], np.cross(x6[..., :3], x6[..., 3:])], -1)
+        G = [loc[:, 0]]
+        for i in range(1, 22):
+            G.append(G[SMPL_PARENTS[i]] @ loc[:, i])
+        for i in (12, 13, 14):
+            li = R0.T @ G[i]
+            x6[:, i] = np.concatenate([li[..., :, 0], li[..., :, 1]], -1)
+        pr = torch.tensor(np.median(tg[valid, 0] if valid.any() else tg[:, 0], 0)[None], dtype=dt, requires_grad=True)
+        extra = [yaw, sp6]
+    else:
+        pr = torch.tensor(tg[:, 0], dtype=dt, requires_grad=True)
+        extra = []
     p6 = torch.tensor(x6, dtype=dt, requires_grad=True)
-    pr = torch.tensor(tg[:, 0], dtype=dt, requires_grad=True)
+    LEGS = [1, 2, 4, 5, 7, 8, 10, 11]
     w = torch.ones(22, dtype=dt); w[15] = 10; w[12] = 5; w[18] = w[19] = 2; w[20] = w[21] = 0
     w[[4, 5, 7, 8, 10, 11]] = leg_trust                      # knees, ankles, feet: the body solve guesses legs from a head camera
     vm = torch.as_tensor(valid, dtype=dt)[:, None]
@@ -450,7 +475,22 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     def fk():
         off = off0 + lmask * doff
         R = rot6d(p6)
-        GR, Gt = [R[:, 0]], [pr]
+        if still:
+            c, s_ = torch.cos(yaw), torch.sin(yaw)
+            z, o = torch.zeros((), dtype=dt), torch.ones((), dtype=dt)
+            Rz = torch.stack([torch.stack([c, -s_, z]), torch.stack([s_, c, z]), torch.stack([z, z, o])])
+            Rs = rot6d(sp6)
+            parts = [(Rz @ Rbase).expand(T, 3, 3)[:, None]]
+            for i in range(1, 22):
+                if i in LEGS:
+                    parts.append(eye.expand(T, 1, 3, 3))
+                elif i in (3, 6, 9):
+                    parts.append(Rs[(3, 6, 9).index(i)].expand(T, 1, 3, 3))
+                else:
+                    parts.append(R[:, i:i + 1])
+            R = torch.cat(parts, 1)
+        root = pr.expand(T, 3)
+        GR, Gt = [R[:, 0]], [root]
         for i in range(1, 22):
             p = SMPL_PARENTS[i]
             GR.append(GR[p] @ R[:, i]); Gt.append(Gt[p] + (GR[p] @ off[i][:, None])[..., 0])
@@ -512,7 +552,7 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         log("  ik %4d  loss %.6f  body %.6f  wrist %.6f  wrist turn %.6f" % (it, loss.item(), eb.item(), ew.item(), er.item()))
 
     if method == "lbfgs":
-        opt = torch.optim.LBFGS([p6, pr, doff, hoff6, yaw_off], lr=1, max_iter=iters, history_size=50, tolerance_grad=1e-10,
+        opt = torch.optim.LBFGS([p6, pr, doff, hoff6, yaw_off] + extra, lr=1, max_iter=iters, history_size=50, tolerance_grad=1e-10,
                                 tolerance_change=1e-14, line_search_fn="strong_wolfe")
 
         def closure():
@@ -524,7 +564,7 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         opt.step(closure)
         show(opt.state[opt._params[0]]["n_iter"])
     else:
-        opt = torch.optim.Adam([p6, pr, doff, hoff6, yaw_off], lr=lr)
+        opt = torch.optim.Adam([p6, pr, doff, hoff6, yaw_off] + extra, lr=lr)
         sched = torch.optim.lr_scheduler.MultiStepLR(opt, [int(iters * 0.6), int(iters * 0.85)], 0.3)
         for it in range(iters):
             loss, _ = objective()
@@ -534,7 +574,7 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     with torch.no_grad():
         R, GR, Gt = fk()
         off = (off0 + lmask * doff).numpy()
-    return pr.detach().numpy(), R.numpy(), Gt.numpy(), GR.numpy(), off
+    return Gt[:, 0].numpy().copy(), R.numpy(), Gt.numpy(), GR.numpy(), off
 
 
 # ---------------------------------------------------------------- smoothing over time
@@ -883,6 +923,9 @@ def main():
     ap.add_argument("--smooth", type=float, default=200.0,
                     help="smoothing over time (Whittaker lambda on 2nd differences, robust to jumps) for hands, body and objects; 0 = off (Proposed)")
     ap.add_argument("--ik_smooth", type=float, default=30.0, help="weight on joint and turn accelerations inside the IK (Proposed)")
+    ap.add_argument("--stance", choices=["still", "free"], default="still",
+                    help="still: the person stands still, straight legs, one pelvis pose and spine bend for the clip, only neck, head and arms move "
+                         "(Proposed, the user's rule: whole-body motion cannot be told from a head camera). free: every joint every frame")
     ap.add_argument("--leg_trust", type=float, default=0.1, help="weight of the body solve's knees, ankles and feet in the IK")
     ap.add_argument("--standing", type=float, default=300.0, help="weight of the standing prior: knees near straight, head over the pelvis (Proposed)")
     ap.add_argument("--yaw_prior", type=float, default=3.0, help="pull of the torso to face where the head camera points (Proposed)")
@@ -979,7 +1022,8 @@ def main():
     print("inverse kinematics, %d frames" % T)
     t0 = time.time()
     root_p, Rloc, Gt, GR, off = solve_ik(Hm["J"], Jb, bvalid, hand_wrist, R_want, iters=a.iters, w_smooth=a.ik_smooth, R_cam=Tcam[:, :3, :3],
-                                         w_yaw=a.yaw_prior, w_stand=a.standing, leg_trust=a.leg_trust)
+                                         w_yaw=a.yaw_prior, w_stand=a.standing, leg_trust=a.leg_trust,
+                                         still=a.stance == "still")
     moved = {SMPL_NAMES[i]: round(1000 * float(np.linalg.norm(off[i] - Hm["offsets"][i])), 1) for i in LEARN_OFFSETS}
     print("  %.0f s; fixed offsets moved from SMPL-X's (mm): %s" % (time.time() - t0, moved))
     Hm = human_rest(S, L_clip, offsets=off, fitted=Hm["fitted"])
