@@ -365,11 +365,33 @@ def swing_start(off, tg, R_wrist_want, R_head_want=None):
 
 
 LEARN_OFFSETS = (1, 2, 3, 12, 13, 14)
-NECK_LIMIT = np.radians(70)   # head against upper spine [est: typical adult range]   # bones out of the pelvis and the upper spine: fixed angles between them in SMPL-X
+NECK_LIMIT = np.radians(70)   # head against upper spine [est: typical adult range]
+# soft joint limits [est: typical adult ranges], radians: (joints, limit on the whole turn, limit on twist about the bone)
+JOINT_LIMITS = [((18, 19), np.radians(150), np.radians(90)),   # elbows: bend, and forearm twist
+                ((20, 21), np.radians(90), None),               # wrists against the forearm
+                ((13, 14), np.radians(30), None)]               # collarbones
+
+
+def _angle(R):
+    return torch.acos(torch.clamp((R.diagonal(dim1=-2, dim2=-1).sum(-1) - 1) / 2, -1 + 1e-6, 1 - 1e-6))
+
+
+def _twist(R, a):
+    """Twist of rotations R (T, 3, 3) about the unit axis a (3,): the turn left once the swing that takes a
+    to R a is taken out."""
+    p = torch.linalg.cross(a, torch.tensor([0.0, 0.0, 1.0], dtype=a.dtype) if abs(float(a[2])) < 0.9 else torch.tensor([1.0, 0.0, 0.0], dtype=a.dtype))
+    p = p / p.norm()
+    b = R @ a
+    Rp = R @ p
+    k = torch.linalg.cross(a.expand_as(b), b)
+    c = (b * a).sum(-1, keepdim=True)
+    s2 = (k * k).sum(-1, keepdim=True).clamp_min(1e-12)
+    ps = p * c + torch.linalg.cross(k, p.expand_as(k)) + k * (k * p).sum(-1, keepdim=True) * (1 - c) / s2
+    return torch.atan2((torch.linalg.cross(ps, Rp) * b).sum(-1), (ps * Rp).sum(-1))   # bones out of the pelvis and the upper spine: fixed angles between them in SMPL-X
 
 
 def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print, w_wrist=1000.0, w_turn=10.0, w_smooth=0.0,
-             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0):
+             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0):
     """All frames at once. Returns root position (T,3), joint rotations (T,22,3,3) (0 = root, world),
     world joint positions (T,22,3), world joint rotations, and the bone offsets (22,3) after learning.
 
@@ -424,7 +446,16 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         rel = GR[:, 9].transpose(1, 2) @ GR[:, 15]
         ang = torch.acos(torch.clamp((rel.diagonal(dim1=1, dim2=2).sum(-1) - 1) / 2, -1 + 1e-6, 1 - 1e-6))
         e_neck = w_neck * (torch.relu(ang - NECK_LIMIT) ** 2).sum() / T
-        return e_body + e_wr + e_rot + e_smooth + e_reg + e_off + e_head + e_neck, (e_body, e_wr, e_rot)
+        e_lim = 0.0
+        for js, lim, tlim in JOINT_LIMITS:
+            for jj in js:
+                e_lim = e_lim + (torch.relu(_angle(R[:, jj]) - lim) ** 2).sum()
+                if tlim is not None:
+                    kid = WRIST[js.index(jj)] if jj in (18, 19) else None
+                    ax = off0[kid] / off0[kid].norm()
+                    e_lim = e_lim + (torch.relu(_twist(R[:, jj], ax).abs() - tlim) ** 2).sum()
+        e_lim = w_limits * e_lim / T
+        return e_body + e_wr + e_rot + e_smooth + e_reg + e_off + e_head + e_neck + e_lim, (e_body, e_wr, e_rot)
 
     def show(it):
         with torch.no_grad():
@@ -545,6 +576,135 @@ def accel(X, fps):
     """Per-frame acceleration magnitude (m/s^2) of points X (T, ..., 3)."""
     a = (X[2:] - 2 * X[1:-1] + X[:-2]) * fps ** 2
     return np.linalg.norm(a, axis=-1)
+
+
+# ---------------------------------------------------------------- hands the camera does not see
+def _spans(mask):
+    """(start, end) inclusive index pairs of the True runs of a 1D bool array."""
+    d = np.diff(np.r_[0, mask.astype(int), 0])
+    return list(zip(np.where(d == 1)[0], np.where(d == -1)[0] - 1))
+
+
+def _slerp(R0, R1, w):
+    """Rotations (3, 3) blended by weights w (N,) -> (N, 3, 3)."""
+    from scipy.spatial.transform import Slerp
+    return Slerp([0, 1], Rotation.from_matrix(np.stack([R0, R1])))(np.clip(w, 0, 1)).as_matrix()
+
+
+def _project(P, T_world_cam, K):
+    """World points (N, 3) -> pixels (N, 2), depth (N,)."""
+    Pc = (P - T_world_cam[:3, 3]) @ T_world_cam[:3, :3]
+    z = Pc[:, 2]
+    return np.c_[K[0, 0] * Pc[:, 0] / z + K[0, 2], K[1, 1] * Pc[:, 1] / z + K[1, 2]], z
+
+
+def _in_view(P, T_world_cam, K, size, margin=0.0):
+    uv, z = _project(P, T_world_cam, K)
+    W, H_ = size
+    return (z > 0.05) & (uv[:, 0] > -margin * W) & (uv[:, 0] < (1 + margin) * W) & (uv[:, 1] > -margin * H_) & (uv[:, 1] < (1 + margin) * H_)
+
+
+def _push_out(P, T_world_cam, K, size, margin=0.08):
+    """Smallest sideways move (in the camera's image plane) that takes every point of the hand P (moved
+    together) just outside the picture. Points behind the camera are left as they are."""
+    W, H_ = size
+    R, c = T_world_cam[:3, :3], T_world_cam[:3, 3]
+    Q = (P - c) @ R                                             # camera frame
+    z = np.maximum(Q[:, 2], 1e-3)
+    best = None
+    for axis, f, cpix, lo, hi in ((0, K[0, 0], K[0, 2], -margin * W, (1 + margin) * W), (1, K[1, 1], K[1, 2], -margin * H_, (1 + margin) * H_)):
+        lim_lo = (lo - cpix) / f * z                            # each point must reach past this edge
+        lim_hi = (hi - cpix) / f * z
+        for shift in (min(0.0, float((lim_lo - Q[:, axis]).min())), max(0.0, float((lim_hi - Q[:, axis]).max()))):
+            if best is None or abs(shift) < abs(best[1]):
+                best = (axis, shift)
+    d = np.zeros(3); d[best[0]] = best[1]
+    return P + d @ R.T
+
+
+def unseen_hands(cg, src, models, hscale, Jb, L_clip, R_off, K, size, mode, relaxed, fps, ramp=0.5, min_seen=3):
+    """Hands the camera does not see (hand_source < 2): what a person does with them (Proposed).
+
+    Scored against OakInk2 truth on 3 clips (notebook, 7 Dec): on 94 to 100% of unseen frames the true hand
+    is fully outside the picture, mostly beside it at table height, near full reach. The clip's infilled
+    position is close to that on median frames, so it is kept. What it gets wrong is the hand's turn and
+    fingers, which twisted the human's arm into shapes no one makes. So, per unseen frame:
+      * position: the clip's infilled guess; where that would show in the picture, moved by the least
+        sideways distance to just outside it (mode "on"; costs at most 12 mm against truth on these clips);
+      * turn and fingers: from the last (and next) seen pose, eased over `ramp` s into a resting hand, palm
+        down as on a table, fingers pointing away from the shoulder, MANO's relaxed finger curl;
+      * a "seen" run shorter than `min_seen` frames inside unseen ones is a ghost detection: unseen too.
+    Default "place" keeps the infilled turn and fingers too: the resting turn and relaxed fingers ("on") cost 3 to
+    33 mm against truth, because on these clips the unseen hands are in the dataset's calibration T-pose
+    (arms straight out, hands flat) at the start and end of every recording. "place" costs 0 to 12 mm.
+    Tested and not used: the arm hanging by the hip (690 to 910 mm from truth, against 120 to 360 for
+    the guess), a straight line between seen poses (worse than the guess), and a clamp to the body
+    solve's reach (pulled hands in, up to 2 times the error). Returns new arrays, the per-frame weight of
+    the resting turn, and a report; src is updated in place for ghosts."""
+    out = {k: v.copy() for k, v in cg.items()}
+    T = cg["hand_joints"].shape[1]
+    rest_w = np.zeros((2, T))
+    if mode == "off":
+        return out, rest_w, {"note": "off"}
+    Tcam = cg["cam_T_world_cam"]
+    up = np.array([0, 0, 1.0])
+    rep = {}
+    for h, side in enumerate(SIDES):
+        sh = 16 if side == "L" else 17
+        seen = src[h] >= 2
+        for a0, b0 in _spans(seen):                              # a seen run of 1 or 2 frames between unseen ones: a ghost
+            if b0 - a0 + 1 < min_seen and a0 > 0 and b0 < T - 1:
+                seen[a0:b0 + 1] = False
+        ghosts = int(((src[h] >= 2) & ~seen).sum())
+        src[h][(src[h] >= 2) & ~seen] = 1
+        pos = cg["hand_joints"][h][:, 0].copy()
+        RG = Rotation.from_rotvec(cg["hand_global_orient"][h]).as_matrix()
+        pose = cg["hand_pose"][h].reshape(T, 15, 3)
+        new_RG, new_pose = RG.copy(), pose.copy()
+        r = max(1, int(ramp * fps))
+        for s0, e0 in _spans(~seen):
+            t = np.arange(s0, e0 + 1)
+            n = len(t)
+            a_, b_ = s0 - 1, e0 + 1
+            has_a, has_b = a_ >= 0, b_ < T
+            # resting turn: fingers along the shoulder-to-hand direction flattened, back of the hand up
+            d = pos[t] - Jb[t, sh]
+            d[:, 2] *= 0.3
+            d /= np.linalg.norm(d, axis=1, keepdims=True)
+            xh = d if side == "L" else -d                            # SMPL rest hand: fingers +x (left) / -x (right), back of hand +y
+            yh = np.repeat(up[None], n, 0) - (xh @ up)[:, None] * xh
+            yh /= np.linalg.norm(yh, axis=1, keepdims=True)
+            Rw = np.stack([xh, yh, np.cross(xh, yh)], -1)
+            R_rest = Rw @ R_off[side]
+            wa = np.clip((t - a_) / r, 0, 1) if has_a else np.ones(n)
+            wb = np.clip((b_ - t) / r, 0, 1) if has_b else np.ones(n)
+            wgt = 0.5 - 0.5 * np.cos(np.pi * np.minimum(wa, wb))
+            if mode == "place":                                      # keep the clip's own turn and fingers
+                continue
+            rest_w[h, t] = wgt
+            for i, ti in enumerate(t):
+                ka = a_ if has_a and (not has_b or ti - a_ <= b_ - ti) else b_   # the nearer seen frame
+                new_RG[ti] = _slerp(RG[ka], R_rest[i], np.array([wgt[i]]))[0]
+                for j in range(15):
+                    new_pose[ti, j] = Rotation.from_matrix(_slerp(Rotation.from_rotvec(pose[ka, j]).as_matrix(),
+                                                                  Rotation.from_rotvec(relaxed[h][j]).as_matrix(), np.array([wgt[i]]))[0]).as_rotvec()
+        with torch.no_grad():
+            tt = lambda x: torch.as_tensor(x, dtype=torch.float64)       # noqa: E731
+            _, j = models[h](tt(Rotation.from_matrix(new_RG).as_rotvec()), tt(new_pose.reshape(T, 45)),
+                             tt(cg["hand_betas"][h]), tt(np.zeros((T, 3))), joints_only=True)
+        j = j.numpy()
+        J = pos[:, None] + float(hscale[h]) * (j - j[:, :1])
+        pushed = 0
+        if mode in ("on", "place"):
+            for t in np.where(~seen)[0]:
+                if _in_view(J[t], Tcam[t], K, size).any():
+                    J[t] = _push_out(J[t], Tcam[t], K, size)
+                    pushed += 1
+        out["hand_joints"][h] = np.where(seen[:, None, None], cg["hand_joints"][h], J)
+        out["hand_global_orient"][h] = np.where(seen[:, None], cg["hand_global_orient"][h], Rotation.from_matrix(new_RG).as_rotvec())
+        out["hand_pose"][h] = np.where(seen[:, None], cg["hand_pose"][h], new_pose.reshape(T, 45))
+        rep[side] = {"unseen_frames": int((~seen).sum()), "ghost_seen_frames": ghosts, "pushed_out_of_picture": pushed}
+    return out, rest_w, rep
 
 
 # ---------------------------------------------------------------- scene
@@ -674,6 +834,10 @@ def main():
     ap.add_argument("--smooth", type=float, default=200.0,
                     help="smoothing over time (Whittaker lambda on 2nd differences, robust to jumps) for hands, body and objects; 0 = off (Proposed)")
     ap.add_argument("--ik_smooth", type=float, default=30.0, help="weight on joint and turn accelerations inside the IK (Proposed)")
+    ap.add_argument("--unseen_hands", choices=["place", "on", "turn", "off"], default="place",
+                    help="hands not seen: place = the clip's infilled hand, moved just outside the picture where it would show, "
+                         "1-2 frame 'seen' blips treated as unseen; on = also a resting turn and relaxed fingers; turn = the turn "
+                         "without the move; off = the clip as it is (Proposed; see unseen_hands)")
     ap.add_argument("--hands_above_table", choices=["auto", "on", "off"], default="auto",
                     help="slide hands under the table plane up their viewing rays; auto = unless the plane is flagged (Proposed)")
     ap.add_argument("--video", action="store_true")
@@ -703,19 +867,6 @@ def main():
     Tcam = cg["cam_T_world_cam"]
     src = c["hand_source"]
     hscale = c["hand_scale"] if "hand_scale" in c else np.ones(2)
-    acc0 = [accel(cg["hand_joints"][h][:, 0], fps) for h in range(2)]
-    cg, report["smoothing_hands"] = smooth_hands(cg, models, hscale, src, a.smooth)
-    acc1 = [accel(cg["hand_joints"][h][:, 0], fps) for h in range(2)]
-    report["smoothing_lambda"] = a.smooth
-    for h, side in enumerate(SIDES):
-        report["smoothing_hands"][side]["wrist_accel_m_s2_p50_p99_max_before"] = np.round(np.percentile(acc0[h], [50, 99, 100]), 1).tolist()
-        report["smoothing_hands"][side]["wrist_accel_m_s2_p50_p99_max_after"] = np.round(np.percentile(acc1[h], [50, 99, 100]), 1).tolist()
-        print("%s wrist acceleration p50/p99/max %s -> %s m/s2; moved %s mm on observed frames, %s infilled (p50/p90/max)"
-              % (side, report["smoothing_hands"][side]["wrist_accel_m_s2_p50_p99_max_before"], report["smoothing_hands"][side]["wrist_accel_m_s2_p50_p99_max_after"],
-                 report["smoothing_hands"][side]["wrist_moved_mm_observed_p50_p90_max"], report["smoothing_hands"][side]["wrist_moved_mm_infilled_p50_p90_max"]))
-    HJ = cg["hand_joints"].copy()                              # (2, T, 21, 3)
-    report["hands_slid_above_table"] = slide = hands_above_table(HJ, Tcam[:, :3, 3], bool(g["flag_bad_fit"]), a.hands_above_table)
-    print("hands under the table: %s" % slide["note"])
     print("clip %s: %d frames at %d fps; hands match MANO to %.4f mm; flags %s" % (os.path.basename(R_), T, fps, worst_g, conv))
     if g["flag_bad_fit"]:
         print("  warning: gravity_tracks flags the plane fit as bad")
@@ -751,6 +902,25 @@ def main():
     report["human"] = {"betas": np.round(Hm["betas"], 3).tolist(), "bone_lengths_m": np.round(L_clip, 4).tolist(),
                        "skin_vertices": int(len(Hm["v"]))}
 
+    relaxed_for = [mano_torch.Mano(mano_torch.find_pkl(a.mano, sd), flat_hand_mean=False).hands_mean.numpy().reshape(15, 3)
+                   for sd in ("left", "right")]                 # MANO's mean pose: relaxed, slightly curled fingers
+    src = src.copy()
+    cg, rest_w, report["unseen_hands"] = unseen_hands(cg, src, models, hscale, Jb, L_clip, R_off, cg["cam_K"], meta["image_size"],
+                                                      a.unseen_hands, relaxed_for, fps)
+    print("unseen hands: %s" % report["unseen_hands"])
+    acc0 = [accel(cg["hand_joints"][h][:, 0], fps) for h in range(2)]
+    cg, report["smoothing_hands"] = smooth_hands(cg, models, hscale, src, a.smooth)
+    acc1 = [accel(cg["hand_joints"][h][:, 0], fps) for h in range(2)]
+    report["smoothing_lambda"] = a.smooth
+    for h, side in enumerate(SIDES):
+        report["smoothing_hands"][side]["wrist_accel_m_s2_p50_p99_max_before"] = np.round(np.percentile(acc0[h], [50, 99, 100]), 1).tolist()
+        report["smoothing_hands"][side]["wrist_accel_m_s2_p50_p99_max_after"] = np.round(np.percentile(acc1[h], [50, 99, 100]), 1).tolist()
+        print("%s wrist acceleration p50/p99/max %s -> %s m/s2; moved %s mm on observed frames, %s infilled (p50/p90/max)"
+              % (side, report["smoothing_hands"][side]["wrist_accel_m_s2_p50_p99_max_before"], report["smoothing_hands"][side]["wrist_accel_m_s2_p50_p99_max_after"],
+                 report["smoothing_hands"][side]["wrist_moved_mm_observed_p50_p90_max"], report["smoothing_hands"][side]["wrist_moved_mm_infilled_p50_p90_max"]))
+    HJ = cg["hand_joints"].copy()                              # (2, T, 21, 3)
+    report["hands_slid_above_table"] = slide = hands_above_table(HJ, Tcam[:, :3, 3], bool(g["flag_bad_fit"]), a.hands_above_table)
+    print("hands under the table: %s" % slide["note"])
     RH = np.stack([Rotation.from_rotvec(cg["hand_global_orient"][h]).as_matrix() for h in range(2)])   # (2, T, 3, 3)
     R_want = np.stack([RH[h] @ R_off[s].T for h, s in enumerate(SIDES)], 1)                          # (T, 2, 3, 3)
     hand_wrist = np.stack([HJ[0][:, 0], HJ[1][:, 0]], 1)                                              # (T, 2, 3)

@@ -215,6 +215,16 @@ So stage 7 slides hands only where the plane is not flagged (`--hands_above_tabl
 
 **Principle.** Smoothing has a price. Pick its strength by error against truth, not by how calm the video looks. Here the truth said more smoothing was better up to a point, and showed where that point was.
 
+**Later again: "a human doesn't do that; the hands should just go out of frame or rest on the hip" (the user, with two stills of the arms flung out).** The truth answered before any rule was built in.
+- On 94 to 100% of the frames where the pipeline does not see a hand, the true hand is fully outside the picture. It is beside the picture at table height, a full arm's length from the true shoulder, with the elbow at 156 to 173°.
+- Split into out, up and forward from the true shoulder: every clip's first and last 2 to 3 seconds show both arms straight out sideways, a little above the shoulder. That is the dataset's calibration T-pose (`sim/true_body_tpose.png`). The arms-out ending in our video is what the subject did.
+- Against truth on the unseen frames, the hip rest was 690 to 910 mm off, a straight line between seen poses 450 to 800, and a clamp to the body solve's reach up to twice the error. A resting hand turn with relaxed fingers added 3 to 33 mm, because the T-pose hands are flat. The clip's own guess was 122 to 356 mm.
+- Adopted: keep the guess, move it the least sideways distance to just outside the picture where it would show, and treat 1 to 2 frame "seen" blips inside unseen stretches as unseen (they were the ghost detections behind the 750 mm jumps). Cost 0 to 12 mm; no unseen hand left in the picture. Plus soft joint limits in the IK: the collarbones had reached 83°.
+- A bug on the way: the first "keep the guess" held the nearest seen frame's turn instead. It scored 60 to 80 mm worse, and that is how it was found.
+
+**Principle.** A complaint about realism is a hypothesis about the world, so test it against the world before building to it. Here the "impossible" pose was the calibration pose, and the intuitive fix (rest by the hip) was the worst option measured.
+
+
 
 **Principle.** Putting the estimate into a world with physical rules (nothing inside the table) exposes errors that the image overlay hides, because the error runs along the viewing ray. The fix still had to be scored against truth, and on one clip in three it was wrong.
 
