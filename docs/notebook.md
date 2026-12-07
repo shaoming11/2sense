@@ -156,6 +156,13 @@ So stage 7 slides hands only where the plane is not flagged (`--hands_above_tabl
 
 **A new check that matters for stage 8.** The hands in the clip itself jump up to 823 mm between two frames, where an observed span meets an infilled one. That is faster than 1.5 m/s on 2 to 14 frames per hand per clip. Playback shows it as a teleport; a physics tracker cannot follow it.
 
+**Later the same day: "it looks like a glob", and "at the end of the video the human starts tweaking out" (the user).** Three causes, each measured before it was fixed.
+1. *The glob was the shape fit.* All ten SMPL-X shape values had been fitted to bone lengths with almost no prior. They ran to 4 to 9 standard deviations on all three clips: a pointed head, a sagging belly, wide hips. Only the first two are now fitted, within ±2; the skeleton still takes the clip's exact bone lengths. The plain blue-grey skin also read as a mannequin. It now wears plain clothes and has hair, cut by straight lines in the rest pose. The first cut used the joint that moves each vertex most, and that gave sawtooth hems.
+2. *The tweaking was the hands first.* The clip's own hands jump up to 914 mm in one frame (1,744 m/s²), and the body targets jump with them. Now a Whittaker smoother with Huber reweighting runs on hands, body and objects: a jump gets bridged rather than followed, and seen frames weigh 10 times infilled ones. The strength was picked against truth. Error on seen hands fell on every hand of every clip at strength 200 (52.9 to 49.6 mm at most), was flat to 500 and worse at 1,500. Finger shape did not blur.
+3. *Then the IK.* With smooth targets the human still spiked to 111 m/s², because each frame was solved alone and the head flipped between equal answers (2,710 rad/s² in the last 3 s). An acceleration term on joints and turns (weight 30) fixed it, against 0, 300 and 3,000. Once the motion was smooth, the head still faced away from where the camera looked: nothing had said which way it faces. It now turns with the camera (the mount came out pitched down 28°), and the neck stops at 70° so the torso turns too.
+
+**Principle.** Smoothing has a price. Pick its strength by error against truth, not by how calm the video looks. Here the truth said more smoothing was better up to a point, and showed where that point was.
+
 
 **Principle.** Putting the estimate into a world with physical rules (nothing inside the table) exposes errors that the image overlay hides, because the error runs along the viewing ray. The fix still had to be scored against truth, and on one clip in three it was wrong.
 
