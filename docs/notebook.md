@@ -66,6 +66,14 @@ All five real objects on the three clips came out as meshes; they are cylinders 
 
 So stage 7 slides hands only where the plane is not flagged (`--hands_above_table auto`, Proposed) [bench: 2 clips]. It belongs in stage 6 eventually.
 
+**Review, the same day: three gaps closed.**
+1. *The slide was a step.* A hand 9 mm under the table stayed put while one 11 mm under jumped onto the plane. Now every hand under the plane slides by exactly its depth, so the slide is continuous over time. It is capped at 0.3 m and skipped where the ray is near horizontal; neither limit was reached on the three clips. Against truth the numbers are unchanged: all hand-frames 100 to 89 mm and 66 to 62 mm.
+2. *Quaternion signs* are now kept continuous over time in `reference.npz`. None had flipped, but stage 8 would read a flip as a full turn.
+3. *The box branch in MuJoCo.* The self-test compiles each box at a random pose; the points lie 2.5 mm (90th percentile) from the box MuJoCo places, at 1.5 mm noise. It has still not met a real box.
+
+**A new check that matters for stage 8.** The hands in the clip itself jump up to 823 mm between two frames, where an observed span meets an infilled one. That is faster than 1.5 m/s on 2 to 14 frames per hand per clip. Playback shows it as a teleport; a physics tracker cannot follow it.
+
+
 **Principle.** Putting the estimate into a world with physical rules (nothing inside the table) exposes errors that the image overlay hides, because the error runs along the viewing ray. The fix still had to be scored against truth, and on one clip in three it was wrong.
 
 After the slide, hand into table (deepest per frame, 90th percentile): 30 to 12 mm on 6713 and 23 to 9 mm on 1e30. What is left is mostly finger capsules hanging under joints that now sit on the plane. Hand into object went up a little (median 7.5 to 10.5 mm on 6713), since a hand moved towards the camera meets the object sooner.

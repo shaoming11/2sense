@@ -382,27 +382,36 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
 
 
 # ---------------------------------------------------------------- scene
-def hands_above_table(HJ, cam_centres, plane_flagged, mode, margin=0.01):
+def hands_above_table(HJ, cam_centres, plane_flagged, mode, margin=0.01, cap=0.3, min_rise=0.2):
     """Slide a hand that is under the table plane along its wrist's viewing ray, towards the camera, until
     its lowest joint is on the plane (in place, HJ (2, T, 21, 3)). The wrist stays on its ray, so the
-    picture barely changes. Proposed. Off where gravity_tracks flags the plane: there truth was found under
-    the plane too, and the slide made hands worse (analysis/hands_below_table.py, 3 clips)."""
+    picture barely changes. The slide is the depth under the plane, so it is continuous over time: a hand
+    just under moves just as little. Capped at `cap` m; no slide where the ray rises less than `min_rise`
+    (near horizontal). Proposed. Off where gravity_tracks flags the plane: there truth was found under the
+    plane too, and the slide made hands worse (analysis/hands_below_table.py, 3 clips)."""
+    under = int(sum(((HJ[h][..., 2].min(1) < -margin) & np.isfinite(HJ[h]).all((1, 2))).sum() for h in range(2)))
     if mode == "off" or (mode == "auto" and plane_flagged):
-        n = int(sum(((HJ[h][..., 2].min(1) < -margin) & np.isfinite(HJ[h]).all((1, 2))).sum() for h in range(2)))
-        return {"slid": 0, "under": n, "note": "%d hand-frames more than %d mm under the plane, not moved (%s)"
-                % (n, 1000 * margin, "plane flagged as a bad fit" if plane_flagged else "--hands_above_table off")}
-    lam_all = []
+        return {"slid": 0, "under_margin": under, "note": "%d hand-frames more than %d mm under the plane, not moved (%s)"
+                % (under, 1000 * margin, "plane flagged as a bad fit" if plane_flagged else "--hands_above_table off")}
+    lam_all, capped, flat = [], 0, 0
     for h in range(2):
         low = HJ[h][..., 2].min(1)
-        m = np.isfinite(low) & (low < -margin)
         u = cam_centres - HJ[h][:, 0]
         u /= np.linalg.norm(u, axis=1, keepdims=True)
-        lam = np.where(m, -low / np.maximum(u[:, 2], 1e-3), 0.0)
+        m = np.isfinite(low) & (low < 0)
+        flat += int((m & (u[:, 2] < min_rise)).sum())
+        m &= u[:, 2] >= min_rise
+        lam = np.where(m, -low / np.maximum(u[:, 2], min_rise), 0.0)
+        capped += int((lam > cap).sum())
+        lam = np.minimum(lam, cap)
         HJ[h] += lam[:, None, None] * u[:, None, :]
         lam_all.append(lam[m])
     lam = np.concatenate(lam_all)
-    return {"slid": int(len(lam)), "median_mm": round(1000 * float(np.median(lam)), 1) if len(lam) else 0.0,
-            "note": "%d hand-frames slid along their rays onto the plane (median %.0f mm)" % (len(lam), 1000 * np.median(lam) if len(lam) else 0)}
+    big = lam[lam > margin]
+    return {"slid": int(len(lam)), "slid_over_margin": int(len(big)), "median_mm_over_margin": round(1000 * float(np.median(big)), 1) if len(big) else 0.0,
+            "max_mm": round(1000 * float(lam.max()), 1) if len(lam) else 0.0, "capped": capped, "skipped_flat_ray": flat,
+            "note": "%d hand-frames slid along their rays onto the plane, %d of them by more than %d mm (median %.0f, max %.0f mm); %d capped at %d mm, %d skipped (ray near horizontal)"
+                    % (len(lam), len(big), 1000 * margin, 1000 * np.median(big) if len(big) else 0, 1000 * lam.max() if len(lam) else 0, capped, 1000 * cap, flat)}
 
 
 def table_from_points(pts, hands_xy):
@@ -630,6 +639,12 @@ def main():
         ao = adr(o["id"] + "_root")
         qpos[:, ao:ao + 3] = o["T"][:, :3, 3]
         qpos[:, ao + 3:ao + 7] = quat_wxyz(o["T"][:, :3, :3])
+    for j in range(m.njnt):                                      # one sign per quaternion over time (q and -q are the same turn)
+        if m.jnt_type[j] in (mujoco.mjtJoint.mjJNT_BALL, mujoco.mjtJoint.mjJNT_FREE):
+            aq = m.jnt_qposadr[j] + (3 if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE else 0)
+            Q = qpos[:, aq:aq + 4]
+            sgn = np.cumprod(np.r_[1.0, np.where((Q[1:] * Q[:-1]).sum(1) < 0, -1.0, 1.0)])
+            qpos[:, aq:aq + 4] = Q * sgn[:, None]
     cam_pos = Tcam[:, :3, 3]
     cam_quat = quat_wxyz(Tcam[:, :3, :3])
 
@@ -692,10 +707,14 @@ def main():
             "human_wrist_gap_mm_observed_p50_p90_max": np.round(1000 * np.percentile(gap[h][obs[h]], [50, 90, 100]), 1).tolist() if obs[h].any() else None,
             "human_wrist_gap_mm_infilled_p50_p90_max": np.round(1000 * np.percentile(gap[h][~obs[h]], [50, 90, 100]), 1).tolist() if (~obs[h]).any() else None,
             "frames_gap_over_20mm": int((gap[h] > 0.02).sum()),
+            "wrist_step_mm_p50_p99_max": np.round(1000 * np.percentile(np.linalg.norm(np.diff(HJ[h][:, 0], axis=0), axis=1), [50, 99, 100]), 1).tolist(),
+            "frames_wrist_faster_than_1_5_m_s": int((np.linalg.norm(np.diff(HJ[h][:, 0], axis=0), axis=1) * fps > 1.5).sum()),
         }
-        print("%s hand: joints %s mm, tips %s mm (p50/p99/max); human wrist to hand: observed %s, infilled %s mm (p50/p90/max)"
+        print("%s hand: joints %s mm, tips %s mm (p50/p99/max); human wrist to hand: observed %s, infilled %s mm (p50/p90/max); "
+              "wrist step per frame %s mm, faster than 1.5 m/s on %d frames"
               % (side, rep_h[side]["joints_mm_p50_p99_max"], rep_h[side]["tips_mm_p50_p99_max"],
-                 rep_h[side]["human_wrist_gap_mm_observed_p50_p90_max"], rep_h[side]["human_wrist_gap_mm_infilled_p50_p90_max"]))
+                 rep_h[side]["human_wrist_gap_mm_observed_p50_p90_max"], rep_h[side]["human_wrist_gap_mm_infilled_p50_p90_max"],
+                 rep_h[side]["wrist_step_mm_p50_p99_max"], rep_h[side]["frames_wrist_faster_than_1_5_m_s"]))
     report["hands"] = rep_h
     be = {SMPL_NAMES[i]: round(1000 * float(np.median(body_err[bvalid, i])), 1) for i in range(22)}
     report["body_joint_error_mm_median"] = be

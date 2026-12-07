@@ -11,7 +11,8 @@ Per hand per frame, in the clip's gravity frame (regravity_clip.frame_from_plane
   * truth height = the true joints moved into the camera frame (gt cam_T_cam_world), then into the gravity
     frame through the ESTIMATED camera, so it is the true hand against our own table;
   * slide = the whole hand moved along its wrist's viewing ray, towards the camera, until its lowest joint
-    is on the plane; the wrist stays on its ray, so the picture barely changes;
+    is on the plane, for every hand under it (so the slide is continuous), capped at 0.3 m, none where
+    the ray rises less than 0.2 (stage7_scene.hands_above_table); the wrist stays on its ray;
   * error = mean joint distance to truth in the camera frame (no alignment), before and after the slide.
 """
 import argparse
@@ -50,7 +51,7 @@ for R_ in a.runs:
         below = ok & (low < -a.margin)
         C = Tg[:, :3, 3]
         u = C - J[:, 0]; u /= np.linalg.norm(u, axis=1, keepdims=True)
-        lam = np.where(below, -low / np.maximum(u[:, 2], 1e-3), 0.0)
+        lam = np.where(ok & (low < 0) & (u[:, 2] >= 0.2), np.minimum(-low / np.maximum(u[:, 2], 0.2), 0.3), 0.0)
         Js = J + lam[:, None, None] * u[:, None, :]
         toc = lambda X: np.einsum("tij,tkj->tki", Tcg[:, :3, :3], X) + Tcg[:, None, :3, 3]   # noqa: E731
         e0 = np.linalg.norm(toc(J) - Jc_true, axis=-1).mean(1) * 1000

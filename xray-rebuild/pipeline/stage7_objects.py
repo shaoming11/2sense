@@ -183,6 +183,26 @@ def _sample(mesh, n, noise, rng):
     return p + rng.normal(0, noise, p.shape)
 
 
+def box_in_mujoco(P, rec):
+    """Compile a body holding the box geom the way stage7_scene.py writes it, at a random pose, move the
+    points by the same pose, and return the 90th percentile distance from the points to the geom's surface."""
+    import mujoco
+    from scipy.spatial.transform import Rotation
+    Tg = np.array(rec["T_obj_geom"])
+    q = Rotation.from_matrix(Tg[:3, :3]).as_quat()
+    R = Rotation.random(random_state=1)
+    pos, qb = np.array([0.3, -0.2, 0.9]), R.as_quat()
+    xml = ('<mujoco><worldbody><body pos="%s" quat="%s"><freejoint/><geom type="box" pos="%s" quat="%s" size="%s"/></body>'
+           '</worldbody></mujoco>') % (" ".join(map(str, pos)), " ".join(map(str, [qb[3], *qb[:3]])), " ".join(map(str, Tg[:3, 3])),
+                                       " ".join(map(str, [q[3], *q[:3]])), " ".join(map(str, np.array(rec["size"]) / 2)))
+    m = mujoco.MjModel.from_xml_string(xml)
+    d = mujoco.MjData(m)
+    mujoco.mj_forward(m, d)
+    Pw = P @ R.as_matrix().T + pos                             # the object's points where the body put the object
+    gx, gR = d.geom_xpos[0], d.geom_xmat[0].reshape(3, 3)
+    return float(np.percentile(_box_dist((Pw - gx) @ gR, m.geom_size[0]), 90))
+
+
 def selftest(outdir):
     rng = np.random.default_rng(0)
     R = trimesh.transformations.random_rotation_matrix(rng.random(3))
@@ -207,6 +227,11 @@ def selftest(outdir):
         extra = ("size %s" % np.round(rec["size"], 3).tolist()) if rec["kind"] == "box" else \
             ("vol %.0f cm3 (true %.0f), %s, surface to points p90 %.1f mm" %
              (rec["volume_m3"] * 1e6, mesh.volume * 1e6, rec["collision_how"], rec["points_to_surface_p90_mm"]))
+        if rec["kind"] == "box":                              # the box as MuJoCo places it holds the points
+            in_box = box_in_mujoco(P, rec)
+            ok &= in_box <= 3 * 0.0015
+            ok_all &= ok
+            extra += ", in MuJoCo points to the box surface p90 %.1f mm" % (1000 * in_box)
         print("%-9s -> %-4s (want %-4s) %s  surf %.3f fill %.2f  %s" % (name, rec["kind"], want, "ok" if ok else "WRONG",
                                                                          rec["box_surf"], rec["box_fill"], extra))
     return ok_all

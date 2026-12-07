@@ -1,6 +1,6 @@
 # X-Ray rebuild
 
-Monocular egocentric video to 3D hands and body, through occlusion, replayed in MuJoCo. It's a personal rebuild of Markov Robotics' X-Ray (27 Nov 2026). Two hand candidates (HaWoR, MINT) have been run and scored against ground truth on a small OakInk2 sample, and the metric code reproduces HaWoR's published DexYCB row to within 0.06 mm (xray-rebuild-project.md, Stage E; gpu-workflow.md, sections 10 and 11). Stages 3 to 8 have not been run.
+Monocular egocentric video to 3D hands and body, through occlusion, replayed in MuJoCo. It's a personal rebuild of Markov Robotics' X-Ray (27 Nov 2026). Two hand candidates (HaWoR, MINT) have been run and scored against ground truth on a small OakInk2 sample, and the metric code reproduces HaWoR's published DexYCB row to within 0.06 mm (xray-rebuild-project.md, Stage E; gpu-workflow.md, sections 10 and 11). The chain runs stages 0b to 6 on OakInk2 clips; stage 7 (the MuJoCo scene with kinematic playback, `pipeline/stage7_scene.py`) has run on three of them; stage 8 (physics) has not been run.
 
 **Rule:** no tool is chosen for any stage. Each stage lists candidates, and the eval picks.
 
