@@ -1,0 +1,744 @@
+"""Stage 7: retarget a clip onto a MuJoCo human with fingers, and build its scene. PROPOSED, version 0.
+
+    python pipeline/stage7_scene.py <run folder> --mano <MANO dir> --smplx <SMPLX_NEUTRAL.npz> [--out <run>/sim] [--video]
+
+In (all from the run folder): clip_final_mano (cameras, MANO hands), gravity_tracks.npz (up and the table
+plane), body_tied.npz (22 SMPL-order body joints), obj_points.npz with obj_pose_fit.npz (object surface
+points and poses). Out, in <out>:
+    scene.xml        MuJoCo model: table, floor, the human, two hands, the objects, a head camera
+    assets/          object meshes (visual, and convex pieces for collision)
+    reference.npz    qpos per frame (kinematic playback), head camera pose per frame, names
+    report.json      the checks below
+    playback.mp4     with --video: source frame | the sim through the head camera | the sim from outside
+
+World: the clip's gravity frame (regravity_clip.frame_from_plane, the same one render_scene3d.py uses):
+z up, the table top at z = 0.
+
+Hands come first; the human follows them.
+  * Each hand is its own body tree with a 6-DoF root at the MANO wrist and a ball joint at each of
+    MANO's 15 joints, placed at MANO's rest joints for the clip's hand shape. Every MANO joint frame is
+    aligned with the hand's own axes at rest, so the clip's axis-angle finger rotations go straight into
+    the ball joints: playback reproduces MANO's joints exactly. Tips are sites at MANO's tip vertices.
+    The hand is drawn as a MuJoCo skin with MANO's own skinning weights (no pose correctives).
+    Collision: one capsule per finger bone, four across the palm.
+  * The human is SMPL-X neutral with its 10 shape values fitted to the clip's own bone lengths, then
+    each bone scaled to the clip's median length exactly. Body ball joints, a free root. Its hands are
+    removed from the skin: the MANO hands are drawn instead.
+  * Inverse kinematics over the whole clip at once (PyTorch): wrists onto the hand wrists (weight 1000),
+    each wrist turned to carry its hand (the rest offset between SMPL-X's and MANO's hand found by
+    Kabsch), head and neck onto the body solve (10, 5), the other joints onto it (1), smooth over time.
+    A hand is never moved to meet an arm: where the arm cannot reach, the gap is written per frame.
+Objects: stage7_objects.py (box when the points lie on one, else a mesh built from the points).
+Table: a slab whose top is the plane, as wide as the plane's tracked points. Floor: from
+floor_below_plane_m when stage 1.6 found it, else from the feet [est].
+
+Checks (project doc, stage 7): playback joints and fingertips against the clip's hand_joints; the human's
+wrist gap to each hand; no object starting inside the table or a hand (and penetration over the clip).
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+import numpy as np
+import torch
+from scipy.spatial.transform import Rotation
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import clipdata  # noqa: E402
+import mano_torch  # noqa: E402
+import stage7_objects  # noqa: E402
+from regravity_clip import apply as regravity, frame_from_plane  # noqa: E402
+
+SMPL_NAMES = ["Pelvis", "L_Hip", "R_Hip", "Spine1", "L_Knee", "R_Knee", "Spine2", "L_Ankle", "R_Ankle", "Spine3",
+              "L_Foot", "R_Foot", "Neck", "L_Collar", "R_Collar", "Head", "L_Shoulder", "R_Shoulder", "L_Elbow",
+              "R_Elbow", "L_Wrist", "R_Wrist"]
+SMPL_PARENTS = [-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19]
+WRIST = (20, 21)
+# capsule radius per bone, named by its child joint [est: rough adult proportions]
+BONE_RADIUS = {"L_Hip": 0.07, "R_Hip": 0.07, "Spine1": 0.09, "L_Knee": 0.065, "R_Knee": 0.065, "Spine2": 0.1,
+               "L_Ankle": 0.045, "R_Ankle": 0.045, "Spine3": 0.1, "L_Foot": 0.035, "R_Foot": 0.035, "Neck": 0.06,
+               "L_Collar": 0.05, "R_Collar": 0.05, "Head": 0.05, "L_Shoulder": 0.05, "R_Shoulder": 0.05,
+               "L_Elbow": 0.042, "R_Elbow": 0.042, "L_Wrist": 0.033, "R_Wrist": 0.033}
+MANO_NAMES = ["wrist", "index1", "index2", "index3", "middle1", "middle2", "middle3", "pinky1", "pinky2", "pinky3",
+              "ring1", "ring2", "ring3", "thumb1", "thumb2", "thumb3"]
+TIP_PARENT = {"thumb": 15, "index": 3, "middle": 6, "ring": 12, "pinky": 9}      # MANO joint carrying each tip
+TIP_ORDER = ["thumb", "index", "middle", "ring", "pinky"]                        # same order as mano_torch.TIP_VERTS
+# clip HAND_JOINTS order -> (MANO joint index) or ("tip", finger)
+CLIP_FROM_MANO = [0, 13, 14, 15, ("tip", "thumb"), 1, 2, 3, ("tip", "index"), 4, 5, 6, ("tip", "middle"),
+                  10, 11, 12, ("tip", "ring"), 7, 8, 9, ("tip", "pinky")]
+SIDES = ("L", "R")
+SKIN_RGBA = "0.87 0.72 0.62 1"
+# collision bits: environment 1, human body 2, hands 4, objects 8
+BITS = {"env": (1, 2 | 4 | 8), "body": (2, 1), "hand": (4, 1 | 8), "obj": (8, 1 | 4 | 8)}
+DENSITY = 500.0   # kg/m3, objects [est]
+
+
+def f(x, n=5):
+    return " ".join(("%.*g" % (n, v)) for v in np.ravel(x))
+
+
+def quat_wxyz(R):
+    q = Rotation.from_matrix(R).as_quat()          # xyzw
+    return np.concatenate([q[..., 3:], q[..., :3]], -1)
+
+
+def kabsch(Pa, Pb):
+    """R with R @ a ~ b for centred-at-origin point sets a, b (N, 3)."""
+    U, _, Vt = np.linalg.svd(Pa.T @ Pb)
+    D = np.diag([1, 1, np.sign(np.linalg.det(Vt.T @ U.T))])
+    return Vt.T @ D @ U.T
+
+
+def contact_attr(kind):
+    t, a = BITS[kind]
+    return 'contype="%d" conaffinity="%d"' % (t, a)
+
+
+# ---------------------------------------------------------------- hands
+def hand_rest(model, betas, scale):
+    """MANO rest geometry for one shape: vertices, 16 joints, weights, faces, tip vertices."""
+    with torch.no_grad():
+        b = torch.as_tensor(betas, dtype=model.v_template.dtype)
+        v = model.v_template + torch.einsum("vcb,b->vc", model.shapedirs, b)
+        J = model.J_regressor @ v
+    v, J = v.numpy() * scale, J.numpy() * scale
+    return dict(v=v, J=J, W=model.weights.numpy(), F=model.faces, parents=model.parents,
+                tips={k: v[i] for k, i in zip(TIP_ORDER, mano_torch.TIP_VERTS)})
+
+
+def _seg_dist(p, a, b):
+    ab = b - a
+    t = np.clip(((p - a) @ ab) / max(ab @ ab, 1e-12), 0, 1)
+    return np.linalg.norm(p - (a + t[:, None] * ab), axis=1)
+
+
+def hand_xml(side, H):
+    """Body tree for one hand (root with a free joint), and its skin."""
+    J, v, W, par = H["J"], H["v"], H["W"], H["parents"]
+    pre = side.lower() + "h_"
+    own = W.argmax(1)
+    children = {j: [c for c in range(16) if par[c] == j] for j in range(16)}
+
+    def end_of(j):                                           # where finger bone j ends
+        if children[j]:
+            return J[children[j][0]]
+        fing = [k for k, p in TIP_PARENT.items() if p == j][0]
+        return H["tips"][fing]
+
+    out = []
+
+    def body(j, depth):
+        ind = "  " * depth
+        pos = J[j] if j == 0 else J[j] - J[par[j]]
+        name = pre + MANO_NAMES[j]
+        if j == 0:
+            out.append('%s<body name="%s" pos="%s">' % (ind, name, f(pos)))
+            out.append('%s  <freejoint name="%sroot"/>' % (ind, pre))
+            mcps = [1, 4, 7, 10]
+            pts = v[own == 0]
+            r = np.median(np.min([_seg_dist(pts, J[0], J[m]) for m in mcps], 0))
+            r = float(np.clip(r, 0.006, 0.015))
+            for m in mcps:
+                out.append('%s  <geom name="%spalm_%s" type="capsule" fromto="0 0 0 %s" size="%.4f" %s group="3" rgba="0.8 0.6 0.5 0.4"/>'
+                           % (ind, pre, MANO_NAMES[m], f(J[m] - J[0]), r * 0.85, contact_attr("hand")))
+        else:
+            out.append('%s<body name="%s" pos="%s">' % (ind, name, f(pos)))
+            out.append('%s  <joint name="%s" type="ball"/>' % (ind, name))
+            e = end_of(j)
+            pts = v[own == j]
+            r = float(np.clip(np.median(_seg_dist(pts, J[j], e)) if len(pts) else 0.008, 0.004, 0.012))
+            out.append('%s  <geom name="%sg" type="capsule" fromto="0 0 0 %s" size="%.4f" %s group="3" rgba="0.8 0.6 0.5 0.4"/>'
+                       % (ind, name, f(e - J[j]), r, contact_attr("hand")))
+            for k, p in TIP_PARENT.items():
+                if p == j:
+                    out.append('%s  <site name="%s%s_tip" pos="%s" size="0.003"/>' % (ind, pre, k, f(H["tips"][k] - J[j])))
+        for c in children[j]:
+            body(c, depth + 1)
+        out.append("%s</body>" % ind)
+
+    body(0, 2)
+    skin = ['<skin name="%shand" rgba="%s" vertex="%s" face="%s">' % (pre, SKIN_RGBA, f(v, 6), " ".join(map(str, H["F"].ravel())))]
+    for j in range(16):
+        ids = np.where(W[:, j] > 1e-4)[0]
+        skin.append('  <bone body="%s" bindpos="%s" bindquat="1 0 0 0" vertid="%s" vertweight="%s"/>'
+                    % (pre + MANO_NAMES[j], f(J[j], 6), " ".join(map(str, ids)), f(W[ids, j], 5)))
+    skin.append("</skin>")
+    return out, skin
+
+
+# ---------------------------------------------------------------- human
+def load_smplx(path):
+    z = np.load(path, allow_pickle=True)
+    return dict(vt=z["v_template"].astype(np.float64), sd=z["shapedirs"][:, :, :10].astype(np.float64),
+                Jr=z["J_regressor"].astype(np.float64), W=z["weights"].astype(np.float64), F=z["f"].astype(np.int64),
+                parents=z["kintree_table"][0].astype(np.int64))
+
+
+def fit_shape(S, L_clip):
+    """SMPL-X shape values whose rest bone lengths best match the clip's (metres)."""
+    vt, sd, Jr = (torch.as_tensor(S[k]) for k in ("vt", "sd", "Jr"))
+    Jb = lambda b: Jr[:22] @ (vt + torch.einsum("vcb,b->vc", sd, b))       # noqa: E731
+    Lc = torch.as_tensor(L_clip)
+    b = torch.zeros(10, dtype=torch.float64, requires_grad=True)
+    opt = torch.optim.Adam([b], lr=0.05)
+    for _ in range(600):
+        J = Jb(b)
+        L = torch.stack([(J[i] - J[SMPL_PARENTS[i]]).norm() for i in range(1, 22)])
+        loss = ((L - Lc) ** 2).sum() + 1e-5 * (b ** 2).sum()
+        opt.zero_grad(); loss.backward(); opt.step()
+    with torch.no_grad():
+        v = vt + torch.einsum("vcb,b->vc", sd, b)
+        return b.detach().numpy(), v.numpy(), (Jr @ v).numpy()
+
+
+def human_rest(S, L_clip, offsets=None, fitted=None):
+    """Rest skeleton and skin. Bones point the way SMPL-X's do, at the clip's lengths, unless offsets
+    (22, 3) are given (from solve_ik, which also learns the fixed offsets out of the pelvis and upper spine)."""
+    betas, v, Jx = fitted if fitted is not None else fit_shape(S, L_clip)
+    J = Jx[:22]
+    Jm = np.zeros((22, 3)); Jm[0] = J[0]
+    for i in range(1, 22):
+        o = J[i] - J[SMPL_PARENTS[i]]
+        Jm[i] = Jm[SMPL_PARENTS[i]] + (offsets[i] if offsets is not None else o / np.linalg.norm(o) * L_clip[i - 1])
+    W = S["W"].copy()
+    W[:, 15] += W[:, 22:25].sum(1)                                           # jaw, eyes -> head
+    W[:, 20] += W[:, 25:40].sum(1); W[:, 21] += W[:, 40:55].sum(1)           # fingers -> wrists
+    W = W[:, :22]
+    v2 = v + W @ (Jm - J)                                                     # skin follows the rescaled bones
+    keep = np.ones(len(v), bool)
+    for w, e, fing in ((20, 18, slice(25, 40)), (21, 19, slice(40, 55))):     # cut the hands off at the wrist
+        d = (J[w] - J[e]) / np.linalg.norm(J[w] - J[e])
+        hand_w = S["W"][:, w] + S["W"][:, fing].sum(1)
+        keep &= ~(((v - J[w]) @ d > 0.01) & (np.linalg.norm(v - J[w], axis=1) < 0.3) & (hand_w > 0.3))
+    F = S["F"][keep[S["F"]].all(1)]
+    remap = -np.ones(len(v), int); remap[keep] = np.arange(keep.sum())
+    return dict(betas=betas, J=Jm, J_smplx=Jx, v=v2[keep], W=W[keep], F=remap[F], sole=float(v2[:, 1].min()),
+                fitted=(betas, v, Jx), offsets=np.array([Jm[i] - Jm[SMPL_PARENTS[i]] if i else np.zeros(3) for i in range(22)]))
+
+
+def human_xml(Hm):
+    J = Hm["J"]
+    kids = {j: [c for c in range(22) if SMPL_PARENTS[c] == j] for j in range(22)}
+    out = []
+
+    def body(j, depth):
+        ind = "  " * depth
+        pos = J[j] if j == 0 else J[j] - J[SMPL_PARENTS[j]]
+        out.append('%s<body name="%s" pos="%s">' % (ind, SMPL_NAMES[j], f(pos)))
+        out.append(('%s  <freejoint name="human_root"/>' % ind) if j == 0 else ('%s  <joint name="%s" type="ball"/>' % (ind, SMPL_NAMES[j])))
+        for c in kids[j]:
+            out.append('%s  <geom name="%s_bone" type="capsule" fromto="0 0 0 %s" size="%.3f" %s group="3" rgba="0.5 0.6 0.8 0.4" density="1000"/>'
+                       % (ind, SMPL_NAMES[c], f(J[c] - J[j]), BONE_RADIUS[SMPL_NAMES[c]], contact_attr("body")))
+        if j == 15:
+            out.append('%s  <geom name="head_ball" type="sphere" pos="0 0.08 0.02" size="0.095" %s group="3" rgba="0.5 0.6 0.8 0.4" density="1000"/>' % (ind, contact_attr("body")))
+        if j in WRIST:                                         # the hand is its own body; a stub keeps the wrist's mass
+            out.append('%s  <site name="%s_site" size="0.004"/>' % (ind, SMPL_NAMES[j]))
+            out.append('%s  <geom name="%s_stub" type="sphere" size="0.03" %s group="3" rgba="0.5 0.6 0.8 0.4" density="1000"/>'
+                       % (ind, SMPL_NAMES[j], contact_attr("body")))
+        if j in (10, 11):                                      # toes, forward (+z) from the foot joint at rest
+            out.append('%s  <geom name="%s_toes" type="box" pos="0 -0.02 0.04" size="0.045 0.02 0.05" %s group="3" rgba="0.5 0.6 0.8 0.4" density="1000"/>'
+                       % (ind, SMPL_NAMES[j], contact_attr("body")))
+        for c in kids[j]:
+            body(c, depth + 1)
+        out.append("%s</body>" % ind)
+
+    body(0, 2)
+    v, W = Hm["v"], Hm["W"]
+    skin = ['<skin name="human" rgba="0.55 0.6 0.72 1" vertex="%s" face="%s">' % (f(v, 6), " ".join(map(str, Hm["F"].ravel())))]
+    for j in range(22):
+        ids = np.where(W[:, j] > 1e-4)[0]
+        if len(ids):
+            skin.append('  <bone body="%s" bindpos="%s" bindquat="1 0 0 0" vertid="%s" vertweight="%s"/>'
+                        % (SMPL_NAMES[j], f(J[j], 6), " ".join(map(str, ids)), f(W[ids, j], 5)))
+    skin.append("</skin>")
+    return out, skin
+
+
+def rot6d(x):
+    a, b = x[..., :3], x[..., 3:]
+    a = a / a.norm(dim=-1, keepdim=True)
+    b = b - (a * b).sum(-1, keepdim=True) * a
+    b = b / b.norm(dim=-1, keepdim=True)
+    return torch.stack([a, b, torch.cross(a, b, dim=-1)], -1)
+
+
+def _min_rot(a, b):
+    """Smallest rotations taking directions a to b, (T, 3) each -> (T, 3, 3)."""
+    a = a / np.linalg.norm(a, axis=1, keepdims=True); b = b / np.linalg.norm(b, axis=1, keepdims=True)
+    ax = np.cross(a, b); sn = np.linalg.norm(ax, axis=1, keepdims=True)
+    ang = np.arctan2(sn[:, 0], (a * b).sum(1))
+    return Rotation.from_rotvec(ax / np.maximum(sn, 1e-12) * ang[:, None]).as_matrix()
+
+
+def swing_start(off, tg, R_wrist_want):
+    """A start close to the answer, as 6D local rotations (T, 22, 6): the pelvis and upper spine turned
+    by Kabsch onto their children, every other bone swung from its parent's turn to point at its target,
+    each wrist at the turn its hand wants."""
+    T = len(tg)
+    GR = np.zeros((T, 22, 3, 3))
+    kids = {j: [c for c in range(22) if SMPL_PARENTS[c] == j] for j in range(22)}
+    for i in range(22):
+        p = SMPL_PARENTS[i]
+        Rp = GR[:, p] if p >= 0 else np.broadcast_to(np.eye(3), (T, 3, 3))
+        if i in WRIST:
+            GR[:, i] = R_wrist_want[:, WRIST.index(i)]
+        elif len(kids[i]) > 1:
+            for t in range(T):
+                A_ = np.array([off[c] for c in kids[i]]); B_ = np.array([tg[t, c] - tg[t, i] for c in kids[i]])
+                GR[t, i] = kabsch(A_, B_)
+        elif len(kids[i]) == 1:
+            c = kids[i][0]
+            GR[:, i] = _min_rot(np.einsum("tij,j->ti", Rp, off[c]), tg[:, c] - tg[:, i]) @ Rp
+        else:
+            GR[:, i] = Rp
+    loc = GR.copy()
+    for i in range(1, 22):
+        loc[:, i] = np.swapaxes(GR[:, SMPL_PARENTS[i]], 1, 2) @ GR[:, i]
+    return np.concatenate([loc[..., :, 0], loc[..., :, 1]], -1)
+
+
+LEARN_OFFSETS = (1, 2, 3, 12, 13, 14)   # bones out of the pelvis and the upper spine: fixed angles between them in SMPL-X
+
+
+def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print, w_wrist=1000.0, w_turn=10.0, w_smooth=0.0,
+             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam"):
+    """All frames at once. Returns root position (T,3), joint rotations (T,22,3,3) (0 = root, world),
+    world joint positions (T,22,3), world joint rotations, and the bone offsets (22,3) after learning.
+
+    The bones in `learn` are one constant vector each for the whole clip, learnt here, pulled weakly
+    (w_off) towards their start: the body solve's skeleton spreads the shoulders and hips at other
+    angles than SMPL-X's, and with those offsets fixed no joint rotation can reach it."""
+    T = len(targets)
+    tg = targets.copy()
+    good = np.where(valid)[0]
+    for t in range(T):                                     # invalid body frames take the nearest valid one
+        if not valid[t]:
+            tg[t] = targets[good[np.argmin(np.abs(good - t))]]
+    dt = torch.float64
+    tg_t, hw, Rw = (torch.as_tensor(x, dtype=dt) for x in (tg, hand_wrist, R_wrist_want))
+    off0 = torch.as_tensor(np.array([Jm[i] - Jm[SMPL_PARENTS[i]] if i else np.zeros(3) for i in range(22)]), dtype=dt)
+    lmask = torch.zeros(22, 1, dtype=dt); lmask[list(learn)] = 1
+    doff = torch.zeros(22, 3, dtype=dt, requires_grad=True)
+    x6 = swing_start(off0.numpy(), tg, R_wrist_want)
+    p6 = torch.tensor(x6, dtype=dt, requires_grad=True)
+    pr = torch.tensor(tg[:, 0], dtype=dt, requires_grad=True)
+    w = torch.ones(22, dtype=dt); w[15] = 10; w[12] = 5; w[18] = w[19] = 2; w[20] = w[21] = 0
+    vm = torch.as_tensor(valid, dtype=dt)[:, None]
+    eye = torch.eye(3, dtype=dt)
+
+    def fk():
+        off = off0 + lmask * doff
+        R = rot6d(p6)
+        GR, Gt = [R[:, 0]], [pr]
+        for i in range(1, 22):
+            p = SMPL_PARENTS[i]
+            GR.append(GR[p] @ R[:, i]); Gt.append(Gt[p] + (GR[p] @ off[i][:, None])[..., 0])
+        return R, torch.stack(GR, 1), torch.stack(Gt, 1)
+
+    def objective():
+        R, GR, Gt = fk()
+        e_body = (w * ((Gt - tg_t) ** 2).sum(-1) * vm).sum() / max(valid.sum(), 1)
+        e_wr = w_wrist * ((Gt[:, list(WRIST)] - hw) ** 2).sum() / T
+        e_rot = w_turn * ((GR[:, list(WRIST)] - Rw) ** 2).sum() / T
+        acc = Gt[2:] - 2 * Gt[1:-1] + Gt[:-2]
+        e_smooth = w_smooth * (acc ** 2).sum() / T
+        e_reg = 1e-3 * ((R[:, 1:] - eye) ** 2).sum() / T
+        e_off = w_off * (doff ** 2).sum()
+        return e_body + e_wr + e_rot + e_smooth + e_reg + e_off, (e_body, e_wr, e_rot)
+
+    def show(it):
+        with torch.no_grad():
+            loss, (eb, ew, er) = objective()
+        log("  ik %4d  loss %.6f  body %.6f  wrist %.6f  wrist turn %.6f" % (it, loss.item(), eb.item(), ew.item(), er.item()))
+
+    if method == "lbfgs":
+        opt = torch.optim.LBFGS([p6, pr, doff], lr=1, max_iter=iters, history_size=50, tolerance_grad=1e-10,
+                                tolerance_change=1e-14, line_search_fn="strong_wolfe")
+
+        def closure():
+            opt.zero_grad()
+            loss, _ = objective()
+            loss.backward()
+            return loss
+        show(0)
+        opt.step(closure)
+        show(opt.state[opt._params[0]]["n_iter"])
+    else:
+        opt = torch.optim.Adam([p6, pr, doff], lr=lr)
+        sched = torch.optim.lr_scheduler.MultiStepLR(opt, [int(iters * 0.6), int(iters * 0.85)], 0.3)
+        for it in range(iters):
+            loss, _ = objective()
+            opt.zero_grad(); loss.backward(); opt.step(); sched.step()
+            if it % 500 == 0 or it == iters - 1:
+                show(it)
+    with torch.no_grad():
+        R, GR, Gt = fk()
+        off = (off0 + lmask * doff).numpy()
+    return pr.detach().numpy(), R.numpy(), Gt.numpy(), GR.numpy(), off
+
+
+# ---------------------------------------------------------------- scene
+def table_from_points(pts, hands_xy):
+    near = pts[np.abs(pts[:, 2]) < 0.015]
+    if len(near) >= 50:
+        lo, hi = np.percentile(near[:, :2], 2, 0) - 0.05, np.percentile(near[:, :2], 98, 0) + 0.05
+    else:
+        c = np.nanmedian(hands_xy, 0); lo, hi = c - [0.6, 0.4], c + [0.6, 0.4]
+    return lo, hi, len(near)
+
+
+def write_scene(path, *, hands, human, objs, table, floor_z, cam_fovy, first):
+    L = ['<mujoco model="xray_stage7">',
+         '  <compiler angle="radian" meshdir="assets" autolimits="true"/>',
+         '  <option timestep="0.002" integrator="implicitfast"/>',
+         '  <visual><global offwidth="1920" offheight="1080"/><quality shadowsize="4096"/>'
+         '<headlight ambient="0.35 0.35 0.35" diffuse="0.5 0.5 0.5"/></visual>',
+         '  <asset>',
+         '    <texture name="sky" type="skybox" builtin="gradient" rgb1="0.75 0.82 0.92" rgb2="0.98 0.98 1" width="256" height="256"/>',
+         '    <texture name="grid" type="2d" builtin="checker" rgb1="0.82 0.82 0.80" rgb2="0.72 0.72 0.70" width="512" height="512"/>',
+         '    <material name="floor" texture="grid" texrepeat="8 8" reflectance="0.15"/>',
+         '    <material name="table" rgba="0.62 0.48 0.34 1"/>']
+    for o in objs:
+        r = o["shape"]
+        if r["kind"] == "mesh":
+            L.append('    <mesh name="%s_vis" file="%s" inertia="shell"/>' % (o["id"], os.path.basename(r["visual"])))
+            for i, c in enumerate(r["collision"]):
+                L.append('    <mesh name="%s_col%d" file="%s"/>' % (o["id"], i, os.path.basename(c)))
+    L.append('  </asset>')
+    L.append('  <worldbody>')
+    L.append('    <light pos="0 0 3" dir="0 0 -1" directional="true" castshadow="true" diffuse="0.55 0.55 0.55"/>')
+    L.append('    <geom name="floor" type="plane" pos="0 0 %.4f" size="5 5 0.1" material="floor" %s/>' % (floor_z, contact_attr("env")))
+    lo, hi = table
+    c, h = (lo + hi) / 2, (hi - lo) / 2
+    L.append('    <body name="table" pos="%s 0">' % f(c))
+    L.append('      <geom name="table_top" type="box" pos="0 0 -0.015" size="%s 0.015" material="table" %s/>' % (f(h), contact_attr("env")))
+    leg = -0.03 - floor_z
+    if leg > 0.1:
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                L.append('      <geom type="box" pos="%s %.4f" size="0.025 0.025 %.4f" material="table" contype="0" conaffinity="0"/>'
+                         % (f([sx * (h[0] - 0.05), sy * (h[1] - 0.05)]), -0.03 - leg / 2, leg / 2))
+    L.append('    </body>')
+    hb, hs = human
+    L += hb
+    skins = list(hs)
+    for side in SIDES:
+        b, s = hands[side]
+        L += b
+        skins += s
+    for o in objs:
+        r = o["shape"]
+        T0 = o["T"][first]
+        L.append('    <body name="%s" pos="%s" quat="%s">' % (o["id"], f(T0[:3, 3]), f(quat_wxyz(T0[:3, :3]))))
+        L.append('      <freejoint name="%s_root"/>' % o["id"])
+        if r["kind"] == "box":
+            Tg = np.array(r["T_obj_geom"])
+            L.append('      <geom name="%s_box" type="box" pos="%s" quat="%s" size="%s" density="%g" %s rgba="0.35 0.55 0.8 1"/>'
+                     % (o["id"], f(Tg[:3, 3]), f(quat_wxyz(Tg[:3, :3])), f(np.array(r["size"]) / 2), DENSITY, contact_attr("obj")))
+        else:
+            L.append('      <geom name="%s_vis" type="mesh" mesh="%s_vis" contype="0" conaffinity="0" density="0" group="1" rgba="0.35 0.55 0.8 1"/>' % (o["id"], o["id"]))
+            for i in range(len(r["collision"])):
+                L.append('      <geom name="%s_col%d" type="mesh" mesh="%s_col%d" density="%g" %s group="3" rgba="0.9 0.4 0.3 0.5"/>'
+                         % (o["id"], i, o["id"], i, DENSITY, contact_attr("obj")))
+        L.append('    </body>')
+    L.append('    <body name="head_cam" mocap="true">')
+    L.append('      <camera name="head_cam" quat="0 1 0 0" fovy="%.3f"/>' % cam_fovy)
+    L.append('    </body>')
+    L.append('  </worldbody>')
+    L.append('  <deformable>')
+    L += ["    " + s for s in skins]
+    L.append('  </deformable>')
+    L.append('</mujoco>')
+    with open(path, "w") as fh:
+        fh.write("\n".join(L) + "\n")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("run")
+    ap.add_argument("--mano", required=True, help="folder with MANO_LEFT.pkl and MANO_RIGHT.pkl")
+    ap.add_argument("--smplx", required=True, help="SMPLX_NEUTRAL.npz")
+    ap.add_argument("--clip", default="clip_final_mano")
+    ap.add_argument("--poses", default="obj_pose_fit.npz")
+    ap.add_argument("--out", default="")
+    ap.add_argument("--iters", type=int, default=1500)
+    ap.add_argument("--video", action="store_true")
+    ap.add_argument("--video_size", nargs=2, type=int, default=[640, 362])
+    a = ap.parse_args()
+    R_ = a.run.rstrip("/")
+    out = a.out or R_ + "/sim"
+    os.makedirs(out + "/assets", exist_ok=True)
+    t_start = time.time()
+    report = {"run": R_, "clip": a.clip, "poses": a.poses}
+
+    # ---- load, into the gravity frame
+    meta, c = clipdata.load(R_ + "/" + a.clip)
+    conv = mano_torch.convention_for(meta)
+    models = mano_torch.load_pair(a.mano, **conv)
+    worst = mano_torch.check_clip(models, c)
+    if worst > 0.1:
+        sys.exit("MANO does not reproduce the clip's joints (%.3f mm): refusing to build" % worst)
+    g = np.load(R_ + "/gravity_tracks.npz")
+    A = frame_from_plane(g["up_world_fused"], float(g["plane_d_world"]), c["cam_T_world_cam"][0])
+    RA, tA = A[:3, :3], A[:3, 3]
+    cg = regravity(c, A)
+    worst_g = mano_torch.check_clip(models, cg)
+    if worst_g > 0.1:
+        sys.exit("hands moved into the gravity frame no longer match their joints (%.3f mm)" % worst_g)
+    T = meta["n_frames"]; fps = meta["fps"]
+    Tcam = cg["cam_T_world_cam"]
+    HJ = cg["hand_joints"]                                     # (2, T, 21, 3)
+    src = c["hand_source"]
+    print("clip %s: %d frames at %d fps; hands match MANO to %.4f mm; flags %s" % (os.path.basename(R_), T, fps, worst_g, conv))
+    if g["flag_bad_fit"]:
+        print("  warning: gravity_tracks flags the plane fit as bad")
+    bz = np.load(R_ + "/body_tied.npz")
+    Jb = bz["joints"] @ RA.T + tA
+    bvalid = bz["frame_valid"] & np.isfinite(Jb).all((1, 2))
+
+    # ---- hands
+    hands, H = {}, {}
+    hscale = c["hand_scale"] if "hand_scale" in c else np.ones(2)
+    for h, side in enumerate(SIDES):
+        bet = np.nanmedian(c["hand_betas"][h], 0)
+        if np.nanmax(np.abs(c["hand_betas"][h] - bet)) > 1e-6:
+            print("  warning: %s hand shape varies over the clip; the median is used" % side)
+        H[side] = hand_rest(models[h], bet, float(hscale[h]))
+        hands[side] = hand_xml(side, H[side])
+
+    # ---- human
+    S = load_smplx(a.smplx)
+    L_clip = np.array([np.median(np.linalg.norm(Jb[bvalid, i] - Jb[bvalid, SMPL_PARENTS[i]], axis=1)) for i in range(1, 22)])
+    Hm = human_rest(S, L_clip)
+    R_off = {}
+    for h, side in enumerate(SIDES):
+        fj = slice(25, 40) if side == "L" else slice(40, 55)
+        a_ = H[side]["J"][1:] - H[side]["J"][0]
+        b_ = Hm["J_smplx"][fj] - Hm["J_smplx"][WRIST[h]]
+        R_off[side] = kabsch(a_, b_)
+        res = np.linalg.norm(a_ @ R_off[side].T - b_, axis=1)
+        print("  %s hand: MANO to SMPL-X rest hand turn found, finger joints %.1f mm apart after it (median)" % (side, 1000 * np.median(res)))
+    report["human"] = {"betas": np.round(Hm["betas"], 3).tolist(), "bone_lengths_m": np.round(L_clip, 4).tolist(),
+                       "skin_vertices": int(len(Hm["v"]))}
+
+    RH = np.stack([Rotation.from_rotvec(cg["hand_global_orient"][h]).as_matrix() for h in range(2)])   # (2, T, 3, 3)
+    R_want = np.stack([RH[h] @ R_off[s].T for h, s in enumerate(SIDES)], 1)                          # (T, 2, 3, 3)
+    hand_wrist = np.stack([HJ[0][:, 0], HJ[1][:, 0]], 1)                                              # (T, 2, 3)
+    print("inverse kinematics, %d frames" % T)
+    t0 = time.time()
+    root_p, Rloc, Gt, GR, off = solve_ik(Hm["J"], Jb, bvalid, hand_wrist, R_want, iters=a.iters)
+    moved = {SMPL_NAMES[i]: round(1000 * float(np.linalg.norm(off[i] - Hm["offsets"][i])), 1) for i in LEARN_OFFSETS}
+    print("  %.0f s; fixed offsets moved from SMPL-X's (mm): %s" % (time.time() - t0, moved))
+    Hm = human_rest(S, L_clip, offsets=off, fitted=Hm["fitted"])
+    report["human"]["offsets_moved_mm"] = moved
+
+    # ---- floor and table
+    fb = float(g["floor_below_plane_m"]) if "floor_below_plane_m" in g.files else np.nan
+    if np.isfinite(fb):
+        floor_z, floor_src = -abs(fb), "stage 1.6 floor"
+    else:
+        feet = np.minimum(Gt[:, 10, 2], Gt[:, 11, 2])
+        sole = Hm["sole"] - min(Hm["J"][10, 1], Hm["J"][11, 1])                  # sole below the foot joint at rest
+        floor_z, floor_src = float(np.percentile(feet, 5) + sole), "from the feet [est]"
+    tp = g["points"] @ RA.T + tA
+    tlo, thi, n_near = table_from_points(tp, hand_wrist.reshape(-1, 3)[:, :2])
+    print("table %s to %s m (%d tracked points on the plane); floor at z = %.3f (%s)" % (np.round(tlo, 2), np.round(thi, 2), n_near, floor_z, floor_src))
+    report["scene"] = {"floor_z": floor_z, "floor_source": floor_src, "table_xy_lo": tlo.tolist(), "table_xy_hi": thi.tolist(),
+                       "table_points": int(n_near)}
+
+    # ---- objects
+    objs = []
+    if os.path.exists(R_ + "/" + a.poses):
+        zp = np.load(R_ + "/" + a.poses)
+        zpts = np.load(R_ + "/obj_points.npz")
+        sc = zp["mesh_scale"] if "mesh_scale" in zp.files else np.ones(len(zp["obj_ids"]))
+        for i, oid in enumerate(zp["obj_ids"]):
+            j = list(zpts["obj_ids"]).index(oid)
+            shape = stage7_objects.build(zpts["obj_points"][j] * sc[i], str(oid), out + "/assets")
+            Tw = A[None] @ zp["T_world_obj"][i]
+            okf = np.isfinite(Tw).all((1, 2))
+            if not okf.all():                                   # hold the nearest posed frame
+                good = np.where(okf)[0]
+                for t in np.where(~okf)[0]:
+                    Tw[t] = Tw[good[np.argmin(np.abs(good - t))]]
+            objs.append(dict(id=str(oid), shape=shape, T=Tw))
+            print("object %s: %s%s" % (oid, shape["kind"], (", " + shape["collision_how"]) if shape["kind"] == "mesh" else
+                                       ", %s m" % np.round(shape["size"], 3).tolist()))
+        report["objects"] = [{k: v for k, v in o["shape"].items() if k not in ("T_obj_geom", "visual", "collision")} for o in objs]
+
+    # ---- write the model
+    K = cg["cam_K"]; Wimg, Himg = meta["image_size"]
+    fovy = float(np.degrees(2 * np.arctan(Himg / 2 / K[1, 1])))
+    xml = out + "/scene.xml"
+    write_scene(xml, hands=hands, human=human_xml(Hm), objs=objs, table=(tlo, thi), floor_z=floor_z, cam_fovy=fovy, first=0)
+    import mujoco
+    m = mujoco.MjModel.from_xml_path(xml)
+    d = mujoco.MjData(m)
+    print("model: nq %d, nbody %d, ngeom %d, nskin %d, total object mass %s kg" %
+          (m.nq, m.nbody, m.ngeom, m.nskin, [round(float(m.body_subtreemass[m.body(o["id"]).id]), 3) for o in objs]))
+
+    # ---- reference qpos
+    qpos = np.zeros((T, m.nq))
+    qpos[:] = m.qpos0
+    adr = lambda name: m.jnt_qposadr[m.joint(name).id]                             # noqa: E731
+    a0 = adr("human_root")
+    qpos[:, a0:a0 + 3] = root_p
+    qpos[:, a0 + 3:a0 + 7] = quat_wxyz(Rloc[:, 0])
+    for i in range(1, 22):
+        qpos[:, adr(SMPL_NAMES[i]):adr(SMPL_NAMES[i]) + 4] = quat_wxyz(Rloc[:, i])
+    for h, side in enumerate(SIDES):
+        pre = side.lower() + "h_"
+        ar = adr(pre + "root")
+        qpos[:, ar:ar + 3] = HJ[h][:, 0]
+        qpos[:, ar + 3:ar + 7] = quat_wxyz(RH[h])
+        pose = cg["hand_pose"][h].reshape(T, 15, 3)
+        for j in range(1, 16):
+            aj = adr(pre + MANO_NAMES[j])
+            qpos[:, aj:aj + 4] = quat_wxyz(Rotation.from_rotvec(pose[:, j - 1]).as_matrix())
+    for o in objs:
+        ao = adr(o["id"] + "_root")
+        qpos[:, ao:ao + 3] = o["T"][:, :3, 3]
+        qpos[:, ao + 3:ao + 7] = quat_wxyz(o["T"][:, :3, :3])
+    cam_pos = Tcam[:, :3, 3]
+    cam_quat = quat_wxyz(Tcam[:, :3, :3])
+
+    if floor_src.startswith("from the feet"):                  # floor under the human's lowest geometry, 5th percentile frame
+        hb = [i for i in range(m.ngeom) if m.body(m.geom_bodyid[i]).name in SMPL_NAMES]
+        low = np.zeros(T)
+        for t in range(T):
+            d.qpos[:] = qpos[t]
+            mujoco.mj_kinematics(m, d)
+            z = [d.geom_xpos[i][2] + d.geom_xmat[i].reshape(3, 3)[2] @ m.geom_aabb[i][:3]
+                 - np.abs(d.geom_xmat[i].reshape(3, 3)[2]) @ m.geom_aabb[i][3:] for i in hb]
+            low[t] = min(z)
+        floor_z = float(np.percentile(low, 5))
+        floor_src = "under the human's lowest geometry, 5th percentile frame [est]"
+        write_scene(xml, hands=hands, human=human_xml(Hm), objs=objs, table=(tlo, thi), floor_z=floor_z, cam_fovy=fovy, first=0)
+        m = mujoco.MjModel.from_xml_path(xml)
+        d = mujoco.MjData(m)
+        print("floor moved to z = %.3f (%s); table top %.2f m above it" % (floor_z, floor_src, -floor_z))
+        report["scene"].update(floor_z=floor_z, floor_source=floor_src)
+
+    # ---- checks
+    err = np.zeros((2, T, 21)); gap = np.zeros((2, T)); body_err = np.zeros((T, 22))
+    pen = {"hand_object": np.zeros(T), "object_table": np.zeros(T), "object_object": np.zeros(T), "hand_table": np.zeros(T)}
+    pen_pairs = {}
+    gid_kind = {}
+    for gi in range(m.ngeom):
+        b = m.body(m.geom_bodyid[gi]).name
+        gid_kind[gi] = ("hand" if b[:3] in ("lh_", "rh_") else "obj" if any(b == o["id"] for o in objs)
+                        else "table" if b == "table" or m.geom(gi).name == "floor" else "body" if b in SMPL_NAMES else "other")
+    mocap = m.body("head_cam").mocapid[0]
+    for t in range(T):
+        d.qpos[:] = qpos[t]
+        d.mocap_pos[mocap] = cam_pos[t]; d.mocap_quat[mocap] = cam_quat[t]
+        mujoco.mj_forward(m, d)
+        for h, side in enumerate(SIDES):
+            pre = side.lower() + "h_"
+            for k, src_j in enumerate(CLIP_FROM_MANO):
+                p = d.site(pre + src_j[1] + "_tip").xpos if isinstance(src_j, tuple) else d.body(pre + MANO_NAMES[src_j]).xpos
+                err[h, t, k] = np.linalg.norm(p - HJ[h][t, k])
+            gap[h, t] = np.linalg.norm(d.site(SMPL_NAMES[WRIST[h]] + "_site").xpos - d.body(pre + "wrist").xpos)
+        for i in range(22):
+            body_err[t, i] = np.linalg.norm(d.body(SMPL_NAMES[i]).xpos - Jb[t, i])
+        for ci in range(d.ncon):
+            con = d.contact[ci]
+            k1, k2 = sorted([gid_kind[con.geom1], gid_kind[con.geom2]])
+            key = {("hand", "obj"): "hand_object", ("obj", "table"): "object_table", ("obj", "obj"): "object_object",
+                   ("hand", "table"): "hand_table"}.get((k1, k2))
+            if key and -con.dist > pen[key][t]:
+                pen[key][t] = -con.dist
+            if t == 0 and con.dist < -0.002:
+                nm = tuple(sorted([m.body(m.geom_bodyid[con.geom1]).name, m.body(m.geom_bodyid[con.geom2]).name]))
+                pen_pairs["%s / %s" % nm] = max(pen_pairs.get("%s / %s" % nm, 0), round(-1000 * con.dist, 1))
+    tips = [4, 8, 12, 16, 20]
+    obs = src >= clipdata.OBSERVED_FROM
+    rep_h = {}
+    for h, side in enumerate(SIDES):
+        rep_h[side] = {
+            "joints_mm_p50_p99_max": np.round(1000 * np.percentile(np.delete(err[h], tips, 1), [50, 99, 100]), 2).tolist(),
+            "tips_mm_p50_p99_max": np.round(1000 * np.percentile(err[h][:, tips], [50, 99, 100]), 2).tolist(),
+            "human_wrist_gap_mm_observed_p50_p90_max": np.round(1000 * np.percentile(gap[h][obs[h]], [50, 90, 100]), 1).tolist() if obs[h].any() else None,
+            "human_wrist_gap_mm_infilled_p50_p90_max": np.round(1000 * np.percentile(gap[h][~obs[h]], [50, 90, 100]), 1).tolist() if (~obs[h]).any() else None,
+            "frames_gap_over_20mm": int((gap[h] > 0.02).sum()),
+        }
+        print("%s hand: joints %s mm, tips %s mm (p50/p99/max); human wrist to hand: observed %s, infilled %s mm (p50/p90/max)"
+              % (side, rep_h[side]["joints_mm_p50_p99_max"], rep_h[side]["tips_mm_p50_p99_max"],
+                 rep_h[side]["human_wrist_gap_mm_observed_p50_p90_max"], rep_h[side]["human_wrist_gap_mm_infilled_p50_p90_max"]))
+    report["hands"] = rep_h
+    be = {SMPL_NAMES[i]: round(1000 * float(np.median(body_err[bvalid, i])), 1) for i in range(22)}
+    report["body_joint_error_mm_median"] = be
+    print("human joints against the body solve (median mm): head %.0f, neck %.0f, elbows %.0f/%.0f, pelvis %.0f, knees %.0f/%.0f"
+          % (be["Head"], be["Neck"], be["L_Elbow"], be["R_Elbow"], be["Pelvis"], be["L_Knee"], be["R_Knee"]))
+    report["penetration_first_frame_mm"] = pen_pairs
+    report["penetration_mm"] = {k: {"p50": round(1000 * float(np.median(v)), 1), "p90": round(1000 * float(np.percentile(v, 90)), 1),
+                                    "max": round(1000 * float(v.max()), 1), "frames_over_5mm": int((v > 0.005).sum())} for k, v in pen.items()}
+    print("first frame, pairs more than 2 mm into each other: %s" % (pen_pairs or "none"))
+    for k, v in report["penetration_mm"].items():
+        print("  %-14s deepest per frame: p50 %.1f, p90 %.1f, max %.1f mm; %d frames over 5 mm" % (k, v["p50"], v["p90"], v["max"], v["frames_over_5mm"]))
+
+    np.savez_compressed(out + "/reference.npz", qpos=qpos, fps=fps, cam_pos=cam_pos, cam_quat=cam_quat,
+                        joint_names=np.array([m.joint(i).name for i in range(m.njnt)]), hand_source=src,
+                        human_wrist_gap=gap, A_gravity_from_clip=A)
+    report["seconds"] = round(time.time() - t_start, 1)
+    with open(out + "/report.json", "w") as fh:
+        json.dump(report, fh, indent=1)
+    print("wrote %s, reference.npz, report.json (%.0f s)" % (xml, time.time() - t_start))
+
+    if a.video:
+        render(m, d, qpos, cam_pos, cam_quat, R_ + "/video.mp4", out + "/playback.mp4", a.video_size, fps,
+               centre=np.r_[(tlo + thi) / 2, 0.1])
+
+
+def render(m, d, qpos, cam_pos, cam_quat, video, path, size, fps, centre):
+    import cv2
+    import mujoco
+    Wv, Hv = size
+    r = mujoco.Renderer(m, Hv, Wv)
+    mocap = m.body("head_cam").mocapid[0]
+    free = mujoco.MjvCamera()
+    free.type = mujoco.mjtCamera.mjCAMERA_FREE
+    free.lookat[:] = centre
+    free.distance = 1.9
+    free.elevation = -22
+    opt = mujoco.MjvOption()
+    cap = cv2.VideoCapture(video)
+    tmp = path + ".tmp.mp4"
+    vw = cv2.VideoWriter(tmp, cv2.VideoWriter_fourcc(*"mp4v"), fps, (3 * Wv, Hv))
+    T = len(qpos)
+    az0 = None
+    for t in range(T):
+        ok, im = cap.read()
+        im = cv2.resize(im, (Wv, Hv)) if ok else np.zeros((Hv, Wv, 3), np.uint8)
+        d.qpos[:] = qpos[t]
+        d.mocap_pos[mocap] = cam_pos[t]; d.mocap_quat[mocap] = cam_quat[t]
+        mujoco.mj_forward(m, d)
+        r.update_scene(d, camera="head_cam", scene_option=opt)
+        a_ = r.render()[:, :, ::-1]
+        if az0 is None:                                         # start behind and to the side of the person
+            fwd = cam_pos[0][:2] - centre[:2]
+            az0 = np.degrees(np.arctan2(fwd[1], fwd[0])) + 40
+        free.azimuth = az0 + 60 * t / max(T - 1, 1)
+        r.update_scene(d, camera=free, scene_option=opt)
+        b_ = r.render()[:, :, ::-1]
+        frame = np.concatenate([im, a_, b_], 1)
+        for x, txt in ((10, "source %d" % t), (Wv + 10, "MuJoCo, head camera"), (2 * Wv + 10, "MuJoCo, outside")):
+            cv2.putText(frame, txt, (x, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
+            cv2.putText(frame, txt, (x, 22), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (20, 20, 20), 1, cv2.LINE_AA)
+        vw.write(np.ascontiguousarray(frame))
+    vw.release()
+    cap.release()
+    if shutil.which("ffmpeg") and subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", tmp, "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                                                  "-crf", "22", "-movflags", "+faststart", path]).returncode == 0:
+        os.remove(tmp)
+    else:
+        os.replace(tmp, path)
+    print("wrote %s" % path)
+
+
+if __name__ == "__main__":
+    main()
