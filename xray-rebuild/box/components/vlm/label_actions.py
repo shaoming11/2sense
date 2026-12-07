@@ -2,7 +2,7 @@
 
     $XRAY_FS/envs/vlm/bin/python box/components/vlm/label_actions.py <clip folder> [<clip folder> ...]
         [--model Qwen/Qwen3-VL-4B-Instruct] [--fps 2] [--max_side 448] [--window 60] [--overlap 10]
-        [--no_tags] [--out action_segments.json]
+        [--no_tags] [--prompt fine|task] [--out action_segments.json]
 
 The model sees frames of video.mp4 sampled at --fps, each preceded by its time in seconds ("t=12.5s"), so
 the times it answers in need no timestamp encoding of its own. By default each frame carries the chain's
@@ -26,13 +26,19 @@ from PIL import Image
 PROMPT = (
     "These are frames from a video recorded by a camera on a person's head, looking at their hands. "
     "Each frame is preceded by its time in seconds.{tags}\n"
-    "Split what EACH hand does into a sequence of actions over time. An action is one goal-directed step on an "
-    "object (for example: pick up the cup, open the jar lid, wipe the table, put the cup down). When a hand only "
+    "Split what EACH hand does into a sequence of actions over time. {unit} When a hand only "
     "holds or steadies an object while the other hand works, label it \"hold <object>\". Leave out times when a "
     "hand does nothing or is not visible. The actions of one hand must not overlap in time.\n"
     "Answer with JSON only, no other text, in this form:\n"
     "{{\"segments\": [{{\"hand\": \"left\" or \"right\", \"start\": seconds, \"end\": seconds, \"verb\": \"...\", "
     "\"object\": \"...\", \"desc\": \"one short sentence\"}}]}}")
+UNITS = {
+    "fine": "An action is one goal-directed step on an object (for example: pick up the cup, open the jar lid, wipe the table, put the cup down).",
+    "task": ("An action is one complete step toward a goal, from reaching for an object until the hand is done with it: picking "
+             "something up and putting it somewhere is ONE action (\"put the cup on the shelf\"), not three. Do not split an action "
+             "into reaching, picking up and placing. Name each action by what it achieves (for example: put the cup on the shelf, "
+             "open the jar, pour water into the glass, wipe the table)."),
+}
 TAGS = " The person's left hand is boxed in blue and marked L; the right hand is boxed in orange and marked R."
 
 
@@ -87,6 +93,7 @@ def main():
     ap.add_argument("--model", default="Qwen/Qwen3-VL-4B-Instruct"); ap.add_argument("--fps", type=float, default=2.0)
     ap.add_argument("--max_side", type=int, default=448); ap.add_argument("--window", type=float, default=60.0)
     ap.add_argument("--overlap", type=float, default=10.0); ap.add_argument("--no_tags", action="store_true")
+    ap.add_argument("--prompt", default="fine", choices=sorted(UNITS), help="fine: one step per goal-directed motion; task: one action per completed task step")
     ap.add_argument("--max_new_tokens", type=int, default=2000); ap.add_argument("--out", default="action_segments.json")
     a = ap.parse_args(); t0 = time.time()
     import torch
@@ -103,7 +110,7 @@ def main():
             content = []
             for _, ts, im in sub:
                 content += [{"type": "text", "text": "t=%.1fs" % ts}, {"type": "image", "image": im}]
-            content.append({"type": "text", "text": PROMPT.format(tags="" if a.no_tags else TAGS)})
+            content.append({"type": "text", "text": PROMPT.format(tags="" if a.no_tags else TAGS, unit=UNITS[a.prompt])})
             inp = proc.apply_chat_template([{"role": "user", "content": content}], tokenize=True, add_generation_prompt=True,
                                            return_dict=True, return_tensors="pt").to(model.device)
             with torch.no_grad():
@@ -122,7 +129,7 @@ def main():
                                     verb=str(s.get("verb", "")), object=str(s.get("object", "")), desc=str(s.get("desc", ""))))
             print("window %.0f-%.0f s: %d frames, %d tokens, %d segments kept" % (w0, w1, len(sub), raw[-1]["n_tokens"], len(parse(text))), flush=True)
         actions.sort(key=lambda s: (s["start"], s["hand"]))
-        json.dump(dict(model=a.model, fps=a.fps, tags=not a.no_tags, actions=actions, raw=raw, seconds=time.time() - t1),
+        json.dump(dict(model=a.model, fps=a.fps, tags=not a.no_tags, prompt=a.prompt, actions=actions, raw=raw, seconds=time.time() - t1),
                   open(os.path.join(clip, a.out), "w"), indent=1)
         print("%d segments (L %d, R %d), %.0f s" % (len(actions), sum(s["hand"] == "left" for s in actions), sum(s["hand"] == "right" for s in actions), time.time() - t1))
 

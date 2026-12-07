@@ -13,10 +13,13 @@ L.1 contact segments, per hand, pooled over both hands:
 L.2 action segments, per hand, pooled:
     boundaries with no names: segment F1 at IoU 0.1, 0.25 and 0.5 against the true segments (frames with
     no action are not a segment), and the median boundary error in frames;
-    names: each estimated description is mapped to the nearest of OakInk2's 69 primitives by sentence
-    embedding against the dataset's own descriptions of each primitive (--program; the labeller never sees
-    them), and frame accuracy is the share of truly labelled frames whose mapped name equals the true
-    primitive. Needs sentence-transformers; without it the name row is left out.
+    names: each estimated segment is mapped to one of OakInk2's 69 primitives, and frame accuracy is the share
+    of truly labelled frames whose mapped name equals the true primitive. Default mapping: the nearest primitive by
+    sentence embedding against the dataset's own descriptions (--program; needs sentence-transformers). With
+    --llm_names, a language model's choice (<actions file>.names.json, box/components/vlm/map_names.py). The
+    labeller never sees the list either way. Read the name number with care: on the 16 sweep 3 clips the same
+    labeller output scores 0.35 (embedding), 0.23 (model names freely) and 0.10 (model picks a number), with
+    ceilings (truth fed back in) of 0.84 and 0.81. The mapping onto 69 dataset names is itself that noisy.
 """
 import argparse, glob, json, os, sys
 import numpy as np
@@ -65,6 +68,7 @@ def main():
     ap.add_argument("--clip", required=True); ap.add_argument("--gt", required=True)
     ap.add_argument("--contacts", default="contact_segments.json"); ap.add_argument("--actions", default="action_segments.json")
     ap.add_argument("--program", default=""); ap.add_argument("--json", default="")
+    ap.add_argument("--llm_names", action="store_true", help="map names with <actions>.names.json from map_names.py instead of embeddings")
     a = ap.parse_args()
     G = json.load(open(os.path.join(a.gt, "labels_gt.json"))); T = G["n_frames"]; rows = {}
 
@@ -112,28 +116,35 @@ def main():
             pp, rr = m / max(ne, 1), m / max(nt, 1)
             row("L.2 action segments, no names, F1@%.2f (est %d, true %d)" % (k, ne, nt), "%.2f" % (2 * pp * rr / max(pp + rr, 1e-9)), "bar F1@0.25 0.6" if k == 0.25 else "")
         row("L.2 action boundary, median frames off (per hand)", " ".join("%.0f" % b for b in bt) or "n/a", "")
-        if a.program:
+        side = ap_ + ".names.json"                      # language-model mapping (box/components/vlm/map_names.py), only with --llm_names
+        mapper = None
+        if a.llm_names and os.path.exists(side):
+            llm = json.load(open(side)); idx = {id(s): k for k, s in enumerate(E["actions"])}
+            mapper, how = (lambda s: llm[idx[id(s)]]), "language-model mapping"
+        elif a.program:
             try:
                 from sentence_transformers import SentenceTransformer
-            except ImportError:
-                SentenceTransformer = None
-                print("sentence-transformers not installed: name accuracy left out")
-            if SentenceTransformer is not None:
                 pro = prototypes(a.program); keys = sorted(pro)
                 st = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
                 pe = [st.encode(pro[k], normalize_embeddings=True) for k in keys]
-                lab = np.load(os.path.join(a.gt, "labels_gt.npz")); names = list(lab["action_names"]); hit = n = 0; mapped = []
-                for h, hn in enumerate(HANDS):
-                    est = np.full(T, "", object)
-                    for s in [s for s in E["actions"] if s["hand"] == hn]:
-                        txt = s.get("desc") or s.get("verb", "")
-                        v = st.encode([txt], normalize_embeddings=True)[0]
-                        k = keys[int(np.argmax([float((p @ v).max()) for p in pe]))]
-                        est[s["start"]:s["end"] + 1] = k; mapped.append((hn, s["start"], s["end"], txt, k))
-                    on = lab["action"][h] > 0
-                    hit += sum(est[t] == names[lab["action"][h][t]] for t in np.where(on)[0]); n += on.sum()
-                row("L.2 action names, frame accuracy on labelled frames", "%.2f (%d frames)" % (hit / max(n, 1), n), "bar 0.5")
-                rows["mapped"] = [list(map(str, m)) for m in mapped]
+
+                def mapper(s):
+                    v = st.encode([s.get("desc") or s.get("verb", "")], normalize_embeddings=True)[0]
+                    return keys[int(np.argmax([float((p @ v).max()) for p in pe]))]
+                how = "embedding mapping"
+            except ImportError:
+                print("no names file and sentence-transformers not installed: name accuracy left out")
+        if mapper is not None:
+            lab = np.load(os.path.join(a.gt, "labels_gt.npz")); names = list(lab["action_names"]); hit = n = 0; mapped = []
+            for h, hn in enumerate(HANDS):
+                est = np.full(T, "", object)
+                for s in [s for s in E["actions"] if s["hand"] == hn]:
+                    k = mapper(s); est[s["start"]:s["end"] + 1] = k
+                    mapped.append((hn, s["start"], s["end"], s.get("desc") or s.get("verb", ""), k))
+                on = lab["action"][h] > 0
+                hit += sum(est[t] == names[lab["action"][h][t]] for t in np.where(on)[0]); n += on.sum()
+            row("L.2 action names, frame accuracy on labelled frames (%s)" % how, "%.2f (%d frames)" % (hit / max(n, 1), n), "bar 0.5")
+            rows["mapped"] = [list(map(str, m)) for m in mapped]
     if a.json:
         json.dump(rows, open(a.json, "w"), indent=1)
 
