@@ -20,6 +20,9 @@ L.2 action segments, per hand, pooled:
     labeller never sees the list either way. Read the name number with care: on the 16 sweep 3 clips the same
     labeller output scores 0.35 (embedding), 0.23 (model names freely) and 0.10 (model picks a number), with
     ceilings (truth fed back in) of 0.84 and 0.81. The mapping onto 69 dataset names is itself that noisy.
+    --judge adds a second name number with no list: for each true segment, a language model says whether the
+    best-overlapping estimate describes the same action (box/components/vlm/judge_names.py); the share of true
+    action frames covered by an estimate judged same.
 """
 import argparse, glob, json, os, sys
 import numpy as np
@@ -68,6 +71,7 @@ def main():
     ap.add_argument("--clip", required=True); ap.add_argument("--gt", required=True)
     ap.add_argument("--contacts", default="contact_segments.json"); ap.add_argument("--actions", default="action_segments.json")
     ap.add_argument("--program", default=""); ap.add_argument("--json", default="")
+    ap.add_argument("--judge", action="store_true", help="also score names with <actions>.judge.json from judge_names.py (pairwise same-action judge)")
     ap.add_argument("--llm_names", action="store_true", help="map names with <actions>.names.json from map_names.py instead of embeddings")
     a = ap.parse_args()
     G = json.load(open(os.path.join(a.gt, "labels_gt.json"))); T = G["n_frames"]; rows = {}
@@ -145,6 +149,15 @@ def main():
                 hit += sum(est[t] == names[lab["action"][h][t]] for t in np.where(on)[0]); n += on.sum()
             row("L.2 action names, frame accuracy on labelled frames (%s)" % how, "%.2f (%d frames)" % (hit / max(n, 1), n), "bar 0.5")
             rows["mapped"] = [list(map(str, m)) for m in mapped]
+        jp = ap_ + ".judge.json"                        # pairwise judge (box/components/vlm/judge_names.py), only with --judge
+        if a.judge and os.path.exists(jp):
+            J = json.load(open(jp)); hit = n = 0
+            for o in J:
+                t = G["actions"][o["true"]]; n += t["end"] - t["start"] + 1
+                if o["same"] and o["est"] is not None:
+                    e = E["actions"][o["est"]]; hit += max(0, min(t["end"], e["end"]) - max(t["start"], e["start"]) + 1)
+            row("L.2 action names, judged same, share of true action frames", "%.2f (%d frames; %d of %d segments)" % (
+                hit / max(n, 1), n, sum(o["same"] for o in J), len(J)), "bar 0.5")
     if a.json:
         json.dump(rows, open(a.json, "w"), indent=1)
 
