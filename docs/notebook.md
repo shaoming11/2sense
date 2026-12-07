@@ -4,6 +4,58 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (own clips, part 2): X-Ray rebuild. The eraser fitted to its mask, hidden hands kept in the picture, hand meshes, and who holds what
+
+**What the user flagged.**
+- The eraser's points do not sit on the eraser.
+- Hidden hands should stay in the picture, through the motion model.
+- No hand meshes in the overlays.
+- Asked too: review the label commits (stage L) and show, beside the video, which hand holds which object.
+
+**The eraser.**
+- `run_meshes.py` had built its mesh from frame 55: one of the 10 frames where the eraser's track leaked onto the bag. That was the only stretch with no hand on the mask, so SAM 3D meshed a piece of the bag (121 × 112 × 28 mm).
+- The mesh frame now comes from the object's longest sighting. When a hand is always on the object, it takes the frames the hand covers least. New mesh from frame 303.
+- Then MegaPose, stage 6.6, and `object_mask_fit.py --one_turn --follow_hands`: size factor 0.84. Mean outline-to-points distance went from 54 to 8 px [bench].
+- `hidden_grasp.py` now builds on those fitted poses and no longer moves seen frames to the mask's depth centre (that is `--mask_centre`, off by default).
+
+**Hidden hands stay in the picture** (`free_space.py`). The previous version sent 215 of the towel's 246 would-be-seen hand-frames out of the picture. The order now:
+1. Hidden along the line of sight.
+2. Else moved to the nearest part of an occluder in the picture (the towel, the bag, an object), behind its surface.
+3. Out of the picture only when no occluder in view can hold it.
+
+Then the motion prior runs again with the corrected frames as keyframes (every 6th, plus each stretch's last), and the check runs once more.
+- **Towel:** first pass 31 hidden, 129 moved under the towel, 86 out of view. After the prior's pass: 17, 60 and 75 of 152 [bench].
+- **Bag:** 35, 105 and 63. After the pass: 15, 54 and 17.
+- A smoothing bug was fixed on the way: a frame that needed no move could take its neighbours' smoothed move unchecked. That put a hand on the monitor in the OJ clip.
+
+**Hand meshes.** `fit_mano_joints.py` on each final clip (`clip_fs_mano`, `clip_hg_mano`). The renderer now draws the mesh of whichever clip it draws. Fitted joints sit 8 to 14 mm from the clip's (median).
+
+**Who holds what.** A panel beside the overlay (`render_chain.py`):
+- per hand, how its pose was made and what it holds, seen or inferred (magenta);
+- objects resting hidden in the bag;
+- the last grasp and release;
+- the vision-language model's action label.
+
+Contacts come from `contact_segments.py`, recomputed on the final hands and poses. Names come from `inputs.json` (the user's description, matched by eye).
+- On a handheld clip, every contact goes to the working hand. Hands23's own left/right flips between them.
+- While the eraser is known to rest in the bag, a contact is credited to the bag, not the eraser.
+
+**Review of the label commits** (96617ba, 5dd2156, f4dbc2a; a separate reviewer, no files changed). Nothing crashes, the frame and time conversions and the left/right order are right, and segment F1 matches one to one. Found:
+1. `eval_labels.py:57`: the per-hand primitives of two-handed segments get no description, which biases name matching.
+2. `eval_labels.py:90-93`: "touched object right" can credit one estimate to several truths.
+3. `label_common.py:60`: boundary error matches starts to ends, so timing reads looser than it is.
+4. `run_clip.py` `write_points` (older code): crashes on a clip with no objects.
+5. Contact segments write object -1 for "none", which the docs don't say.
+
+None was fixed here.
+
+**Still open.**
+- The mesh of a hand hidden at a towel's edge can poke out over bare table. The test checks the 21 joints, not the surface.
+- The bag's hidden span is still short. Detections through the translucent plastic count as sightings.
+- The action labels misread things: "sandpaper" for the eraser, "pulls a plastic bag from under the table".
+
+---
+
 ## 2026-12-07 (own clips): X-Ray rebuild. The user's three iPhone clips through the chain, with two occlusion rules added
 
 **The clips (the user).** Three handheld iPhone clips, one hand working, the other holding the phone:

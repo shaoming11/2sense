@@ -3,7 +3,7 @@
     python pipeline/render_chain.py <chain clip folder> [--out overlay.mp4] [--stride 2]
 
 Drawn per frame:
-  hands   as MANO meshes when <run>/clip_final_mano exists (fit_mano_joints.py) and the MANO folder is known,
+  hands   as MANO meshes when <clip drawn>_mano exists (fit_mano_joints.py; e.g. clip_fs_mano) and the MANO folder is known,
           else the final clip's 21 joints with bones. Left blue and right orange = seen on this frame by the hand
           estimator; green = placed from a Hands23 box; yellow = grasp lock; magenta = filled by the motion prior; pink = moved by hidden_grasp.py towards a hidden grasp
   objects the mesh's surface points at the stage 6.6 pose (cyan; magenta where hidden_grasp.py inferred it: carried hidden or resting in a container; obj_pose_hg.npz first, obj_pose_fit.npz with its size factor when present,
@@ -11,6 +11,9 @@ Drawn per frame:
           obj_hinge.py) is drawn with its lever turned by the frame's angle, the lever's points in orange
   arms    shoulder, elbow, wrist of the tied body (white lines)
   text    frame number and, per hand, whether any fingertip is labelled in contact
+  panel   on the right: per hand, how its pose was made and what it holds (seen or inferred), resting hidden objects,
+          the last grasp and release events, the current action label (contact_segments.json, hidden_grasp.json,
+          action_segments.json; names from inputs.json's object_names)
 """
 import argparse, json, os, shutil, subprocess, sys
 import cv2, numpy as np
@@ -42,10 +45,85 @@ body = np.load(R + "/body_tied.npz")["joints"] if os.path.exists(R + "/body_tied
 placed = np.load(R + "/clip_s6b/hands_from_boxes.npz")["placed"] if os.path.exists(R + "/clip_s6b/hands_from_boxes.npz") else np.zeros((2, T), bool)
 mano = a.mano or (json.load(open(R + "/inputs.json")).get("mano_dir", "") if os.path.exists(R + "/inputs.json") else "")
 verts = faces = None
-if mano and os.path.exists(R + "/clip_final_mano/clip.npz"):
+MC = CL + "_mano"                                             # fit_mano_joints.py's fit of the clip drawn (clip_hg_mano, clip_fs_mano, clip_final_mano)
+if mano and os.path.exists(MC + "/clip.npz"):
     import render_compare as rc
-    _, _, verts, faces = rc.clip_vertices(R + "/clip_final_mano", mano)
+    _, _, verts, faces = rc.clip_vertices(MC, mano)
 SEEN = [(235, 160, 60), (60, 150, 245)]; PLACED = (90, 200, 90); LOCK = (0, 220, 255); PRIOR = (255, 0, 255); GRASP = (180, 105, 255)   # BGR
+
+
+# Side panel (7 Dec, the user's request): per hand, what it holds at this frame, seen or inferred; the last grasp and
+# release; the current action label. Sources: contact_segments.json (L.1), hidden_grasp.py's object state and events,
+# action_segments.json (L.2), object names from inputs.json ("object_names", "container_name"; else the track id).
+inp = json.load(open(R + "/inputs.json")) if os.path.exists(R + "/inputs.json") else {}
+ids = [str(x) for x in np.load(R + "/obj_points.npz")["obj_ids"]] if os.path.exists(R + "/obj_points.npz") else []
+oname = lambda o: (inp.get("object_names", {}).get(ids[o], ids[o]) if 0 <= o < len(ids) else ("the " + inp["container_name"]) if inp.get("container_name") else "an untracked thing")
+LSEG = json.load(open(R + "/contact_segments.json")) if os.path.exists(R + "/contact_segments.json") else {"contacts": [], "events": []}
+acts = json.load(open(R + "/action_segments.json"))["actions"] if os.path.exists(R + "/action_segments.json") else []
+hg = json.load(open(R + "/hidden_grasp.json")) if os.path.exists(R + "/hidden_grasp.json") else []
+camh = [h for h in (0, 1) if (lab[h] == 4).mean() > 0.5]                 # free_space.py's camera hand (holds the phone)
+work = (1 - camh[0]) if camh else None                                  # with one hand in the scene, every contact is that hand's
+HN = ("left", "right"); PW = 420
+
+
+def holding(h, t):
+    """[(text, colour)] for what hand h holds at frame t."""
+    out = []
+    for o in range(len(OST)):
+        if OST[o, t] == 1 and any(e["hand"] == HN[h] and ids[o] == e["object"] for e in hg):
+            out.append(("holds %s (inferred, hidden)" % oname(o), PRIOR))
+    if not out:
+        for cseg in LSEG["contacts"]:
+            ch = HN.index(cseg["hand"]) if cseg["hand"] in HN else -1
+            if (ch == h or (work == h and ch in (0, 1))) and cseg["start"] <= t <= cseg["end"]:
+                o = int(cseg["object"])
+                if 0 <= o < len(OST) and OST[o, t] in (2, 5):                 # that object rests hidden in the container: the contact is with the container
+                    o = -1
+                seen = o < 0 or o >= len(OST) or OST[o, t] == 0
+                out.append(("%s %s (%s)" % ("holds" if cseg.get("grip") == "held" else "touches", oname(o), "seen" if seen else "inferred"), (255, 255, 255) if seen else PRIOR))
+                break
+    return out
+
+
+def panel(t):
+    pn = np.zeros((H, PW, 3), np.uint8); y = [26]
+    def put(txt, col=(220, 220, 220), sc=0.55, th=1, dy=24):
+        cv2.putText(pn, txt, (12, y[0]), cv2.FONT_HERSHEY_SIMPLEX, sc, col, th, cv2.LINE_AA); y[0] += dy
+    put("frame %d   %.2f s" % (t, t / 30.0), (255, 255, 255), 0.6, 1, 32)
+    for h in (0, 1):
+        put("%s hand" % HN[h].upper(), SEEN[h], 0.62, 2, 26)
+        if h in camh:
+            put("  holds the phone (camera hand)", (160, 160, 160)); y[0] += 6; continue
+        st = {0: "seen", 1: "grasp lock", 2: "motion model", 3: "hidden-grasp path", 4: "camera"}.get(int(lab[h, t]), "?")
+        put("  pose: %s%s" % (st, ", box-placed" if placed[h, t] else ""), colour(h, t))
+        hl = holding(h, t)
+        for txt, col in hl or [("holds nothing", (160, 160, 160))]:
+            put("  " + txt, col)
+        y[0] += 6
+    for o in range(len(OST)):
+        if OST[o, t] in (2, 5):
+            put("%s: %s" % (oname(o), "resting in the %s (inferred)" % (inp.get("container_name") or "container") if OST[o, t] == 2 else "in the %s, out of view" % (inp.get("container_name") or "container")), PRIOR)
+    y[0] += 6; put("events", (255, 255, 255), 0.55, 1, 22)
+    ev = [e for e in LSEG["events"] if e["frame"] <= t][-3:]
+    for e in ev:
+        hh = HN[work] if work is not None else e["hand"]
+        o = int(e["object"]); o = -1 if 0 <= o < len(OST) and OST[o, min(e["frame"], T - 1)] in (2, 5) else o
+        put("  %4d %s %s %s" % (e["frame"], hh, e["type"], oname(o)), (200, 200, 200), 0.48, 1, 20)
+    for e in hg:
+        f = e["grasp_frame"]
+        if f <= t:
+            put("  %4d %s %s %s (inferred)" % (f, e["hand"], "grasp" if e["kind"] == "pull-out" else "release", oname(ids.index(e["object"]) if e["object"] in ids else -1)), PRIOR, 0.48, 1, 20)
+    cur = [x for x in acts if x["start"] <= t <= x["end"]]
+    if cur:
+        y[0] += 6; put("action (VLM)", (255, 255, 255), 0.55, 1, 22)
+        for x in cur:
+            words = ("%s: %s" % (x["hand"], x.get("desc") or x.get("verb", ""))).split(); line = ""
+            for w_ in words:
+                if len(line) + len(w_) > 44:
+                    put("  " + line, (200, 200, 200), 0.46, 1, 19); line = ""
+                line += w_ + " "
+            put("  " + line, (200, 200, 200), 0.46, 1, 19)
+    return pn
 
 
 def colour(h, t):
@@ -57,7 +135,7 @@ def proj(X):
     return (uv[:, :2] / np.maximum(uv[:, 2:], 1e-6)), X[:, 2] > 0.02
 
 
-cap = cv2.VideoCapture(R + "/video.mp4"); W, H = int(cap.get(3)), int(cap.get(4)); vw = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"mp4v"), 30 / a.stride, (W, H)); t = -1
+cap = cv2.VideoCapture(R + "/video.mp4"); W, H = int(cap.get(3)), int(cap.get(4)); vw = cv2.VideoWriter(out, cv2.VideoWriter_fourcc(*"mp4v"), 30 / a.stride, (W + PW, H)); t = -1
 while True:
     ok, img = cap.read(); t += 1
     if not ok or t >= T:
@@ -94,7 +172,7 @@ while True:
             for p, q in BONES:
                 cv2.line(img, tuple(int(x) for x in uv[p]), tuple(int(x) for x in uv[q]), col, 2)
     txt = "frame %d" % t + ("  contact L:%d R:%d" % (con[0, t], con[1, t]) if con is not None and t < con.shape[1] else "")
-    cv2.putText(img, txt, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2); vw.write(img)
+    cv2.putText(img, txt, (8, 20), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2); vw.write(np.hstack([img, panel(t)]))
 vw.release()
 if shutil.which("ffmpeg"):                                    # OpenCV writes MPEG-4 Part 2, which many players refuse; re-encode as H.264
     tmp = out + ".h264.mp4"

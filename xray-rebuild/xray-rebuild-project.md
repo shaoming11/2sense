@@ -2477,6 +2477,14 @@ Next (Proposed): a separate vertical size in the gravity frame. With the bottom 
 
 **Principle.** Absence is evidence. A hidden thing is allowed only where something could hide it.
 
+**Revised the same day (Proposed), after the user's review.**
+- The eraser's mesh is built from its main sighting (`run_meshes.py`), then fitted to its mask: outline-to-points 54 to 8 px.
+- Hidden hands are moved to the nearest occluder in the picture before being sent out of it, and the motion prior runs again through the corrected frames.
+- Hand meshes are fitted to the final clips.
+- A side panel shows, per hand, what it holds (seen or inferred), the grasp and release events and the action label.
+
+Notebook, 7 Dec, part 2, has the numbers and the label-commit review.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

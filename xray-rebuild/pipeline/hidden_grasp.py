@@ -8,7 +8,8 @@ in the right grip. The path inside the container is not measured; it is made con
 
 Per rigid object (obj_pose_s6.npz, masks in obj_masks_meshed.npz), "seen" = its SAM 2 mask has at least --min_px
 pixels (stretches shorter than --min_seen frames are mask blips, not sightings). On seen frames the object's position
-is the median of the depth map's points under its mask (the pose estimator's position is not trusted).
+comes from the poses given: object_mask_fit.py's (points fitted to the mask outline) by default; with --mask_centre,
+the median of the depth map's points under its mask (for raw estimator poses, whose position is not trusted).
 A hand sighting is reliable when the hand was detected in a box (not interpolated, not placed from a box) and its
 wrist falls inside the picture. For every unseen stretch [s, e):
   pull-out   within --search frames after e, a reliable hand within --near_m of the object: grip G = inv(hand frame) @ object.
@@ -133,6 +134,7 @@ def main():
     ap.add_argument("--grasp_at", type=float, default=0.6, help="the grasp's place in the hidden span, from the sighting outside (0) to the grip (1): a choice, not a measurement")
     ap.add_argument("--lifted_m", type=float, default=0.05, help="the container is off the table when its lowest depth points are this much higher than their clip median (the mask rarely reaches its bottom edge); else its floor is the table")
     ap.add_argument("--min_in", type=int, default=10, help="frames without a good sighting that count as the hand being in the container")
+    ap.add_argument("--mask_centre", action="store_true", help="seen frames: put the object at its mask's depth centre. Off for poses from object_mask_fit.py, which already fit the drawn points to the mask")
     ap.add_argument("--min_seen", type=int, default=15, help="seen stretches shorter than this (frames) do not count as sightings")
     ap.add_argument("--search", type=int, default=40, help="frames into the seen stretch to look for the first one an observed hand holds it")
     a = ap.parse_args(); R = a.run.rstrip("/")
@@ -176,8 +178,8 @@ def main():
                 seen[s0:e0] = False
         state[o, seen] = 0
         dd = np.load(os.path.join(R, "depth_metric3d_rs.npz")); mc = mask_centres(M[o], dd["depth"], dd["K_half"], dd["frames"], Twc, T)
-        ok = seen & np.isfinite(mc).all(1)                              # seen: the object is where its mask is (the pose estimate's position is not trusted)
-        Tw[o, ok, :3, 3] = mc[ok]
+        if a.mask_centre:                                               # seen: the object at its mask's depth centre (for poses not fitted to the mask)
+            ok = seen & np.isfinite(mc).all(1); Tw[o, ok, :3, 3] = mc[ok]
         for s, e in runs(~seen):
             if e - s < a.min_gap:
                 state[o, s:e] = 0

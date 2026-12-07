@@ -39,13 +39,22 @@ for i in range(N):
     # One blob, away from the border, no hand on it; then the frame at the 75th percentile of mask size. The largest
     # mask is not used: on the pilot sweep it was the frame where SAM 2's track had leaked onto the mat or a second
     # object, which gave meshes 2.6 and 4.55 times too big.
-    good = (area >= 300) & ~edge
+    # Only the object's longest stretch of frames with a mask (added 7 Dec: on the user's bag clip a 10-frame leak of
+    # the eraser's track onto the bag was the only stretch with no hand on the mask, and the eraser got the bag's mesh).
+    have = area >= 300; e_ = np.flatnonzero(np.diff(np.r_[0, have.astype(int), 0]))
+    rr = max(zip(e_[::2], e_[1::2]), key=lambda r: r[1] - r[0]) if len(e_) else (0, 0)
+    main = np.zeros(T, bool); main[rr[0]:rr[1]] = True
+    good = have & ~edge & main; touch = np.zeros(T)
     for t in np.where(good)[0]:
         n_cc, _, st, _ = cv2.connectedComponentsWithStats(M[i, t].astype(np.uint8))
         if n_cc < 2 or st[1:, cv2.CC_STAT_AREA].max() < 0.9 * area[t]:
             good[t] = False
-        elif HM is not None and t < HM.shape[1] and (cv2.dilate(M[i, t].astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool) & (HM[0, t] | HM[1, t])).any():
-            good[t] = False
+        elif HM is not None and t < HM.shape[1]:
+            touch[t] = (cv2.dilate(M[i, t].astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool) & (HM[0, t] | HM[1, t])).sum() / max(area[t], 1)
+    if good.any() and not (good & (touch == 0)).any():     # always in a hand: the frames the hand covers least
+        good &= touch <= np.percentile(touch[good], 20)
+    else:
+        good &= touch == 0
     if not good.any():
         good = area >= 300                                 # last resort: any frame with a mask
     if not good.any():

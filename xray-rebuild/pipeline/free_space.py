@@ -50,6 +50,8 @@ def main():
     ap.add_argument("--margin_m", type=float, default=0.0); ap.add_argument("--max_visible", type=float, default=0.15)
     ap.add_argument("--min_joint_height_m", type=float, default=0.008, help="a joint's centre is at least this far above the table (half a finger)"); ap.add_argument("--max_push_m", type=float, default=0.6); ap.add_argument("--smooth", type=int, default=9)
     ap.add_argument("--min_cover_m", type=float, default=0.035, help="a joint is hidden only under a seen surface at least this high above the table: room for a flat hand, about 3 cm thick. 2 cm let a hand hide under a laptop the depth map drew 4 cm tall")
+    ap.add_argument("--ckpt", default="", help="the motion prior's checkpoint: run it again through the corrected frames (every --key_every-th) as keyframes, then check once more")
+    ap.add_argument("--poses", default="obj_pose_s6.npz"); ap.add_argument("--key_every", type=int, default=6)
     ap.add_argument("--edge_px", type=float, default=20, help="out of view: this far past the image edge")
     a = ap.parse_args(); R = a.run.rstrip("/")
     meta, c = clipdata.load(os.path.join(R, a.clip)); Twc = c["cam_T_world_cam"]; Tcw = np.linalg.inv(Twc); T = len(Twc); K = c["cam_K"]
@@ -103,7 +105,6 @@ def main():
     if occ is not None:
         k = np.ones((15, 15), np.uint8); occ = np.stack([cv2.dilate(x.astype(np.uint8), k) > 0 for x in occ])
     rep["occluder_masks"] = occ is not None
-    push = np.zeros((2, T, 3)); stats = dict(tested=0, hidden=0, out_of_view=0, no_depth=0)
     steps = np.linspace(0, a.max_push_m, 61)
 
     def visible_share(jc, t):
@@ -128,56 +129,102 @@ def main():
             vis &= ~hmask[t, vv, uu]
         return float(vis.mean()), int(inn.sum())
 
-    for h in (0, 1):
-        if h == cam:
-            continue
-        for t in np.where(lab[h] == 2)[0]:
-            if not np.isfinite(J[h, t]).all():
+    def try_hide(jc, t):
+        """A move that hides the hand: along its ray behind the seen surface, else to the nearest part of an occluder in
+        the picture (behind its surface), keeping every joint above the table. None if neither works."""
+        def ok(jj):
+            low = ((jj - Tcw[t, :3, 3]) @ Tcw[t, :3, :3] @ up).min() + dpl
+            if low < a.min_joint_height_m:
+                return False
+            vs, nn = visible_share(jj, int(t))
+            return vs is not None and vs <= a.max_visible
+        ray = jc.mean(0) / np.linalg.norm(jc.mean(0))
+        for s_ in steps[1:]:
+            jj = jc + s_ * ray
+            if ((jj - Tcw[t, :3, 3]) @ Tcw[t, :3, :3] @ up).min() + dpl < a.min_joint_height_m:
+                break
+            if ok(jj):
+                return s_ * ray, "hidden"
+        i = di.get(int(t))
+        if occ is None or i is None or not occ[min(t, len(occ) - 1)].any():
+            return None, None
+        om = cv2.erode(occ[min(t, len(occ) - 1)].astype(np.uint8), np.ones((31, 31), np.uint8))       # well inside the occluder
+        vv, uu = np.nonzero(om[::8, ::8]); vv, uu = vv * 8, uu * 8
+        if not len(uu):
+            return None, None
+        c = jc.mean(0); cu = K @ c; cu = cu[:2] / cu[2]
+        order = np.argsort((uu - cu[0]) ** 2 + (vv - cu[1]) ** 2)
+        for k in order[:: max(1, len(order) // 40)][:40]:                 # the nearest candidates first
+            hu, hv = int(uu[k] * D.shape[2] / W), int(vv[k] * D.shape[1] / H)
+            z0 = float(D[i][min(hv, D.shape[1] - 1), min(hu, D.shape[2] - 1)])
+            if not np.isfinite(z0) or z0 < 0.05:
                 continue
-            jc = J[h, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
-            sh, n = visible_share(jc, int(t))
-            if sh is None:
-                stats["no_depth"] += 1; continue
-            if n < 3 or sh <= a.max_visible:
+            for back in (0.015, 0.03, 0.05):
+                z = z0 + back; tgt = np.array([(uu[k] - K[0, 2]) / K[0, 0] * z, (vv[k] - K[1, 2]) / K[1, 1] * z, z])
+                if ok(jc + (tgt - c)):
+                    return tgt - c, "moved_under"
+        return None, None
+
+    def correct(J):
+        push = np.zeros((2, T, 3)); stats = dict(tested=0, hidden=0, moved_under=0, out_of_view=0, no_depth=0)
+        for h in (0, 1):
+            if h == cam:
                 continue
-            stats["tested"] += 1
-            ray = jc.mean(0) / np.linalg.norm(jc.mean(0)); best = None
-            for s in steps[1:]:                                           # hidden: behind the seen surface, above the table
-                jj = jc + s * ray
-                low = ((jj - Tcw[t, :3, 3]) @ Tcw[t, :3, :3] @ up).min() + dpl          # lowest joint's height (world)
-                if low < a.min_joint_height_m:
-                    break
-                vs, nn = visible_share(jj, int(t))
-                if vs is not None and vs <= a.max_visible:
-                    best = s * ray; break
-            if best is None:                                              # else out of the picture: across the nearest image edge, same depth
-                uv = jc @ K.T; uv = uv[:, :2] / np.maximum(uv[:, 2:], 1e-6); z = np.maximum(jc[:, 2], 0.05)
-                need = [((uv[:, 0].max() + a.edge_px) * z).max() / K[0, 0] * np.array([-1, 0, 0]), (((W + a.edge_px) - uv[:, 0].min()) * z).max() / K[0, 0] * np.array([1, 0, 0]),
-                        ((uv[:, 1].max() + a.edge_px) * z).max() / K[1, 1] * np.array([0, -1, 0]), (((H + a.edge_px) - uv[:, 1].min()) * z).max() / K[1, 1] * np.array([0, 1, 0])]
-                best = min(need, key=np.linalg.norm); stats["out_of_view"] += 1
-            else:
-                stats["hidden"] += 1
-            push[h, t] = best
-    for h in (0, 1):                                                      # smooth within each filled stretch; a frame whose smoothed move no longer hides it keeps its own
-        for s0, e0 in runs(lab[h] == 2):
-            p = push[h, s0:e0]
-            if not np.abs(p).any():
-                continue
-            k = min(a.smooth, len(p)) | 1
-            pp = np.stack([np.convolve(np.pad(p[:, i], k // 2, mode="edge"), np.ones(k) / k, mode="valid") for i in range(3)], 1)
-            for i, t in enumerate(range(s0, e0)):
-                if not np.abs(p[i]).any() and not np.abs(pp[i]).any():
+            for t in np.where(lab[h] == 2)[0]:
+                if not np.isfinite(J[h, t]).all():
                     continue
                 jc = J[h, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
-                if np.abs(p[i]).any():
-                    vs, n = visible_share(jc + pp[i], int(t))
+                sh, n = visible_share(jc, int(t))
+                if sh is None:
+                    stats["no_depth"] += 1; continue
+                if n < 3 or sh <= a.max_visible:
+                    continue
+                stats["tested"] += 1
+                best, how = try_hide(jc, int(t))
+                if best is None:                                              # no occluder in the picture can hide it: out of the picture, across the nearest edge
+                    uv = jc @ K.T; uv = uv[:, :2] / np.maximum(uv[:, 2:], 1e-6); z = np.maximum(jc[:, 2], 0.05)
+                    need = [((uv[:, 0].max() + a.edge_px) * z).max() / K[0, 0] * np.array([-1, 0, 0]), (((W + a.edge_px) - uv[:, 0].min()) * z).max() / K[0, 0] * np.array([1, 0, 0]),
+                            ((uv[:, 1].max() + a.edge_px) * z).max() / K[1, 1] * np.array([0, -1, 0]), (((H + a.edge_px) - uv[:, 1].min()) * z).max() / K[1, 1] * np.array([0, 1, 0])]
+                    best = min(need, key=np.linalg.norm); how = "out_of_view"
+                stats[how] = stats.get(how, 0) + 1
+                push[h, t] = best
+        for h in (0, 1):                                                      # smooth within each filled stretch; a frame whose smoothed move no longer hides it keeps its own
+            for s0, e0 in runs(lab[h] == 2):
+                p = push[h, s0:e0]
+                if not np.abs(p).any():
+                    continue
+                k = min(a.smooth, len(p)) | 1
+                pp = np.stack([np.convolve(np.pad(p[:, i], k // 2, mode="edge"), np.ones(k) / k, mode="valid") for i in range(3)], 1)
+                for i, t in enumerate(range(s0, e0)):
+                    if not np.abs(p[i]).any() and not np.abs(pp[i]).any():
+                        continue
+                    jc = J[h, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
+                    vs, n = visible_share(jc + pp[i], int(t))                  # every smoothed frame is checked: smoothing must not reveal a hand
                     if vs is not None and n >= 3 and vs > a.max_visible:
                         pp[i] = p[i]
-            push[h, s0:e0] = pp
-        for t in np.where(np.abs(push[h]).sum(1) > 0)[0]:
-            jc = J[h, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3] + push[h, t]; J[h, t] = jc @ Twc[t, :3, :3].T + Twc[t, :3, 3]
-    m = np.linalg.norm(push, axis=2); stats["median_move_m"] = round(float(np.median(m[m > 0])), 3) if (m > 0).any() else 0.0
-    rep["free_space"] = stats
+                push[h, s0:e0] = pp
+            for t in np.where(np.abs(push[h]).sum(1) > 0)[0]:
+                jc = J[h, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3] + push[h, t]; J[h, t] = jc @ Twc[t, :3, :3].T + Twc[t, :3, 3]
+        m = np.linalg.norm(push, axis=2); stats["median_move_m"] = round(float(np.median(m[m > 0])), 3) if (m > 0).any() else 0.0
+        return J, push, stats
+
+    J, push, stats = correct(J); rep["free_space"] = stats
+    if a.ckpt:                                                            # the motion model again, through the corrected frames as keyframes,
+        import prior_fill                                                 # so the hidden hand moves as a hand moves, then the check once more
+        moved = (np.abs(push).sum(2) > 0) & (lab == 2); key = np.zeros_like(moved)
+        for h in (0, 1):
+            for s0, e0 in runs(moved[h]):
+                key[h, s0:e0:a.key_every] = True; key[h, e0 - 1] = True
+        lk = lab.copy(); lk[key] = 0
+        tmp = os.path.join(R, a.out + "_keys"); o2 = dict(c); o2["hand_joints"] = J
+        for k in clipdata.HAND_FLOAT_FIELDS:
+            if k != "hand_joints" and k in o2:
+                o2.pop(k)
+        m2 = dict(meta); m2["fields"] = {k: v for k, v in meta.get("fields", {}).items() if k in o2}
+        clipdata.save(tmp, m2, o2); np.savez_compressed(os.path.join(tmp, "stage5_labels.npz"), label=lk, object=L["object"])
+        prior_fill.run(argparse.Namespace(clip=tmp, gravity=os.path.join(R, "gravity_tracks.npz"), poses=a.poses and os.path.join(R, a.poses), ckpt=a.ckpt, out=tmp + "_prior", gt=""))
+        _, cp = clipdata.load(tmp + "_prior"); J = np.where(((lab == 2) & ~key)[..., None, None], cp["hand_joints"], J)
+        J, push2, stats2 = correct(J); rep["free_space_after_prior"] = stats2; rep["keyframes"] = int(key.sum())
     out = dict(c); out["hand_joints"] = J; out["hand_source"] = src.astype(c["hand_source"].dtype)
     if "hand_observed" in out:
         out["hand_observed"] = out["hand_source"] >= clipdata.OBSERVED_FROM
