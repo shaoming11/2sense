@@ -36,6 +36,12 @@
         "xray-rebuild/outputs"
       ],
       "port": 8767
+    },
+    {
+      "name": "xray-writeup",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "xray-rebuild/writeup", "run", "dev", "--", "--port", "3460"],
+      "port": 3460
     }
   ]
 }

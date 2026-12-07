@@ -1,0 +1,647 @@
+import { Figure, Todo, Callout, IO, Stats, Pill, Entry } from "@/components/blocks";
+import PipelineDiagram from "@/components/diagrams/PipelineDiagram";
+import OcclusionTypes from "@/components/diagrams/OcclusionTypes";
+import DepthAmbiguity from "@/components/diagrams/DepthAmbiguity";
+import JitterDiagram from "@/components/diagrams/JitterDiagram";
+import GravityPlane from "@/components/diagrams/GravityPlane";
+import OutlineFit from "@/components/diagrams/OutlineFit";
+import EvalLoop from "@/components/diagrams/EvalLoop";
+
+<Figure
+  wide
+  video="/media/bag-overlay-arm.mp4"
+  poster="/media/bag-overlay-arm.jpg"
+  caption={<><b>The eraser clip.</b> My hand goes into a plastic bag, pulls out an eraser and puts it back. Blue is a hand the camera saw, green a hand placed from a second detector's box, magenta a hand filled by the motion prior, pink a hand on the hidden-grasp path. Cyan points are the eraser where it's seen, magenta where it's inferred. The panel on the right says which hand holds what.</>}
+/>
+
+## tl;dr
+
+I wanted to see what it takes to turn ordinary egocentric video into robot training data, so I rebuilt a mocap pipeline from open research models. One phone or head camera goes in. Out come 3D hands, the objects they handle, contact and action labels over time, and a MuJoCo scene that replays the task. The hard part, and the point of the project, is keeping the hands tracked when the camera can't see them.
+
+It runs end to end. It is not finished, and it is not millimetre-accurate yet. On 16 benchmark clips that no setting was tuned on, the mean hand-joint error is **124 mm** (median clip). The rest of this post is how I got there, what each stage does, what I measured against ground truth, and what didn't work.
+
+<Stats items={[
+  ["124 mm", "median hand-joint error, 16 held-out clips (all frames, seen and hidden)"],
+  ["16.9 → 1.2", "acceleration error after the whole-clip solve, mm/frame², 23 clips"],
+  ["286 → 164 mm", "hands out of view, 16 held-out clips, after retraining the motion prior on OakInk2"],
+  ["93 min", "for a 36 s clip, every stage, on one rented GPU box"],
+]} />
+
+## motivation
+
+We've seen how capable pi0.7 and generalist1.5 are. They zero-shot a lot of tasks, and they also tell us what data is most useful for robotics right now: egocentric video. It's cheap to collect at scale, and it shows people doing real work with their hands.
+
+Then Markov Robotics posted [X-Ray](https://x.com/markovrobotics/status/2126389768267419793): 3D hand pose from any egocentric video, tracked straight through occlusion, replayed by simulated humans. I wanted to rebuild that with open-source tools, to learn what the data pipeline behind a robot foundation model actually looks like and where it breaks.
+
+<Todo kind="your call">Link the pi0.7 and generalist1.5 posts, and decide how to style their names. I kept your wording.</Todo>
+
+## defining the project
+
+### the goal
+
+**Turn egocentric video from any single camera into 3D hand pose that never drops out.**
+
+<IO
+  input={["egocentric video from one RGB camera (no depth sensor, no IMU)", "the camera's focal length, from phone metadata or a calibration"]}
+  output={["the same video, annotated: hand mesh, object mesh, and contact and action labels over time", "a MuJoCo scene: a full human body and the objects, replaying the task"]}
+/>
+
+The rig is colour only on purpose. A depth sensor or an IMU would make several stages easy, but the footage that exists at scale (phones, smart glasses, GoPros) mostly has neither. Everything below has to work from pixels.
+
+### the criteria
+
+What "works" should mean, and where each one stands today:
+
+| criterion | what it means here | where it stands |
+|---|---|---|
+| tracks under full occlusion | a hand behind an object or out of the frame still gets a pose on every frame | <Pill kind="open">partly</Pill> every frame gets a pose; hidden hands are 153 to 164 mm off |
+| no jitter | predicted motion no shakier than real mocap | <Pill kind="open">not measured this way</Pill> acceleration error 16.9 → 1.2 mm/frame²; the jerk ratio against mocap isn't computed yet |
+| rivals stereo depth | single-camera depth within a few cm of a stereo rig | <Pill kind="miss">no</Pill> seen hands still 5 to 20% too far |
+| mm accurate | joint error in millimetres, not centimetres | <Pill kind="miss">no</Pill> 124 mm median clip |
+| works in the worst conditions | blur, gloves, low light, clutter | <Pill kind="open">not tested</Pill> |
+
+I'm keeping the bar where it is. The point of writing it down is to see the distance.
+
+### the problems
+
+#### occlusion
+
+Occlusion is when something blocks the camera's line of sight to the end effector. For me that's the hands. It comes in two kinds:
+
+- **In-frame occlusion.** The hand is in view but covered by an object: inside a bag, under a towel, behind a box.
+- **Out of frustum.** The hand leaves the camera's view entirely. You look at a jar while your other hand reaches for the lid.
+
+<Figure wide caption={<><b>Three cases.</b> The last two are where per-frame hand models give up: there is nothing in the pixels to detect.</>}>
+  <OcclusionTypes />
+</Figure>
+
+<Todo kind="video">In-frame occlusion clip: a hand under or behind an object, raw footage next to the overlay.</Todo>
+<Todo kind="video">Out-of-frustum clip: closing a jar. You look at the jar while the other hand grabs the lid off-screen.</Todo>
+
+A detector can't find a hand it can't see, so the answer has to come from somewhere else. That somewhere is a **motion prior**: a model of how hands and objects move, learned from mocap. The object still moves while the hand is hidden, the forearm still points somewhere, and the hand has to come back out where it is next seen. The prior uses all of that to fill the gap.
+
+#### jitter
+
+Most hand models don't track. They re-estimate the hand from scratch on every frame, and every estimate carries a small random error, so the joints shake even when the hand is still. Average position error hides this: a method can be 5 mm off on average and still vibrate visibly.
+
+There are two kinds of error mixed together. Random error averages out over many frames. Consistent error (bias) doesn't: if the model always puts the hand 3 cm too far away, smoothing keeps it 3 cm too far away. A plain filter also can't tell noise from a genuinely fast flick of the wrist.
+
+<Figure wide caption={<><b>Noise and bias</b> (schematic, synthetic data). Solving the whole clip at once removes the frame-to-frame noise. It can't remove an error that's the same on every frame.</>}>
+  <JitterDiagram />
+</Figure>
+
+The fixes are smoothing filters or temporal models. I use both: a whole-clip optimisation with a smoothness term (stage 6), and a smoother picked against ground truth for the simulation.
+
+#### depth from one camera
+
+Two cameras a known distance apart (the baseline $B$) see the same point at slightly different positions in their images. That offset is the disparity $d$, and depth comes straight out of geometry:
+
+$$
+Z = \frac{f\,B}{d}
+$$
+
+With one camera, depth can't be recovered from geometry alone. A small hand close to the lens and a big hand far away project to the same pixels. Monocular hand models typically get the **articulation** right (the shape of the fingers) and the **placement** wrong (how far away the hand is).
+
+<Figure wide caption={<><b>The ambiguity.</b> Something with a known size, or a known surface, has to break the tie.</>}>
+  <DepthAmbiguity />
+</Figure>
+
+So I need a source of metric information:
+
+- **known hand size**: if I know how big the hand is, its size on screen gives its distance;
+- **scene geometry**: the table is a flat plane at a fixed height, and hands rest on it rather than inside it;
+- **a learned depth network**: useful, but it guesses, and on my clips its scale is off by 0.83× to 1.34× per clip.
+
+#### mm accuracy
+
+Mocap studios get sub-millimetre accuracy from dozens of cameras and markers. One RGB camera can't reach that through geometry. It can only get there by stacking priors, and each prior brings its own error. Right now the biggest error is distance along the camera's line of sight: the finger shapes are usually right, but the whole hand sits a few centimetres too far away.
+
+"mm accurate" has to name its alignment, because the same hand can be 8 mm or 120 mm off depending on what you subtract first:
+
+- **After full alignment (PA-MPJPE):** rotate, scale and shift the predicted hand onto the true one, then measure. This only scores finger shape. The pipeline is at 7 to 8 mm here already.
+- **In the world frame (W-MPJPE):** 100-frame segments, aligned on the first frame only, the protocol HaWoR and SLAHMR use. This is the one that matters for a robot, and the one I'd call "mm accurate" under about 10 mm. The best published number I found is HaWoR's 33 mm.
+- **The floor:** the mocap markers themselves are good to about 0.2 to 0.3 mm, but fitting a MANO hand to markers adds more than that. Nothing can be judged more accurate than its ground truth, so about 1 to 2 mm is the floor (my estimate).
+
+Hands are where "mm" can apply at all. Egocentric full-body methods are around 120 to 170 mm, because most of the body is never in view.
+
+<Todo kind="your notes">Is W-MPJPE under 10 mm the bar you want, or a camera-frame number?</Todo>
+
+## how i measured it
+
+### offline, on a rented GPU
+
+This is offline video processing. Nobody is waiting on the result in real time, so I don't care how long a clip takes. I care how close it gets to the truth. That choice is what lets the pipeline do things a live tracker can't: look at the whole clip before deciding any frame, run several big models one after another, and solve over all frames at once.
+
+The heavy models (SLAM, segmentation, 3D mesh generation, pose estimation, the vision-language model) need a GPU and run on a rented cloud GPU box. The rest (fitting, smoothing, the motion prior, the simulation) only needs a CPU; the same command runs it on the box or on my laptop. For reference: one 36-second clip through every stage took **93 minutes**, and 16 clips took about **8 hours**.
+
+<Todo kind="number">A cleaner speed number: seconds of compute per second of video, split GPU and CPU, and the $ per clip at the box's hourly rate.</Todo>
+
+### against ground truth
+
+My own clips have no ground truth, so I can only judge them by eye. For numbers I used datasets where people did tabletop tasks wearing a head camera while a mocap system recorded where every hand joint, body joint and object actually was. That gives RGB video plus the true 3D answer for each frame.
+
+That turns every design question into an experiment. Run the video through two versions of a stage, compare both against the truth, and keep the one with less error. Three rules kept it honest:
+
+- **Held-out clips.** Settings were shaped on 8 clips and then tested on 16 clips nothing was shaped on. Two of the four fixes that looked good on the first 8 didn't survive the 16.
+- **Score by frame class.** Every hand-frame is put in a class (seen, in view but missed, out of view, ghost) and the error is reported as share × error. A clip where the hands are in view 93% of the time looks great on average and says nothing about occlusion.
+- **The swap test.** Replace one stage with ground truth and rerun everything after it. How much the final error drops is what that stage costs. This is how I found that object pose, the stage that looked worst, was worth only 2 mm of hand error.
+
+<Figure wide caption={<><b>Evaluation loop.</b> The pipeline only ever sees the video. The truth is only used to score.</>}>
+  <EvalLoop />
+</Figure>
+
+### defining metrics
+
+#### jitter
+
+"No jitter" can't mean zero: real hands accelerate. So the definition I use is that **predicted motion is no jerkier than the ground-truth mocap, under the same formula, on the same clip**. Three formulas go by "jitter" in the literature, and they're not interchangeable:
+
+**Jitter (WHAM):** the third difference of joint positions (jerk), from the prediction alone:
+
+$$
+\text{Jitter} = \frac{1}{T}\sum_{t} \left\lVert x_{t+3} - 3x_{t+2} + 3x_{t+1} - x_{t} \right\rVert \cdot f_{ps}^{3}
+$$
+
+**Acceleration error:** the second difference of the prediction minus that of the truth. This is the one I report, in mm/frame², after a rigid fit per segment:
+
+$$
+\text{AccelErr} = \frac{1}{T}\sum_{t} \left\lVert (\hat{x}_{t-1} - 2\hat{x}_{t} + \hat{x}_{t+1}) - (x_{t-1} - 2x_{t} + x_{t+1}) \right\rVert
+$$
+
+**Jitter (ACE):** the mean second difference of the predicted joints, in mm/frame², with no truth needed.
+
+A low jitter with a high acceleration error means over-smoothing: fast motion lags behind. Reporting both catches it. For scale, on the HOT3D benchmark HaWoR reports 5.41 m/s² acceleration error and ACE-Ego-Hand reports 3.16 mm/frame² jitter.
+
+<Todo kind="video">Overlay with the calculated errors drawn on: per-frame acceleration error as a strip under the video, before and after the solve.</Todo>
+
+#### occlusion
+
+Report each stratum separately, never one averaged number:
+
+| stratum | definition |
+|---|---|
+| visible | on screen, 0 to 50% covered |
+| heavily occluded | on screen, 50 to 100% covered |
+| out of sight | outside the camera's view |
+
+Tasks that produce full occlusion, which a test set should contain:
+
+- reaching into a bag or a box
+- a hand behind or under an object (a towel, a lid)
+- the second hand out of view
+- hand over hand: assembly, tying, folding
+- tool use, where the tool covers the fingers
+
+#### depth against stereo
+
+The same frames are run two ways: my monocular pipeline, and a stereo pair triangulating the same joints. The comparison is reported in the **camera frame** (how far along the line of sight is the hand?) and the **world frame** (where is it in the room, once the camera's own motion is included?), since errors in the camera path add to the second.
+
+<Todo kind="not run yet">The stereo comparison needs HOT3D (it has paired cameras and labels out-of-view hands). It's parked until access. The nearest evidence I have is DexYCB: object pose with a real depth sensor is 9 mm off, with a learned depth network 98 mm.</Todo>
+
+#### worst conditions
+
+| condition | why it breaks ego video | dataset that tests it |
+|---|---|---|
+| out of frustum | no pixels | HOT3D, ARCTIC |
+| two hands interacting | hand-hand occlusion, left/right swaps | ARCTIC |
+| grasp, object contact | the object covers the fingers | HOT3D, ARCTIC, DexYCB (third-person) |
+| fast motion, motion blur | smeared pixels | BlurHand (synthetic blur, not egocentric) |
+| fast head motion | camera path error becomes hand error | HOT3D, HaWoR's camera error table |
+| low light | noise, less texture | no hand-pose dataset found |
+| unseen domain (kitchen, workshop) | train/test gap | HOI4D; EPIC-KITCHENS (no ground truth) |
+| long sequences | drift | none with ground truth beyond minutes |
+
+Markov's demo scenes make a good checklist for my own clips: a bag over the hand, thick rubber gloves, black gloves on snow, steam, a dim orange-lit console, overlapping hands, tool use. Low light, gloves and transparent or shiny objects have no benchmark I could find. Testing those needs my own clips with a reference: a stereo or depth camera mounted rigidly next to the main camera. That gives relative ground truth, not mocap-grade.
+
+### the test suite
+
+**Hands.** OakInk2 (head camera, hands, objects, action labels; my main set), ARCTIC (two-handed, articulated objects; the second dataset, nothing tuned on it), DexYCB (fixed cameras with a real depth sensor; used as a reference row and to check my metric code). My metric code reproduces HaWoR's published DexYCB number to within 0.06 mm, so the numbers below are on the same footing as the papers.
+
+**Body** (to put a forearm line in the overlay and a full human in the sim). OakInk2's and ARCTIC's body ground truth, as SMPL-X. The body model is SMPL-X, converted to MuJoCo with SMPLSim.
+
+**My own clips.** Recorded on an iPhone, handheld, each one proving one thing:
+
+| # | clip | proves | status |
+|---|---|---|---|
+| 1 | hand grabs an orange-juice bottle | the basic pipeline works | <Pill kind="met">run</Pill> judged by eye |
+| 2 | hand pulls an eraser out of a bag | it works under occlusion | <Pill kind="open">run</Pill> works by eye; hidden span still too short |
+| 3 | hand folds a towel | deformable objects are classified as such, and rendered cleanly in sim | <Pill kind="open">run</Pill> towel labelled by hand (auto-check failed); not in sim yet |
+| 4 | two cans held, hands cross over | contact and action labels stay with the right hand through a crossover | <Pill kind="open">not recorded</Pill> |
+| 5 | putting on a glove | dexterous perception works | <Pill kind="open">not recorded</Pill> |
+
+<Figure video="/media/oj-overlay.mp4" poster="/media/oj-overlay.jpg" caption={<><b>Clip 1, orange juice.</b> The simplest case: one hand, one rigid object, mostly in view.</>} />
+
+## the pipeline
+
+<Figure wide caption={<><b>The whole pipeline.</b> Orange needs the rented GPU; green needs only a CPU (the box's or my laptop's). Every stage has its own number against the datasets.</>}>
+  <PipelineDiagram />
+</Figure>
+
+It's built for a company training a robot foundation model, so each output has to earn its place:
+
+- **Hand mesh (MANO).** This is the action. A policy learns what the fingers did, and a hand mesh can be retargeted to a robot hand; 2D keypoints can't.
+- **Object mesh and 6D pose.** This is what the action changed. Without it a model sees a hand moving through empty air.
+- **Contact labels.** When force is on. That's where a demonstration splits into reach, grasp, move and release, and where a robot needs its controller to change.
+- **Action labels.** The language. A model that follows instructions needs "unscrews the lid" lined up with the frames where it happens.
+- **Seen versus inferred.** Every joint carries a flag, so whoever trains on this data can weigh or drop the guesses.
+- **MuJoCo scene.** A physics check. A hand that passes through the table, or an object that floats, shows up in sim even when the overlay looks fine.
+
+A rule I held to throughout: no tool is picked in advance. Every stage lists candidates, and the evaluation picks.
+
+### camera and world frame
+
+<IO
+  input={["egocentric video", "focal length"]}
+  output={["camera pose on every frame", "metric depth per frame", "gravity direction", "the table plane"]}
+/>
+
+Everything later is placed in a world frame, so first I need to know where the camera is on every frame, which way is down, and where the table is.
+
+#### camera path: DROID-SLAM
+
+I use the copy of DROID-SLAM bundled inside HaWoR. It tracks dense optical flow between frames and solves for every camera pose and per-pixel depth together (bundle adjustment). On its own, a single-camera SLAM knows the shape of the path but not its size, so HaWoR scales it with **Metric3D**, which predicts depth in metres from a single image.
+
+I compared it against two other camera-path methods on four clips chosen in advance (two easy, two hard). HaWoR's SLAM met the bar (path error under 30 mm, scale within 0.8 to 1.2) on 3 of 4, NVIDIA's ViPE on 1, Meta's VGGT on none: VGGT has no real-world scale at all. Across all 23 OakInk2 clips the path is 2 to 57 mm off after alignment (median 12 mm), with the scale in range on 18 of 23.
+
+#### the risk: SLAM assumes the world holds still
+
+It measures depth by watching a static scene shift as the camera moves. In this footage the hands are always moving and they fill a lot of the frame. The obvious fix is to mask out the hands and held objects before SLAM. I built that and it did fix the scale on the tuning clip (1.05). It also broke gravity: with the hands masked, half as many feature points survive to triangulate, and the table plane came out 13 to 20° tilted. So masked SLAM is **off by default**. On ARCTIC, where a large held object fills the view, scale is still the stage's biggest miss (in range on 4 of 15 clips). Swapping the SLAM doesn't fix that; the scale has to come from something of known size.
+
+#### focal length
+
+For my own clips it comes from the iPhone metadata: the ultra-wide lens, 14 mm-equivalent, which works out to about 518 px at 720p. I tried estimating it from the image instead (MoGe); it was 38% off on a dataset clip with known calibration, so I use the metadata.
+
+<Todo kind="check">Focal length on my own clips is unchecked against a measurement. A known right angle (the laptop deck's corner, in back-projected depth) would settle it.</Todo>
+
+#### gravity and the table
+
+Once I have the plane of the table, I have up, and I have the surface the objects rest on.
+
+<Figure wide caption={<><b>Gravity from the video alone.</b> No IMU, so "down" comes from the table.</>}>
+  <GravityPlane />
+</Figure>
+
+1. Track corner features with optical flow (KLT), and drop any inside hand boxes.
+2. Triangulate the tracks using the camera path, and keep the ones that are long enough.
+3. Fit a plane through those points with RANSAC.
+4. Build the world frame: z is the table's normal, x and y lie in the table.
+
+Why geometry and not a depth network for this: a single-image depth map tilts flat surfaces by a few degrees, while triangulation only uses how points move. The fit is within 3° of true up on 14 of 23 OakInk2 clips and 0.9° on the main test clip. GeoCalib, a learned gravity estimator, was 80° off and dropped. To catch the bad fits, the plane is fitted on each half of the clip separately; if the halves disagree by more than 5°, the clip is flagged and later stages don't lean on the table. That flag isn't scored on a set yet, and in an earlier pass it false-alarmed on the tuning clip (halves 15.6° apart on a fit that was 1.9° off), so treat it as a first try.
+
+In simulation the table is a fixed surface, so the table plane is all I need. The floor isn't visible from a tabletop view anyway.
+
+### hand tracking
+
+<IO
+  input={["video", "camera path and depth"]}
+  output={["MANO parameters per hand per frame", "21 2D keypoints with a confidence", "a visibility score", "left/right identity kept consistent", "an observed or inferred flag"]}
+/>
+
+#### per-frame 3D hands: HaWoR
+
+A transformer that takes hand crops and outputs MANO parameters directly (wrist pose, 15 finger joint rotations, hand shape), placed in the world with the camera path above. I compared it with MINT on OakInk2: level on finger shape (7.9 and 7.3 mm after alignment) and level on camera-frame error (83 and 81 mm). Both place the wrist about 6 cm too far. That depth error is the main thing the rest of this stage fights.
+
+#### hands it misses: Hands23
+
+A second hand detector. Where it sees a hand HaWoR dropped, the hand goes along the ray through Hands23's box, at the distance of the nearest frames that had one. That brought those frames from 210 mm to 52 to 234 mm. Wrists more than 0.9 m from the camera are dropped as out of reach, which removes half the ghost hands and no good frame.
+
+#### 2D keypoints: MediaPipe
+
+21 joints per hand in pixels, from a model independent of HaWoR. Its job is to correct HaWoR; a fit to HaWoR's own output can't. It finds 73.9% of in-view hands against HaWoR's detector at 89.4%.
+
+#### hand masks: SAM 2.1
+
+SAM 2.1, prompted with one box per hand and carried through the video.
+
+#### the global solve
+
+MANO is fitted over the whole clip at once, pulled by five terms:
+
+- **2D:** projected joints land on the MediaPipe keypoints.
+- **Outline:** the drawn hand mesh fills its SAM 2 mask and stays inside it. This is what sees the hand's size on screen, so it sets the distance.
+- **Anchor:** stay near HaWoR, which holds the hidden fingers.
+- **Smoothness:** low joint acceleration in world space.
+- **One shape per clip:** a hand can't change size between frames.
+
+<Figure wide caption={<><b>Fitting an outline to a mask</b> (schematic). The same fit places hands and objects; it's drawn here on the eraser, where the final overlap was 0.63 and the in-between numbers are illustrative. Render the mesh, compare it with the mask, adjust, repeat. A mesh drawn too small means it was placed too far away.</>}>
+  <OutlineFit />
+</Figure>
+
+The solve brought acceleration error from 16.9 to 1.2 mm/frame² over 23 clips without hurting the fastest 10% of frames. The outline term alone cut camera-frame error from 112 to 100 mm. Then a direct fix for depth: slide each hand along its ray until its projected size matches the spread of its 2D keypoints. On the 8 clips I built it on, seen-hand error went from 74 to 46 mm, with no clip worse. On the 16 held-out clips it went from 104 to 98 mm and was worse on 3. It helps, less than it first looked.
+
+#### left and right
+
+Identity has to hold, especially when hands cross. HaWoR tracks the hands rather than relabelling them every frame. I checked it directly: swapping left and right is worse on all 8 clips (185 to 340 mm against 35 to 114), so it isn't HaWoR's assignment that fails. On my handheld clips there's a different problem: the hand holding the phone is never in view. A hand seen on under 15% of frames, while the other is seen twice as often, is treated as the camera hand and parked at the camera.
+
+<Callout label="limit">
+Still no objective depth. A large hand far away looks the same as a small hand close up, and the hand's size is assumed rather than measured. Seen hands on the held-out clips still sit 5 to 20% too far.
+</Callout>
+
+### object tracking
+
+<IO
+  input={["video", "camera path and depth", "hand masks"]}
+  output={["a mask track per object", "a mesh per rigid object", "6D pose on every frame", "support surfaces"]}
+/>
+
+Every frame has masks of everything. The job is to work out which ones are objects the hands use, build each one's shape, and place it on every frame, including frames where it's hidden. When it's hidden, I know which object it is and where it should be from the frames on either side and from what it's attached to.
+
+#### which objects are handled: Hands23 + SAM 2
+
+Hands23 says, per hand, whether it's holding something, with a box and mask of the touched object. That mask prompts SAM 2.1, which carries it forwards and backwards through the clip. Each detection nothing explains starts a new object.
+
+This was the first stage the end-to-end run exposed. On the first clip it found 1 of 3 handled objects and returned the cutting mat and a hand-and-arm blob as "objects". Those false masks hid 47% of the image from SLAM, which wrecked the camera path (scale 0.92 → 0.58), and gave the contact step surfaces to push hands off. A size cap (tracks over 8% of the image are surfaces, not objects), together with switching the contact push off, took the final error on that clip from 118 to 72 mm.
+
+#### rigid or deformable
+
+A towel or a bag gets no mesh and no pose. It keeps its mask and the depth surface under it, and serves as an occluder: somewhere a hidden hand or object can be. I tried classifying automatically from how the masked depth changes shape over time. It failed, and the failure is interesting: rigid objects turned in the hand show the camera different sides through noisy depth, which looks exactly like a change in shape. From one camera, "seen from another side" and "changed shape" can't be told apart unless the full shape is known. For now the label decides.
+
+<Figure video="/media/towel-overlay.mp4" poster="/media/towel-overlay.jpg" caption={<><b>Clip 3, towel.</b> The towel is deformable, so only the hand is tracked; the towel is an occluder the hand can hide under.</>} />
+
+#### shape: SAM 3D Objects
+
+One image plus a mask, plus my depth as a point map, gives a full 3D mesh, including the back the camera never saw. Which frame it's made from matters more than anything else. Twice a mesh came out 2.6 and 4.55 times too big, and both times it was the frame choice: the largest mask was the frame where SAM 2's track had leaked onto the mat or a second object. It now uses a clean, hand-free frame from the object's longest sighting. On the 8 shaped-on clips all 13 matched objects come out at 0.96 to 1.38 of true size; on the 16 held-out clips, 0.65 to 1.93.
+
+#### pose: MegaPose to start, then follow points
+
+MegaPose renders the mesh at many poses and keeps the one that matches the image. Run fresh on every frame it shakes, so it's used once to start. After that, corner points inside the object's mask are pinned to the mesh and followed with optical flow, forwards and backwards; each frame's pose is the one that puts those mesh points back on their pixels. That halved the frame-to-frame shake (11.7 → 5.6 px). Then one solve per object over the whole clip fits size and path to the SAM 2 mask, ignoring pixels under a hand, keeps a resting object on the table, and lets a carried object turn with the hand holding it.
+
+#### when the depth lies: the test tube
+
+A glass tube gives no usable depth (the network reads straight through it; 2.22× too far). So I stopped measuring the tube and measured what it's attached to. In the rack, it's pinned upright in a rack slot. In the hand, its distance comes from the hand holding it (1.13× of true). On that clip (one clip; it's what the fix was built on) the tube went from a pose on 568 to 1,029 of 1,031 frames, and its centre error from 367 to 93 mm.
+
+The point tracker, the glass-object handling and everything in the next section past the prior are still marked Proposed: built and measured on the clips named, not yet part of the default run.
+
+<Callout label="limit">
+Object pose misses its bar on every benchmark clip: about 150 mm median centre error (MegaPose on generated meshes, colour only). For contrast, on DexYCB with a real depth sensor and the true mesh, FoundationPose is 9 mm off, so most of the gap is depth and mesh, not the pose step. For the hand number it matters less than it looks: the swap test puts it at 2 mm.
+</Callout>
+
+### hidden hands: the motion prior
+
+<IO
+  input={["seen hands", "camera path", "object paths", "masks of occluders"]}
+  output={["a hand pose on every unseen frame, flagged as inferred"]}
+/>
+
+This is where most of the error lives. In the first sweep, hands out of view were 22% of hand-frames but 80 mm of the 166 mm total.
+
+#### a learned prior
+
+A small diffusion model over wrist and finger motion, conditioned on the head path and the object paths. It fills the gap between the last and next seen frame. I first trained it on ARCTIC only; it worked first time on an OakInk2 clip it had never seen (367 → 172 mm on empty-hand unseen frames). Retrained on OakInk2's annotations (626 sequences, with the test ones held out) plus ARCTIC: 395 → 153 mm on the 8 clips, and on the 16 held-out clips 286 → 164 mm, better on 15 of 16. It's the one fix that carried over cleanly, and the one that was trained on other data rather than tuned on these clips.
+
+#### tried and dropped: a grasp lock
+
+I also tried a grasp lock: if the hand is holding an object when it disappears, carry the hand along with the object. On the benchmark clips that was worse (760 to 1,010 mm off out of view), because a hand that leaves the image there is empty. The lock now only applies while the hand is hidden in view (in a bag), never out of it.
+
+#### absence is evidence
+
+Every detector looked at those pixels and found no hand. So an inferred hand is only allowed where something could hide it: behind a surface in the depth map, inside an occluder's mask, at least 3.5 cm above the table. Otherwise it goes just outside the picture.
+
+#### the forearm places the hand
+
+When the hand is in the bag, the forearm usually isn't. SAM 2 tracks hand and forearm as one object, and the forearm is lifted to a 3D line; where it ends inside the bag, that's where the wrist has to be. The prior runs through the trusted sightings and these forearm keyframes, with speed limits, and is eased onto the sightings at each end. On the bag clip (the only one it has run on), the wrist's jump where a seen frame meets a filled one went from 162 to 16 mm (median).
+
+<Figure video="/media/bag-overlay.mp4" poster="/media/bag-overlay.jpg" caption={<><b>Clip 2, eraser in a bag, before the forearm keys.</b> Compare with the video at the top: here the filled hand jumps where it meets a seen frame.</>} />
+
+#### hidden grasp
+
+For the bag clip: one path from the last good sighting outside the bag, to the pose that holds the resting eraser, to the pose that holds it where it's first seen coming out. The grasp is placed while the eraser is unseen, because a grasp inside a stretch where the eraser is visible contradicts the image.
+
+<Callout label="limit">
+The grasp's timing is a choice (60% of the hidden span), and the thresholds (3.5 cm cover, 15% camera-hand share) were set on my three clips. Detections through the translucent bag still cut the hidden stretch short.
+</Callout>
+
+### action and contact labels
+
+<IO
+  input={["hands", "objects and their poses", "video"]}
+  output={["per hand: contact segments with grasp and release events and which object", "per hand: action segments named in open vocabulary"]}
+/>
+
+Truth for this comes from OakInk2's action annotations: per segment, per hand, a primitive (69 names, like `hold` or `pull_out_drawer`) and a sentence. One thing the truth showed straight away is that **actions can't come from contact alone**: on the tuning clip the right hand holds the tube holder without a break for 700 frames while its action changes four times (hold, shake, heat, place).
+
+#### contact: Hands23, else fingertip distance
+
+Hands23 decides contact where it saw the hand; otherwise a fingertip within 10 mm of the object mesh counts. On the 16 clips Hands23 scores a frame F1 of 0.73 (median) against 0.22 for the fingertip distance, which inherits object poses that are 0.2 to 0.7 m off. Its weakness is timing: it starts contact tens of frames early, and it counts a hand resting on the table.
+
+#### actions: a vision-language model
+
+A vision-language model (Qwen3-VL 8B, open weights) over the clip at 2 frames per second, each frame preceded by its timestamp, asked for per-hand segments with a verb, an object and a sentence. It's never given the dataset's action names. Boundaries: segment F1 0.50 at 25% overlap (bar 0.6, met on 5 of 16). Names: 0.35 (against a ceiling of 0.74). It misreads lab objects: the test-tube holder becomes "a wooden hammer", and heating the tube becomes "hits the glass bottle". Drawing the hand boxes on the frames, which I expected to help, made boundaries worse.
+
+<Todo kind="video">Clip 4, two cans with a hand crossover, to show contact and action labels staying with the right hand.</Todo>
+
+### retarget in sim
+
+<IO
+  input={["hands", "objects and their meshes", "world frame and table"]}
+  output={["a MuJoCo model per clip, a pose per frame", "a video: source, sim through the head camera, sim from outside"]}
+/>
+
+#### hands first
+
+A body tree per hand with a ball joint at each MANO joint. MANO's joint frames start aligned with the hand, so the clip's finger rotations go straight into the joints. Playback fingertips land 0.5 mm (median) from the clip's.
+
+#### then a human fitted to the hands
+
+SMPL-X, with its shape fitted to the clip's bone lengths, moved by inverse kinematics so its wrists land on the hands. The hands are never moved to meet the arms. That took five rounds, each driven by something that looked wrong and then measured against the body truth (see the notebook below). Where it ended up: the person stands still, legs straight, and only the neck, head and arms move. A head camera says nothing about legs, so the solver shouldn't move them. Fewer free joints fitted the true body better: knees 186 → 128 mm, pelvis 138 → 106 mm.
+
+#### objects
+
+Objects become a box if their points lie on the smallest box around them, otherwise a closed mesh with convex pieces for collision.
+
+#### a smoother picked by truth
+
+Where a seen stretch meets a filled one, the clip's hands can jump up to 914 mm in one frame. A robust smoother bridges those jumps; its strength was picked by error against truth (better up to a point, flat, then worse), not by how calm the video looked.
+
+<Todo kind="video">Sim playback of one of my own clips (the runs so far are on benchmark clips; my handheld clips have no head mount, so no body yet).</Todo>
+
+<Callout label="not built yet">
+Physics. Playback is kinematic: the sim follows the poses. The next step is a tracker that drives the simulated hand to follow the reference and actually move the objects. Hands currently sit 10 to 12 mm inside the objects they hold, which a physics tracker would have to resolve.
+</Callout>
+
+## where it stands
+
+End to end on OakInk2, no ground truth after the first frame's prompts:
+
+| run | clips | mean hand-joint error (median clip) |
+|---|---|---|
+| HaWoR as released | 23 | 290 mm (pooled over all hand-frames) |
+| first chain, hands only | 23 | 195 mm (same measure) |
+| first full chain, every stage | 1 (tuning clip) | 118 → 78 mm after fixes |
+| sweep 1 | 8 | 166 mm |
+| after two fixes | 8 | 156 mm |
+| sweep 3, nothing tuned on these | 16 | **124 mm** (47 to 170) |
+
+Where the error goes, on the 16 held-out clips (median of each part's share; medians don't add up to the total): seen hands 56 mm, hands out of view 40 mm, hands in view but missed 7 mm, ghost hands 1 mm. The two biggest pieces are the two problems from the start of this post: depth along the line of sight, and occlusion.
+
+## notebook
+
+What I noticed, what it broke, what I changed, and how much it moved. Newest first. My own words are in quotes. Clips marked OakInk2 or DexYCB are benchmark footage; the rest are mine.
+
+<Entry date="7 dec" title="the hidden hand jumps when it comes back into view">
+
+> "between frames the real hand (blue) and the motion model hand jump. the motion model needs limits... track the forearm and the visible arm. u can extend the forearm to map the hand"
+
+**Observed:** on the bag clip the wrist jumped 162 mm (median, 582 max) where a seen frame met a filled one. 77 of 78 jumps were next to a frame my free-space rule had moved. Many "sightings" were also wrong, including one that was a person on the monitor behind the desk. **Changed:** a sighting only counts in a run of 3+ frames with a hand mask near its wrist; SAM 2 tracks the forearm into the bag, and its end gives keyframes; speed limits and an 8-frame ease. **Result:** edge jump 162 → 16 mm median, 582 → 123 mm max. Cost: 205 of 371 filled frames would now be visible, mostly right next to a sighting.
+
+<Figure wide video="/media/nb/forearm.mp4" poster="/media/nb/forearm.jpg" caption={<><b>Left: before. Right: after.</b> Around 6 s the filled hand on the left floats below the bag; on the right it sits where the forearm goes in. Still wrong near 8 s, where the arm track is lost under the blurred plastic.</>} />
+
+</Entry>
+
+<Entry date="7 dec" title="the eraser's points don't sit on the eraser">
+
+**Observed:** the drawn eraser didn't line up with the eraser. Two causes: its mesh was built from a frame where the track had leaked onto the bag (so SAM 3D meshed a piece of bag), and a later step overwrote the fitted rotation with "hand × grip". **Changed:** mesh frame from the object's longest sighting; a carried object follows the hand's whole turn, not just its twist about vertical. **Result:** overlap of the drawn outline with the mask 0.34 → 0.63 median, share of frames above 0.5 from 0.04 to 0.77. Building a model from all frames instead of one gave no gain (0.58 to 0.59).
+
+<Figure wide src="/media/bag-sheet.jpg" alt="Twelve frames of the bag clip with the eraser and hand drawn on" caption={<><b>Bag clip, frames 200 to 520.</b> Cyan points: the eraser where it's seen. Magenta: where it's inferred, resting in the bag or carried hidden. Pink hand: the hidden-grasp path.</>} />
+
+</Entry>
+
+<Entry date="7 dec" title="a second hand floating next to the bottle">
+
+**Observed:** on the orange-juice clip, the motion prior drew a hand floating beside the bottle: the hand holding the phone. The prior was trained on head-camera footage, where both hands work on the table. **Changed:** a hand nobody saw must be where the image could hide it, and on a handheld clip the rarely seen hand is the camera hand. **Result:** on the towel clip, 246 filled hand-frames would have been visible on bare table; after the rule they're under the towel or out of the picture.
+
+<Figure wide src="/media/towel-sheet.jpg" alt="Fifteen frames of the towel clip with the hand drawn on" caption={<><b>Towel clip after the rule.</b> Where the real hand is out of the picture, the filled hand is too; under the folded towel it stays hidden behind it.</>} />
+
+</Entry>
+
+<Entry date="7 dec" title="the simulated human">
+
+> "it looks like a glob" · "at the end of the video the human starts tweaking out" · "a human doesn't do that; the hands should just go out of frame or rest on the hip" · "bro what is this" · "it should be standing straight... only control the motion of the arms"
+
+**Observed and changed, one at a time:** the glob was the shape fit (all ten shape values at 4 to 9 standard deviations), so only two are fitted now. The tweaking was the hands jumping up to 914 mm in a frame, then the head flipping between equal IK answers, so: a robust smoother and an acceleration term. The arms-out pose turned out to be real: it's the dataset's calibration T-pose, and resting at the hip was the worst option measured (690 to 910 mm off). The twisted torso was real, fixed with a rule read off 24 clips: the torso faces within 30° of where the camera points. **Result:** standing still with only arms moving scored better on every clip: knees 186 → 128 mm, pelvis 138 → 106 mm.
+
+<Figure wide video="/media/nb/sim-playback.mp4" poster="/media/nb/sim-playback.jpg" caption={<><b>Kinematic playback in MuJoCo</b> (OakInk2 clip). Left: the source. Middle: the sim through the head camera. Right: the sim from outside.</>} />
+
+<Figure src="/media/nb/true-body-tpose.jpg" alt="The true body from the dataset in a T-pose" caption={<><b>Why the arms go out at the end.</b> The dataset's true body at the start and end of every clip: a calibration T-pose. The "impossible" pose was what the subject did.</>} />
+
+</Entry>
+
+<Entry date="6 dec" title="the glass tube was drawn far too small">
+
+**Observed:** the tube in the rack was placed 1.8 to 3.1× too far, because its mask is a thin sliver and the depth network reads through glass. I first tried boosting contrast so SAM 2 could see the glass: it helped one stage's own score and made the end result worse (135 mm against 93). **Changed:** seed SAM 2 on the tube's first sighting, and take its position from what it's attached to (rack slot, holding hand). **Result:** pose on 1,029 of 1,031 frames (was 568), centre error 367 → 93 mm.
+
+<Figure wide video="/media/nb/tube.mp4" poster="/media/nb/tube.jpg" caption={<><b>Left: before the glass fixes. Right: after</b> (OakInk2 clip). Watch the tube in the rack at the start and end, and in the hand in between.</>} />
+
+</Entry>
+
+<Entry date="6 dec" title="looking at the world frame in 3D">
+
+**Observed:** the overlay can't show whether the world frame is right, because it redraws everything through the same camera that made it. **Changed:** every depth map lifted into the world and merged, with the camera path, the table plane and the truth drawn in. **Result:** the camera was fine (9 mm, scale 1.03, up 3.7° off), but the side view showed a second table sheet under the first. 50 frames had no tracked points, so their depth scale was copied from a neighbour, and the copy switched halfway. Filling those frames from the table plane: object surface error there 8.5% → 2.6%, object centres 159 → 109 mm.
+
+<Figure wide video="/media/nb/world-3d.mp4" poster="/media/nb/world-3d.jpg" caption={<><b>The world frame in 3D</b> (OakInk2 clip). Red: estimated camera and its path; grey: truth. Bright points: this frame's depth; dim: the whole clip merged. The grid is the fitted table.</>} />
+
+</Entry>
+
+<Entry date="5 dec" title="the objects shake">
+
+**Observed:** in the overlays the objects jitter, even ones lying still. **Measured first:** a still object moved 46 mm per step on the worst tenth of steps; the camera path alone accounted for 4. The pose estimator made a fresh guess every 5th frame, and look-alike guesses differ in 3D. **Changed:** follow points on the object with optical flow and solve the pose from them; lighten the smoothing that had been pulling steady poses off the pixels. **Result:** image step 11.7 → 5.6 px on 14 clips. On 7 frozen clips, smaller: 11.9 → 8.0 px.
+
+<Figure wide video="/media/nb/objects-shake.mp4" poster="/media/nb/objects-shake.jpg" caption={<><b>Left: before. Right: after</b> (OakInk2 clip). Cyan points are the object meshes at their estimated poses.</>} />
+
+</Entry>
+
+<Entry date="5 dec" title="sixteen clips nothing was tuned on">
+
+**Observed:** four fixes looked good on 8 clips. On 16 new clips, one held and two didn't. The prior (trained on other data) held: 286 → 164 mm. The depth fix shrank from 74 → 46 to 104 → 98 mm. **Lesson:** a fix that meets its bar on the clips it was shaped on is a hypothesis.
+
+</Entry>
+
+<Entry date="5 dec" title="the stage that looks worst is not the one that costs most">
+
+**Observed:** object pose missed its bar on every clip and was first on my fix list. **Measured:** with the dataset's true object poses swapped in, the final hand error moved from 166 to 164 mm. Hands out of view were 80 mm of it. **Changed:** the fix order. Depth from hand size and placing missed hands from a second detector took the mean from 182 to 140 mm.
+
+</Entry>
+
+<Entry date="4 dec" title="one stage broke three others">
+
+**Observed:** the first full run, 20 steps on one clip, 93 minutes, 118 mm. The object finder returned the cutting mat as a handled object. That hid half the image from SLAM, made the camera path worse, and gave the contact step a surface to push hands off. **Changed:** a size cap on object tracks, contact push off. **Result:** 118 → 72 mm. Then masked SLAM turned out to tilt gravity 13 to 20°, so it went off too (78 mm, gravity 0.9°).
+
+<Figure wide src="/media/nb/first-full-pass.jpg" alt="Four frames of the first full pass" caption={<><b>The first full pass</b> (OakInk2 clip). Green hands are seen, magenta filled by the prior, cyan points are object meshes, blue lines are SAM 2 masks. The big blue outline is the cutting mat, returned as a "handled object".</>} />
+
+</Entry>
+
+<Entry date="3 dec" title="the drawn hand was too small">
+
+**Observed:** fingertips and finger edges showed past the mesh in the overlay. Across 24 clips the hand was placed about 15% too far, so it drew about 9% small. Four fixes that only used 2D keypoints all left it at 0.91 to 0.92 of the right size: keypoints don't measure hand size. **Changed:** SAM 2 masks of each hand, and a term that pulls the drawn mesh to fill its mask. **Result:** on the tuning clip, size on screen 0.93 → 1.00, camera-frame error 84 → 57 mm; across the 23 other clips, 112 → 100 mm, about a third of the gap.
+
+<Figure wide src="/media/nb/sam2-hand-masks.jpg" alt="SAM 2 hand masks on six frames" caption={<><b>SAM 2 hand masks</b> on six frames of the tuning clip (OakInk2).</>} />
+
+<Figure wide src="/media/nb/stage6-outline-before-after.jpg" alt="HaWoR, stage 6 before, stage 6 with the outline term" caption={<><b>Left to right: HaWoR, the solve before, the solve with the outline term</b> (OakInk2, frame 120). An outline still can't tell a bigger hand farther away from a smaller one nearer.</>} />
+
+</Entry>
+
+<Entry date="3 dec" title="object pose works when the depth is right">
+
+**Question:** how much of the object pose survives when the depth is estimated instead of measured? **Measured** (true meshes and masks, only the depth changes), median object error on DexYCB: true depth 4 mm, a real depth sensor 9 mm, Metric3D 98 mm, no depth at all 26 mm. **Lesson:** the pose network isn't the weak part, the depth is, and a wrong depth image is worse than none. Even with a sensor, an object lifted by the hand is lost on most tracks.
+
+<Figure wide src="/media/nb/dexycb-true-vs-sensor-depth.jpg" alt="DexYCB object poses with perfect depth and with sensor depth" caption={<><b>Top: perfect depth. Bottom: a real depth sensor</b> (DexYCB, CC BY-NC 4.0; frames 0, 30, 60). With sensor depth, the box's estimate stays on the table while the hand carries the box away.</>} />
+
+</Entry>
+
+
+## what's next
+
+- **Depth on seen hands**, the biggest piece left: measure the hand once (a photo against a ruler) instead of assuming its size, and check a depth network against it.
+- **Physics in MuJoCo**: a tracker that has to actually move the objects.
+- **The missing clips**: two-hand crossover and gloves.
+- **HOT3D**, for the stereo comparison and out-of-view hands labelled by mocap.
+- **Naming actions**: crops of the found objects, or a larger model.
+
+## bibliography
+
+<div className="refs">
+
+#### the prompt
+
+- Markov Robotics, *X-Ray*, announcement thread on X, 27 Nov 2026. [x.com](https://x.com/markovrobotics/status/2126389768267419793)
+
+#### hands
+
+- Zhang et al., *HaWoR: World-Space Hand Motion Reconstruction from Egocentric Videos*, CVPR 2025. [arXiv](https://arxiv.org/abs/2501.02973) · [project](https://hawor-project.github.io)
+- Zhu et al., *MINT: A Unified Model for World-Space Camera and Hand Motion Estimation from Scalable Egocentric Pipeline Supervision*. [arXiv](https://arxiv.org/abs/2609.04958)
+- *ACE-Ego-Hand: Repurposing Video Diffusion Models for Occlusion-Robust Egocentric 3D Hand Motion Recovery*. [arXiv](https://arxiv.org/abs/2608.20308) · [code](https://github.com/ggxxii/ACE-Ego-Hand)
+- *WHOLE*. [arXiv](https://arxiv.org/abs/2602.22209)
+- Cheng et al., *Towards a Richer 2D Understanding of Hands at Scale* (Hands23), NeurIPS 2023. [paper](https://papers.nips.cc/paper_files/paper/2023/hash/612a7948f3294a02a63d970566ca8536-Abstract-Conference.html)
+- Zhang et al., *MediaPipe Hands: On-device Real-time Hand Tracking*, CVPR Workshops 2020. [arXiv](https://arxiv.org/abs/2006.10214)
+- Romero et al., *Embodied Hands: Modeling and Capturing Hands and Bodies Together* (MANO), SIGGRAPH Asia 2017. [arXiv](https://arxiv.org/abs/2201.02610)
+
+#### camera, depth and gravity
+
+- Teed and Deng, *DROID-SLAM: Deep Visual SLAM for Monocular, Stereo, and RGB-D Cameras*. [arXiv](https://arxiv.org/abs/2108.10869)
+- Yin et al., *Metric3D*, ICCV 2023. [arXiv](https://arxiv.org/abs/2307.10984) · Hu et al., *Metric3D v2*, TPAMI 2024. [arXiv](https://arxiv.org/abs/2404.15506)
+- Huang et al., *ViPE: Video Pose Engine for 3D Geometric Perception*. [arXiv](https://arxiv.org/abs/2508.10934)
+- Wang et al., *VGGT: Visual Geometry Grounded Transformer*, CVPR 2025. [arXiv](https://arxiv.org/abs/2503.11651)
+- Wang et al., *MoGe*. [arXiv](https://arxiv.org/abs/2410.19115) · *MoGe-2*. [arXiv](https://arxiv.org/abs/2507.02546)
+- Veicht et al., *GeoCalib: Learning Single-image Calibration with Geometric Optimization*, ECCV 2024. [arXiv](https://arxiv.org/abs/2409.06704)
+
+#### objects
+
+- Ravi et al., *SAM 2: Segment Anything in Images and Videos*. [arXiv](https://arxiv.org/abs/2408.00714)
+- SAM 3D Team, *SAM 3D: 3Dfy Anything in Images* (SAM 3D Objects). [arXiv](https://arxiv.org/abs/2511.16624) · [project](https://ai.meta.com/sam3d/)
+- Labbé et al., *MegaPose: 6D Pose Estimation of Novel Objects via Render & Compare*, CoRL 2022. [arXiv](https://arxiv.org/abs/2212.06870)
+- Wen et al., *FoundationPose: Unified 6D Pose Estimation and Tracking of Novel Objects*. [arXiv](https://arxiv.org/abs/2312.08344)
+
+#### labels
+
+- Bai et al., *Qwen3-VL Technical Report*. [arXiv](https://arxiv.org/abs/2511.21631)
+
+#### body, metrics and simulation
+
+- Shin et al., *WHAM: Reconstructing World-grounded Humans with Accurate 3D Motion* (jitter and acceleration-error code). [arXiv](https://arxiv.org/abs/2312.07531) · [code](https://github.com/yohanshin/WHAM)
+- Wei et al., *Natural Human Motion Recovery by Aligning High-Order Temporal Dynamics from Monocular Videos*, CVPR 2026. [arXiv](https://arxiv.org/abs/2605.26879)
+- *Estimating Body and Hand Motion in an Ego-sensed World* (EgoAllo). [arXiv](https://arxiv.org/abs/2410.03665)
+- Pavlakos et al., *Expressive Body Capture: 3D Hands, Face, and Body from a Single Image* (SMPL-X), CVPR 2019. [arXiv](https://arxiv.org/abs/1904.05866)
+- Luo, *SMPLSim*. [code](https://github.com/ZhengyiLuo/SMPLSim)
+- Todorov et al., *MuJoCo: A physics engine for model-based control*, IROS 2012. [paper](https://doi.org/10.1109/IROS.2012.6386109) · [mujoco.org](https://mujoco.org)
+
+#### datasets
+
+- Zhan et al., *OakInk2: A Dataset of Bimanual Hands-Object Manipulation in Complex Task Completion*, CVPR 2024. [arXiv](https://arxiv.org/abs/2403.19417)
+- Fan et al., *ARCTIC: A Dataset for Dexterous Bimanual Hand-Object Manipulation*, CVPR 2023. [arXiv](https://arxiv.org/abs/2204.13662)
+- Chao et al., *DexYCB: A Benchmark for Capturing Hand Grasping of Objects*, CVPR 2021. [arXiv](https://arxiv.org/abs/2104.04631)
+- Banerjee et al., *HOT3D: Hand and Object Tracking in 3D from Egocentric Multi-View Videos*, CVPR 2025. [arXiv](https://arxiv.org/abs/2411.19167)
+- Grauman et al., *Ego-Exo4D: Understanding Skilled Human Activity from First- and Third-Person Perspectives*, CVPR 2024. [arXiv](https://arxiv.org/abs/2311.18259)
+- Oh et al., *Recovering 3D Hand Mesh Sequence from a Single Blurry Image: A New Dataset and Temporal Unfolding* (BlurHand), CVPR 2023. [arXiv](https://arxiv.org/abs/2303.15417)
+- *HOI4D*. [project](https://hoi4d.github.io/)
+
+</div>
