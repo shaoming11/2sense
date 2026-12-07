@@ -1,6 +1,6 @@
 """Row L.2: action segments per hand from a vision-language model over the clip. PROPOSED. Runs on the box.
 
-    $XRAY_FS/envs/vlm/bin/python box/components/vlm/label_actions.py <clip folder>
+    $XRAY_FS/envs/vlm/bin/python box/components/vlm/label_actions.py <clip folder> [<clip folder> ...]
         [--model Qwen/Qwen3-VL-4B-Instruct] [--fps 2] [--max_side 448] [--window 60] [--overlap 10]
         [--no_tags] [--out action_segments.json]
 
@@ -83,7 +83,7 @@ def parse(text):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("clip")
+    ap = argparse.ArgumentParser(); ap.add_argument("clips", nargs="+", help="one or more clip folders; the model loads once")
     ap.add_argument("--model", default="Qwen/Qwen3-VL-4B-Instruct"); ap.add_argument("--fps", type=float, default=2.0)
     ap.add_argument("--max_side", type=int, default=448); ap.add_argument("--window", type=float, default=60.0)
     ap.add_argument("--overlap", type=float, default=10.0); ap.add_argument("--no_tags", action="store_true")
@@ -93,36 +93,38 @@ def main():
     from transformers import AutoProcessor, Qwen3VLForConditionalGeneration
     proc = AutoProcessor.from_pretrained(a.model)                  # first: it fails fast on a missing library
     model = Qwen3VLForConditionalGeneration.from_pretrained(a.model, torch_dtype=torch.bfloat16, device_map="cuda", attn_implementation="sdpa")
-    F, vfps, T = frames(a.clip, a.fps, a.max_side, not a.no_tags); dur = T / vfps
-    starts = [0.0] if dur <= a.window else list(np.arange(0, max(dur - a.overlap, 1e-6), a.window - a.overlap))
-    actions, raw = [], []
-    for w0 in starts:
-        w1 = min(w0 + a.window, dur); sub = [f for f in F if w0 <= f[1] <= w1]
-        content = []
-        for _, ts, im in sub:
-            content += [{"type": "text", "text": "t=%.1fs" % ts}, {"type": "image", "image": im}]
-        content.append({"type": "text", "text": PROMPT.format(tags="" if a.no_tags else TAGS)})
-        inp = proc.apply_chat_template([{"role": "user", "content": content}], tokenize=True, add_generation_prompt=True,
-                                       return_dict=True, return_tensors="pt").to(model.device)
-        with torch.no_grad():
-            gen = model.generate(**inp, max_new_tokens=a.max_new_tokens, do_sample=False)
-        text = proc.batch_decode(gen[:, inp["input_ids"].shape[1]:], skip_special_tokens=True)[0]
-        raw.append(dict(window=[float(w0), float(w1)], n_frames=len(sub), n_tokens=int(inp["input_ids"].shape[1]), text=text))
-        lo = w0 + (a.overlap / 2 if w0 > 0 else 0); hi = w1 - (a.overlap / 2 if w1 < dur else 0)
-        for s in parse(text):
-            try:
-                st, en = float(s["start"]), float(s["end"]); hand = str(s["hand"]).lower()
-            except (KeyError, TypeError, ValueError):
-                continue
-            if hand not in ("left", "right") or en < st or not lo <= (st + en) / 2 <= hi:
-                continue
-            actions.append(dict(hand=hand, start=int(max(0, round(st * vfps))), end=int(min(T - 1, round(en * vfps))), start_s=st, end_s=en,
-                                verb=str(s.get("verb", "")), object=str(s.get("object", "")), desc=str(s.get("desc", ""))))
-        print("window %.0f-%.0f s: %d frames, %d tokens, %d segments kept" % (w0, w1, len(sub), raw[-1]["n_tokens"], len(parse(text))), flush=True)
-    actions.sort(key=lambda s: (s["start"], s["hand"]))
-    json.dump(dict(model=a.model, fps=a.fps, tags=not a.no_tags, actions=actions, raw=raw, seconds=time.time() - t0),
-              open(os.path.join(a.clip, a.out), "w"), indent=1)
-    print("%d segments (L %d, R %d), %.0f s" % (len(actions), sum(s["hand"] == "left" for s in actions), sum(s["hand"] == "right" for s in actions), time.time() - t0))
+    for clip in a.clips:
+        t1 = time.time()
+        F, vfps, T = frames(clip, a.fps, a.max_side, not a.no_tags); dur = T / vfps
+        starts = [0.0] if dur <= a.window else list(np.arange(0, max(dur - a.overlap, 1e-6), a.window - a.overlap))
+        actions, raw = [], []
+        for w0 in starts:
+            w1 = min(w0 + a.window, dur); sub = [f for f in F if w0 <= f[1] <= w1]
+            content = []
+            for _, ts, im in sub:
+                content += [{"type": "text", "text": "t=%.1fs" % ts}, {"type": "image", "image": im}]
+            content.append({"type": "text", "text": PROMPT.format(tags="" if a.no_tags else TAGS)})
+            inp = proc.apply_chat_template([{"role": "user", "content": content}], tokenize=True, add_generation_prompt=True,
+                                           return_dict=True, return_tensors="pt").to(model.device)
+            with torch.no_grad():
+                gen = model.generate(**inp, max_new_tokens=a.max_new_tokens, do_sample=False)
+            text = proc.batch_decode(gen[:, inp["input_ids"].shape[1]:], skip_special_tokens=True)[0]
+            raw.append(dict(window=[float(w0), float(w1)], n_frames=len(sub), n_tokens=int(inp["input_ids"].shape[1]), text=text))
+            lo = w0 + (a.overlap / 2 if w0 > 0 else 0); hi = w1 - (a.overlap / 2 if w1 < dur else 0)
+            for s in parse(text):
+                try:
+                    st, en = float(s["start"]), float(s["end"]); hand = str(s["hand"]).lower()
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if hand not in ("left", "right") or en < st or not lo <= (st + en) / 2 <= hi:
+                    continue
+                actions.append(dict(hand=hand, start=int(max(0, round(st * vfps))), end=int(min(T - 1, round(en * vfps))), start_s=st, end_s=en,
+                                    verb=str(s.get("verb", "")), object=str(s.get("object", "")), desc=str(s.get("desc", ""))))
+            print("window %.0f-%.0f s: %d frames, %d tokens, %d segments kept" % (w0, w1, len(sub), raw[-1]["n_tokens"], len(parse(text))), flush=True)
+        actions.sort(key=lambda s: (s["start"], s["hand"]))
+        json.dump(dict(model=a.model, fps=a.fps, tags=not a.no_tags, actions=actions, raw=raw, seconds=time.time() - t1),
+                  open(os.path.join(clip, a.out), "w"), indent=1)
+        print("%d segments (L %d, R %d), %.0f s" % (len(actions), sum(s["hand"] == "left" for s in actions), sum(s["hand"] == "right" for s in actions), time.time() - t1))
 
 
 if __name__ == "__main__":
