@@ -35,10 +35,13 @@ def run(a):
     Twc = c["cam_T_world_cam"]; Tcw = np.linalg.inv(Twc); T = len(Twc); J = c["hand_joints"].copy()
     up = np.load(a.gravity)["up_world_fused"]; oc = object_centres(Twc, np.load(a.poses)["T_cam_obj"], T) if a.poses else np.zeros((0, T, 3))
     ck = torch.load(a.ckpt, map_location="cpu"); model = pm.Denoiser(); model.load_state_dict(ck["model"]); model.eval()
-    g = np.arange(0, T, pm.STEP); n = len(g)
+    g = np.arange(0, T, pm.STEP); n0 = len(g)
+    if n0 < pm.L:                                                     # a clip shorter than one window (9.6 s): pad with unknown frames, the camera held at its last pose
+        print("clip has %d frames at 10 fps, under one window (%d): padded with unknown frames, camera held" % (n0, pm.L))
+        g = np.r_[g, np.full(pm.L - n0, g[-1])]
+    n = len(g)
     known = (lab[:, g] != 2) & np.isfinite(J[:, g]).all((2, 3)); Jg = J[:, g].copy()
-    if n < pm.L:
-        sys.exit("clip shorter than one window (%d frames at 10 fps)" % pm.L)
+    known[:, n0:] = False
     starts = list(range(0, n - pm.L, pm.L // 2)) + [n - pm.L]
     for s in starts:
         sl = slice(s, s + pm.L)
@@ -51,6 +54,7 @@ def run(a):
         Tw = Twc[g[sl]]; jw = np.einsum("tij,htnj->htni", Tw[:, :3, :3], jc) + Tw[None, :, None, :3, 3]
         new = ~known[:, sl]
         Jg[:, sl] = np.where(new[..., None, None], jw, Jg[:, sl]); known[:, sl] = True
+    g, Jg = g[:n0], Jg[:, :n0]
     full = np.stack([[[np.interp(np.arange(T), g, Jg[h, :, j, k]) for k in range(3)] for j in range(21)] for h in (0, 1)]).transpose(0, 3, 1, 2)
     fill = lab == 2
     out = dict(c); out["hand_joints"] = np.where(fill[..., None, None], full, J)

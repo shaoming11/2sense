@@ -80,5 +80,5 @@ First version: public datasets plus synthetic occlusion.
 
 ## Related open items
 
-- The user's three clips (`IMG_7757`, `IMG_7761`, `IMG_7764`): not yet run. They need lens settings (a checkerboard clip, or an estimate from iPhone metadata) and a check of resolution, frame rate and HDR.
+- The user's three clips (`IMG_7757`, `IMG_7761`, `IMG_7764`): run 7 Dec with K from the iPhone metadata (unchecked). Two rules added on the way: unseen hands only where the image could hide them (`free_space.py`), and step 3's pull-out and put-back without the path solve (`hidden_grasp.py`). See the project doc, "The user's own clips under occlusion".
 - HOI4D masks: either fix Chrome's download setting for the OneDrive page, or make our own hand masks on the box from the videos already downloaded.

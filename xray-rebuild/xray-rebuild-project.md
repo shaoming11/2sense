@@ -2421,6 +2421,52 @@ No clip in this part is heavily occluded. The categories most likely to hide a h
 
 Next (Proposed): a separate vertical size in the gravity frame. With the bottom on the table, the outline's top edge gives the height and its width gives the width. That would fix both the too-wide container and the too-tall lid.
 
+### The user's own clips under occlusion (7 Dec, Proposed): `free_space.py`, `hidden_grasp.py`, `container_mask.py`
+
+**Clips.** Three handheld iPhone 18 Pro clips by the user: bottle grasp (6.9 s), towel with the hand under it (22 s), and a bag with an eraser fetched out and put back (21 s). Deformable things (towel, bag) are not tracked as objects, at the user's request. Goal for hidden stretches: in, grasp, out with the right grip; the hidden path only has to be consistent.
+
+**Inputs.**
+- Video: HDR to SDR with `avconvert`, then 30 fps constant at 720p.
+- K: 518 px, image centre [calc: 14 mm-equivalent ultra-wide from the metadata]. MoGe said 1,309 to 1,532 px at 1080p, the main lens's field of view, and was not used. Not checked against a known length.
+
+**Ran.** `run_clip.py` hawor through contact_labels (body steps blocked: no head mount), then:
+- `free_space.py` on all three;
+- `hidden_grasp.py --container container_mask.npz` on the bag;
+- `object_mask_fit.py --one_turn --follow_hands` on the bottle.
+
+`prior_fill.py` now pads clips shorter than one 9.6 s window.
+
+**Previous / gap / fix.**
+- **Previous:** the motion prior fills unseen hands from motion only.
+- **Gap, shown by the user's clips:** it draws hands where the camera plainly sees open table. That includes the hand holding the phone, which head-camera training data never shows.
+- **Fix 1 (`free_space.py`):**
+  - A handheld clip's rarely seen hand is the camera hand and goes to the camera. Its stray "observed" frames go to the working hand.
+  - A filled hand that would be visible is slid behind the seen surface where that surface is at least 3.5 cm above the table, keeping joints 8 mm or more above the table. Otherwise it goes out of the picture.
+- **Fix 2 (`hidden_grasp.py`):** an object that comes out of (or goes into) a container in the hand:
+  - grip from the exit frame;
+  - grasp at the hand's lowest frame over the container's mask;
+  - locked to the hand between grasp and exit;
+  - before the grasp, flat on its largest face at the table, moving with the container's depth-map centre;
+  - no pose while the container is out of the picture.
+
+**Evaluate.** By eye only; these clips have no truth [bench: counts from the tools' own reports].
+- **Towel:** 227 filled hand-frames would have been seen. 119 are now under raised cloth, 108 out of view.
+- **Bag:**
+  - 156 would have been seen: 80 now hidden, 76 out.
+  - Pull-out: grasp at frame 225, grip at 281, 28 mm from the hand.
+  - Put-back: grip at 433, release at 478.
+  - Eraser-frames: 153 seen, 101 carried hidden, 309 resting in the bag, 63 with the bag out of view.
+
+**Open.**
+- The grasp ramp moves hands 15 to 21 cm.
+- The hidden hand is not tied to the end of the visible forearm at the bag's opening.
+- The eraser mesh has the wrong shape.
+- The focal length is unchecked.
+- Not in `run_clip.py`; not viewed in 3D.
+- The rules' thresholds (3.5 cm cover, 15% camera-hand share) were set on these three clips.
+
+**Principle.** Absence is evidence. A hidden thing is allowed only where something could hide it.
+
 ## 5. Who does what
 
 The test for the split: **a task is integration if it has a pass/fail check that runs unattended.** Those can be built in an autonomous loop on a Lambda machine. Everything else needs the user's judgement, the user's accounts, or tuning against results that have to be looked at.

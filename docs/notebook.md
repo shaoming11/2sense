@@ -4,6 +4,74 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (own clips): X-Ray rebuild. The user's three iPhone clips through the chain, with two occlusion rules added
+
+**The clips (the user).** Three handheld iPhone clips, one hand working, the other holding the phone:
+- an orange-juice bottle grasped and moved (`IMG_7757`, 6.9 s, portrait);
+- a towel unfolded, folded and flipped with the hand under it (`IMG_7761`, 22 s). The towel is deformable, so only the hand is tracked;
+- a bag with a whiteboard eraser inside (`IMG_7764`, 21 s). The hand goes in, brings the eraser out and puts it back. Track the eraser and the hand, and place the eraser before it is seen from the hand's motion and its later appearance.
+
+The user's goal for hidden stretches: the hand goes in, grasps and comes out holding the object in the right grip. The path inside the bag only has to be consistent. Occlusion is the point of these clips.
+
+**Inputs.**
+- HDR (HLG, 10-bit) converted to SDR with macOS `avconvert`, then 30 fps constant at 720p. HaWoR resamples to 30 fps; the clips were 24 and 30 fps, partly variable.
+- Lens: the metadata says the ultra-wide (0.5×), 14 mm-equivalent. That gives 777 px at 1920 wide, 518 px at 720p [calc]; 713 to 860 px is plausible depending on the convention and the stabiliser's crop.
+- MoGe estimated 1,309 to 1,532 px. That is the main lens's field of view, about twice the metadata's. My rough vanishing-point check on the laptop gave about 530 px. The metadata was used; no ruler check yet.
+
+**The chain** (`run_clip.py`, steps hawor to contact_labels; no body steps, since a handheld phone has no head mount). Object discovery:
+- **OJ:** found the bottle.
+- **Towel:** found nothing. The towel is larger than 8% of the image, so it was rejected as a surface, which is what the user asked for.
+- **Bag:** found the eraser only. The bag was rejected the same way.
+
+HaWoR gives no hand at all while the hand is in the bag, so hidden frames really are unobserved; no false "seen" hands were found there. A 6.9 s clip is shorter than the motion prior's 9.6 s window, so `prior_fill.py` now pads it with unknown frames and holds the camera still.
+
+**What went wrong first (OJ overlay).** The motion prior drew a second hand floating beside the bottle: the hand that holds the phone. It was trained on head-camera footage, where both hands work on the table.
+
+**Rule 1, `free_space.py` (Proposed): a hand nobody saw must be where the image could hide it.**
+- **The camera hand.** On a handheld clip (no `cam_to_head`), a hand seen on under 15% of frames while the other is seen at least twice as often is put at the camera.
+  - On all three clips that was HaWoR's "right".
+  - Its few "observed" frames (9, 82, 87) were the working hand under the wrong label. Where the working hand had no observation of its own, they became its observation (6, 61, 50 frames).
+- **Free space.** A filled joint in the picture counts as seen when either of these holds:
+  - it is nearer than the depth map's surface at its pixel, where the hand mask is empty;
+  - the surface there is less than 3.5 cm above the table (no room under it for a flat hand).
+
+  A hand that would be seen is slid away from the camera until it is hidden, as long as every joint stays at least 8 mm above the table. If no depth works, it goes out of the picture past the nearest image edge.
+- **Two failed versions on the way:**
+  - A 3 cm depth allowance let a hand lie "hidden" on bare table.
+  - A 2 cm cover let a hand hide under the laptop, which the depth map draws about 4 cm tall.
+- **Towel:** 227 filled hand-frames would have been seen. 119 now sit under raised cloth and 108 out of the picture, including the start of the clip, before the hand enters [bench].
+- **Bag:** 156 would have been seen. 80 are now hidden and 76 out of view [bench].
+
+**Rule 2, `hidden_grasp.py` and `box/components/sam2/container_mask.py` (Proposed): the eraser.**
+- **The bag's track.** The largest touched object that discovery rejected, carried by SAM 2: 563 of 626 frames.
+- **Pull-out** [bench: `hidden_grasp.json`]:
+  - Exit: the first frame where an observed hand holds the eraser, 281. The grip is taken there.
+  - Grasp: the hand's lowest frame while its wrist is over the bag, frame 225.
+  - Between grasp and exit the eraser is locked to the hand by that grip. Before the grasp it lies flat on its largest face on the table plane, moving with the bag's centre from the depth map.
+- **Put-back:** the same in reverse. Grip from frame 433, release at 478.
+- **When the bag is out of the picture, so is the eraser.** It has no pose there (63 frames), instead of sitting on the bare table where it was first drawn.
+- Unobserved hand frames are turned and moved towards the pose that holds the resting eraser (25 and 12 frames).
+- Two fixes on the way:
+  - A 10-frame mask blip (frames 51 to 60, the mask leaking onto the bag) split the hidden stretch. Sightings now need 15 frames.
+  - The grip frame is found up to 40 frames into the sighting, because the hand is not observed on the eraser's first frames.
+- Overlay colours: magenta eraser = inferred, pink hand = moved for the grasp.
+
+**Bottle.** `object_mask_fit.py --one_turn --follow_hands`, size factor 1.16, carried on 62 steps. The support term was skipped: gravity is flagged, with the halves 7.5° apart.
+
+**Open, by size.**
+- Hands at the grasp moved 15 to 21 cm: the prior's hand was far from the resting eraser, so the ramp into the grasp is long and fast.
+- The hand going into the bag is drawn on the forearm (frame 180). Hand-mask pixels count as "seen hand", and nothing ties the hidden hand to the end of the visible arm.
+- The eraser's mesh is 121 × 28 × 112 mm, not an eraser's shape.
+- The focal length is unchecked.
+- Not wired into `run_clip.py`, which was being edited by another session.
+- Not looked at in 3D.
+
+**Principle.** Absence is evidence. Every detector looked at those pixels and found no hand, so an inferred hand or object is allowed only where something could hide it, or out of the picture. Each rule here is that one constraint, applied to a different thing.
+
+Overlays: `xray-rebuild/outputs/own/<clip>/overlay.mp4` (not in git). Run folders on the box: `~/xray/scratch/own/`.
+
+---
+
 ## 2026-12-07 (labels): X-Ray rebuild. Temporal action and contact labels added as stage L
 
 **The requirement (the user).** The output needs temporal action labels and contact labels. Contact per fingertip per frame already existed (row 5.5, F1 0.35 on the tuning clip). Actions did not exist at all, and neither did contact as timed segments.
