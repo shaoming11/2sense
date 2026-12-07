@@ -248,6 +248,13 @@ So stage 7 slides hands only where the plane is not flagged (`--hands_above_tabl
 
 **Principle.** When a picture looks broken, colour the parts before theorising. I had blamed the skinning, which has no corrective shapes, and the fault was a labelling rule.
 
+**Then "bru" (another still: arm still behind the back, a lunge).** The truth gave two rules, both checked on all 24 OakInk2 pilot sequences that have body truth, 21 of which nothing had been tuned on.
+- *Hands in front of the chest.* On 37,338 hand-frames a wrist is never more than 5 cm behind its own shoulder. At the end of 6713 our left hand was in the right place (57 mm from truth), but our torso put it 25 cm behind the shoulder line. The IK now keeps each wrist in front, and the torso gives way. Last 3 s: shoulder 133 to 116 mm, elbow 97 to 86.
+- *Standing.* Real knees sit at 165 to 169° (never below 165) and the head stays within 0.2 m of the pelvis. Ours crouched, knees 116 to 153°. The true ankles are 1.2 m under the table plane, so the "table" is chest height and the person stands upright at it. The IK now has knees at least 160°, head over pelvis within 0.12 m, and the body solve's legs trusted at a tenth. Knees 260 to 180 mm from truth, pelvis 166 to 138, head 32 to 27.
+
+**Principle.** A prior learnt from many recordings beats patching the one clip you are staring at. Each rule here was a single number read off 24 sequences, and the clip in the screenshot was only the test.
+
+
 
 
 

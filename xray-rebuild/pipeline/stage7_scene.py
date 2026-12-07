@@ -36,6 +36,10 @@ error falls slightly at every strength up to 500 and rises at 1,500. The IK also
 accelerations (30): solving each frame alone flipped the head and elbows between equal answers.
 The head turns with the head camera (a constant mount turn learnt per clip) and the neck turns at most
 about 70 degrees against the upper spine; past that the torso turns.
+Posture priors from OakInk2's body truth (Proposed): the torso faces where the head camera points (within 30 deg after
+one learnt offset), the hips follow the upper spine (20 deg), each wrist stays in front of its own shoulder (true on
+all 37,338 hand-frames of 24 sequences), and the person stands (knees at least 160 deg, head within 0.12 m of the
+pelvis horizontally), with the body solve's legs trusted at 0.1: it guesses legs from a head camera and crouched.
 The human wears plain clothes (stage7_scene.human_regions): looks only, not estimated from the video.
 Objects: stage7_objects.py (box when the points lie on one, else a mesh built from the points).
 Table: a slab whose top is the plane, as wide as the plane's tracked points. Floor: from
@@ -376,6 +380,14 @@ NECK_LIMIT = np.radians(70)   # head against upper spine [est: typical adult ran
 # hips within 12. The body solve swung the torso 40 to 65 deg away at clip ends and dragged the arms behind the back.
 YAW_CAM_TORSO = np.radians(30)
 YAW_TORSO_HIPS = np.radians(20)
+# hands in front of the chest: each wrist at least this far in front of its own shoulder, along the upper spine's forward axis.
+# OakInk2 truth, all 24 pilot sequences with body truth (37,338 hand-frames): never more than 5 cm behind, 0.5th pct 0.00 m.
+HAND_FRONT = 0.0
+# standing (on by default for tabletop clips, --standing): OakInk2 truth, 24 sequences: knees 165 to 169 deg (never below 165),
+# head within 0.20 m (99th pct) of the pelvis horizontally. The body solve guesses legs from a head camera and crouched
+# (knees 116 to 153 deg).
+KNEE_MIN = np.radians(160)
+HEAD_OVER_PELVIS = 0.12
 # soft joint limits [est: typical adult ranges], radians: (joints, limit on the whole turn, limit on twist about the bone)
 JOINT_LIMITS = [((18, 19), np.radians(150), np.radians(90)),   # elbows: bend, and forearm twist
                 ((20, 21), np.radians(90), None),               # wrists against the forearm
@@ -401,7 +413,7 @@ def _twist(R, a):
 
 
 def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print, w_wrist=1000.0, w_turn=10.0, w_smooth=0.0,
-             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0):
+             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0, w_front=1000.0, w_stand=0.0, leg_trust=1.0):
     """All frames at once. Returns root position (T,3), joint rotations (T,22,3,3) (0 = root, world),
     world joint positions (T,22,3), world joint rotations, and the bone offsets (22,3) after learning.
 
@@ -431,6 +443,7 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     p6 = torch.tensor(x6, dtype=dt, requires_grad=True)
     pr = torch.tensor(tg[:, 0], dtype=dt, requires_grad=True)
     w = torch.ones(22, dtype=dt); w[15] = 10; w[12] = 5; w[18] = w[19] = 2; w[20] = w[21] = 0
+    w[[4, 5, 7, 8, 10, 11]] = leg_trust                      # knees, ankles, feet: the body solve guesses legs from a head camera
     vm = torch.as_tensor(valid, dtype=dt)[:, None]
     eye = torch.eye(3, dtype=dt)
 
@@ -479,6 +492,18 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
             e_lim = e_lim + w_limits * ((torch.relu(dy.abs() - YAW_CAM_TORSO) ** 2).sum()
                                         + (torch.relu(wrapd(h_up - h_hip).abs() - YAW_TORSO_HIPS) ** 2).sum()) / T
             e_lim = e_lim + w_yaw * (dy ** 2).sum() / T                 # and a gentle pull to face where the head points
+        if w_stand > 0:
+            for hp, kn, an in ((1, 4, 7), (2, 5, 8)):
+                v1 = Gt[:, hp] - Gt[:, kn]; v2 = Gt[:, an] - Gt[:, kn]
+                cosk = (v1 * v2).sum(-1) / (v1.norm(dim=-1) * v2.norm(dim=-1))
+                kang = torch.acos(torch.clamp(cosk, -1 + 1e-6, 1 - 1e-6))
+                e_lim = e_lim + w_stand * (torch.relu(KNEE_MIN - kang) ** 2).sum() / T
+            dhp = (Gt[:, 15] - Gt[:, 0])[:, :2]
+            e_lim = e_lim + w_stand * (torch.relu(dhp.norm(dim=-1) - HEAD_OVER_PELVIS) ** 2).sum() / T
+        fwd = GR[:, 9][:, :, 2]                                         # upper spine's forward axis
+        for k, (sh_j, wr_j) in enumerate(((16, 20), (17, 21))):
+            ahead = ((hw[:, k] - Gt[:, sh_j]) * fwd).sum(-1)
+            e_lim = e_lim + w_front * (torch.relu(HAND_FRONT - ahead) ** 2).sum() / T
         return e_body + e_wr + e_rot + e_smooth + e_reg + e_off + e_head + e_neck + e_lim, (e_body, e_wr, e_rot)
 
     def show(it):
@@ -858,6 +883,8 @@ def main():
     ap.add_argument("--smooth", type=float, default=200.0,
                     help="smoothing over time (Whittaker lambda on 2nd differences, robust to jumps) for hands, body and objects; 0 = off (Proposed)")
     ap.add_argument("--ik_smooth", type=float, default=30.0, help="weight on joint and turn accelerations inside the IK (Proposed)")
+    ap.add_argument("--leg_trust", type=float, default=0.1, help="weight of the body solve's knees, ankles and feet in the IK")
+    ap.add_argument("--standing", type=float, default=300.0, help="weight of the standing prior: knees near straight, head over the pelvis (Proposed)")
     ap.add_argument("--yaw_prior", type=float, default=3.0, help="pull of the torso to face where the head camera points (Proposed)")
     ap.add_argument("--unseen_hands", choices=["place", "on", "turn", "off"], default="place",
                     help="hands not seen: place = the clip's infilled hand, moved just outside the picture where it would show, "
@@ -952,7 +979,7 @@ def main():
     print("inverse kinematics, %d frames" % T)
     t0 = time.time()
     root_p, Rloc, Gt, GR, off = solve_ik(Hm["J"], Jb, bvalid, hand_wrist, R_want, iters=a.iters, w_smooth=a.ik_smooth, R_cam=Tcam[:, :3, :3],
-                                         w_yaw=a.yaw_prior)
+                                         w_yaw=a.yaw_prior, w_stand=a.standing, leg_trust=a.leg_trust)
     moved = {SMPL_NAMES[i]: round(1000 * float(np.linalg.norm(off[i] - Hm["offsets"][i])), 1) for i in LEARN_OFFSETS}
     print("  %.0f s; fixed offsets moved from SMPL-X's (mm): %s" % (time.time() - t0, moved))
     Hm = human_rest(S, L_clip, offsets=off, fitted=Hm["fitted"])
