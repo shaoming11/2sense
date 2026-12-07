@@ -21,6 +21,7 @@ import cv2, numpy as np, torch
 
 ap = argparse.ArgumentParser(); ap.add_argument("seq"); ap.add_argument("--masks", default="obj_masks_found.npz"); ap.add_argument("--depth", default=""); ap.add_argument("--hand_masks", default="hand_masks_sam2.npz", help="(2, T, H, W); frames where a hand touches the object's mask are not used")
 ap.add_argument("--classes", default="object_classes.json", help="classify_objects.py's output: tracks not classed rigid are not meshed (none skipped if absent)")
+ap.add_argument("--n_views", type=int, default=1, help="mesh each object from this many frames (the usual pick, then the usable frames farthest in time from those picked); written as meshes/<id>/view_<frame>/mesh.obj, objects_found_view<k>.json and obj_points_view<k>.npz, leaving the single-frame outputs alone. PROPOSED, the user's idea (7 Dec): pick the mesh whose fit matches the masks best")
 ap.add_argument("--gt", action="store_true"); ap.add_argument("--mesh_root", default=os.path.expanduser("~/xray/datasets/oakink2/_x_object_raw/object_raw/align_ds"))
 a = ap.parse_args(); d = os.path.abspath(a.seq.rstrip("/"))
 repo = os.path.expanduser("~/xray/src/sam-3d-objects"); os.chdir(repo); sys.path.append("notebook")
@@ -34,7 +35,7 @@ else:
 D = np.load(d + "/" + a.depth) if a.depth else None
 HM = np.load(d + "/" + a.hand_masks)["masks"] if a.hand_masks and os.path.exists(d + "/" + a.hand_masks) else None
 CLS = json.load(open(d + "/" + a.classes))["tracks"] if a.classes and os.path.exists(d + "/" + a.classes) else {}
-objs = []; pts = []
+objs = []; pts = []; views = {}
 for i in range(N):
     if CLS.get("found_%d" % i, {}).get("cls", "rigid") != "rigid":       # classify_objects.py: only rigid things get a mesh
         print("object %d: %s, not meshed" % (i, CLS["found_%d" % i]["cls"])); continue
@@ -63,28 +64,43 @@ for i in range(N):
         good = area >= 300                                 # last resort: any frame with a mask
     if not good.any():
         print("object %d: no usable frame" % i); continue
-    cand = np.where(good)[0]; t = int(cand[np.abs(area[cand] - np.percentile(area[cand], 75)).argmin()])
-    img = cv2.cvtColor(cv2.imread("%s/video/extracted_images/%04d.jpg" % (d, t)), cv2.COLOR_BGR2RGB)
-    pm = None
-    if D is not None:
-        z = cv2.resize(D["depth"][t].astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
-        u, v = np.meshgrid(np.arange(W), np.arange(H))
-        # pytorch3d camera convention: x to the left, y up, z forward
-        pm = torch.from_numpy(np.stack([-(u - K[0, 2]) / K[0, 0] * z, -(v - K[1, 2]) / K[1, 1] * z, z], -1).astype(np.float32))
-    out = inf(img, M[i, t], seed=42, pointmap=pm)
-    s = out["scale"].flatten().float().cpu().numpy(); g = out["glb"]; V = np.asarray(g.vertices) * s
-    os.makedirs("%s/meshes/found_%d" % (d, i), exist_ok=True); import trimesh
-    F = np.asarray(g.faces)
-    if len(F) > 20000:                                     # MegaPose renders the mesh hundreds of times per frame: 20,000 faces is plenty
-        import open3d as o3d
-        om = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(V), o3d.utility.Vector3iVector(F)).simplify_quadric_decimation(20000)
-        V, F = np.asarray(om.vertices), np.asarray(om.triangles)
-    m = trimesh.Trimesh(V, F, process=False); m.export("%s/meshes/found_%d/mesh.obj" % (d, i))        # vertex colours are dropped (panda3d reads .obj without them)
-    g.export("%s/meshes/found_%d/sam3d.glb" % (d, i)); pts.append(np.asarray(trimesh.sample.sample_surface(m, 4000, seed=0)[0]))
-    ext = np.sort(V.max(0) - V.min(0))[::-1]
-    objs.append(dict(id="found_%d" % i, index=i, mesh="meshes/found_%d/mesh.obj" % i, mesh_units="m", frame=t, scale=s.tolist(), extents_m=ext.tolist(),
-                     translation=out["translation"].flatten().float().cpu().numpy().tolist(), rotation_wxyz=out["rotation"].flatten().float().cpu().numpy().tolist()))
-    print("object %d: frame %d, mask %d px, scale %.3f, extents %s m, %d vertices" % (i, t, M[i, t].sum(), s[0], np.round(ext, 3).tolist(), len(V)), flush=True)
+    cand = np.where(good)[0]; t0 = int(cand[np.abs(area[cand] - np.percentile(area[cand], 75)).argmin()])
+    picks = [t0]
+    if a.n_views > 1:                                      # views with at least half the main pick's mask: frames at the stretch's ends show a sliver
+        cand = cand[area[cand] >= 0.5 * area[t0]]
+    while len(picks) < min(a.n_views, len(cand)):
+        picks.append(int(max(cand, key=lambda x: min(abs(int(x) - p) for p in picks))))
+    for k, t in enumerate(picks):
+        img = cv2.cvtColor(cv2.imread("%s/video/extracted_images/%04d.jpg" % (d, t)), cv2.COLOR_BGR2RGB)
+        pm = None
+        if D is not None:
+            z = cv2.resize(D["depth"][t].astype(np.float32), (W, H), interpolation=cv2.INTER_LINEAR)
+            u, v = np.meshgrid(np.arange(W), np.arange(H))
+            # pytorch3d camera convention: x to the left, y up, z forward
+            pm = torch.from_numpy(np.stack([-(u - K[0, 2]) / K[0, 0] * z, -(v - K[1, 2]) / K[1, 1] * z, z], -1).astype(np.float32))
+        out = inf(img, M[i, t], seed=42, pointmap=pm)
+        s = out["scale"].flatten().float().cpu().numpy(); g = out["glb"]; V = np.asarray(g.vertices) * s
+        sub = "found_%d" % i if a.n_views == 1 else "found_%d/view_%04d" % (i, t)
+        os.makedirs("%s/meshes/%s" % (d, sub), exist_ok=True); import trimesh
+        F = np.asarray(g.faces)
+        if len(F) > 20000:                                     # MegaPose renders the mesh hundreds of times per frame: 20,000 faces is plenty
+            import open3d as o3d
+            om = o3d.geometry.TriangleMesh(o3d.utility.Vector3dVector(V), o3d.utility.Vector3iVector(F)).simplify_quadric_decimation(20000)
+            V, F = np.asarray(om.vertices), np.asarray(om.triangles)
+        m = trimesh.Trimesh(V, F, process=False); m.export("%s/meshes/%s/mesh.obj" % (d, sub))        # vertex colours are dropped (panda3d reads .obj without them)
+        g.export("%s/meshes/%s/sam3d.glb" % (d, sub)); pk = np.asarray(trimesh.sample.sample_surface(m, 4000, seed=0)[0])
+        ext = np.sort(V.max(0) - V.min(0))[::-1]
+        o_ = dict(id="found_%d" % i, index=i, mesh="meshes/%s/mesh.obj" % sub, mesh_units="m", frame=t, scale=s.tolist(), extents_m=ext.tolist(),
+                  translation=out["translation"].flatten().float().cpu().numpy().tolist(), rotation_wxyz=out["rotation"].flatten().float().cpu().numpy().tolist())
+        views.setdefault(k, []).append((o_, pk))
+        if k == 0:
+            objs.append(o_); pts.append(pk)
+        print("object %d: frame %d, mask %d px, scale %.3f, extents %s m, %d vertices" % (i, t, M[i, t].sum(), s[0], np.round(ext, 3).tolist(), len(V)), flush=True)
+if a.n_views > 1:                                          # one set per view; the single-frame outputs are left as they were
+    for k, lst in views.items():
+        json.dump([o for o, _ in lst], open(d + "/objects_found_view%d.json" % k, "w"), indent=1)
+        np.savez_compressed(d + "/obj_points_view%d.npz" % k, obj_points=np.array([p for _, p in lst]), obj_ids=np.array([o["id"] for o, _ in lst]))
+    print("peak GPU %.1f GB" % (torch.cuda.max_memory_allocated() / 1e9)); raise SystemExit
 json.dump(objs, open(d + "/objects_found.json", "w"), indent=1)
 keep = [o["index"] for o in objs]          # the later steps want masks and points in the order of objects_found.json
 np.savez_compressed(d + "/obj_masks_meshed.npz", masks=M[keep], index=np.array(keep))

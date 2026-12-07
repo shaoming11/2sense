@@ -53,6 +53,10 @@ def main():
     ap.add_argument("--ckpt", default="", help="the motion prior's checkpoint: run it again through the corrected frames (every --key_every-th) as keyframes, then check once more")
     ap.add_argument("--poses", default="obj_pose_s6.npz"); ap.add_argument("--key_every", type=int, default=6)
     ap.add_argument("--edge_px", type=float, default=20, help="out of view: this far past the image edge")
+    ap.add_argument("--reliable", action="store_true", help="the working hand's sightings must hold up (see 'reliable' above); the rest are filled")
+    ap.add_argument("--arm", default="", help="arm_wrist.py's output: the forearm places the hidden hand (keyframes for the motion model)")
+    ap.add_argument("--reach_m", type=float, nargs=2, default=[0.03, 0.04], help="an unseen wrist stays within a + b*k of the nearest sighting or forearm keyframe k frames away (b: about 1.2 m/s at 30 fps)")
+    ap.add_argument("--blend", type=int, default=0, help="frames over which a filled stretch is eased onto the sightings at its ends (0: off)")
     a = ap.parse_args(); R = a.run.rstrip("/")
     meta, c = clipdata.load(os.path.join(R, a.clip)); Twc = c["cam_T_world_cam"]; Tcw = np.linalg.inv(Twc); T = len(Twc); K = c["cam_K"]
     W, H = meta["image_size"]; J = c["hand_joints"].copy()
@@ -166,12 +170,115 @@ def main():
                     return tgt - c, "moved_under"
         return None, None
 
+    wk = 1 - cam if cam >= 0 else int(np.argmax(seen.sum(1)))            # the working hand
+    rlab_in = lab.copy()
+    anchor = np.zeros((2, T), bool); anchor[:, :] = lab == 0              # where an unseen hand is measured from (--reach_m)
+    akey = np.zeros((2, T), bool)
+    if a.reliable:                                                        # a sighting holds up when: a run of 3 or more; and the hand mask
+        hmw = hm.any(0) if hm is not None else None                       # near its wrist unless detected in a box 5 frames running; and,
+        AW = np.load(os.path.join(R, a.arm)) if a.arm else None           # where the forearm ends in an occluder, the wrist near that end
+        det = (lab[wk] == 0) & np.isfinite(J[wk]).all((1, 2)); rl = np.zeros(T, int)
+        for s0, e0 in runs(det):
+            rl[s0:e0] = e0 - s0
+        why = dict(short_run=0, no_mask=0, arm_disagrees=0)
+        for t in np.where(det)[0]:
+            jc = J[wk, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]; uv = K @ jc[0]; uv = uv[:2] / uv[2]
+            near = False
+            if hmw is not None and hmw[t].any():
+                vv, uu = np.nonzero(hmw[t][::4, ::4]); near = np.hypot(uu * 4 - uv[0], vv * 4 - uv[1]).min() <= 60
+            bad = None
+            if rl[t] < 3:
+                bad = "short_run"
+            elif not near and not (src[wk, t] >= clipdata.SOURCE_IMAGE_DET and rl[t] >= 5):
+                bad = "no_mask"
+            elif AW is not None and not near and AW["valid"][t] and AW["ends_at"][t] == 1 and np.linalg.norm(uv - AW["end_uv"][t]) > 80:
+                bad = "arm_disagrees"
+            if bad:
+                why[bad] += 1; lab[wk, t] = 2; src[wk, t] = clipdata.SOURCE_INFILLED; seen[wk, t] = False
+        rep["unreliable_sightings_filled"] = why
+        anchor = lab == 0
+    rlab = lab.copy()                                                     # labels before keys: 0 = a sighting that holds up
+
+    def hidden_ok(jw, t):
+        jc = jw @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
+        if ((jc - Tcw[t, :3, 3]) @ Tcw[t, :3, :3] @ up).min() + dpl < a.min_joint_height_m:
+            return False
+        vs, n = visible_share(jc, int(t))
+        return vs is not None and (n < 3 or vs <= a.max_visible)
+
+    if a.arm:                                                             # the forearm's line, extended: the least that hides the hand
+        AW = np.load(os.path.join(R, a.arm)); ok_t = np.where(AW["valid"] & (AW["ends_at"] >= 1))[0]
+        sig = np.where(anchor[wk])[0]; nk = 0
+        for t in ok_t:
+            if t >= T or lab[wk, t] != 2 or not len(sig) or np.abs(sig - t).min() < 3:   # beside a sighting, the sighting says more
+                continue
+            ref = sig[np.argmin(np.abs(sig - t))]; Jr = J[wk, ref]
+            v0 = Jr[9] - Jr[0]; v0 /= np.linalg.norm(v0); v1 = AW["dir_w"][t]
+            ax_ = np.cross(v0, v1); sn = np.linalg.norm(ax_); cs_ = float(v0 @ v1)
+            Kx = np.array([[0, -ax_[2], ax_[1]], [ax_[2], 0, -ax_[0]], [-ax_[1], ax_[0], 0]])
+            Rr = np.eye(3) + Kx + Kx @ Kx * ((1 - cs_) / (sn ** 2)) if sn > 1e-6 else np.eye(3)
+            shape = (Jr - Jr[0]) @ Rr.T
+            for s_ in np.arange(0, 0.151, 0.01):
+                jw = shape + AW["end_w"][t] + s_ * v1
+                if np.linalg.norm(jw[0] - Jr[0]) > a.reach_m[0] + a.reach_m[1] * abs(int(t) - int(ref)):   # farther than a hand moves
+                    break
+                if hidden_ok(jw, t):
+                    J[wk, t] = jw; akey[wk, t] = True; nk += 1; break
+        rep["arm_keyframes"] = nk; anchor |= akey
+
+    def reach(J):                                                         # an unseen wrist no farther from the nearest anchor than a + b*k
+        n = 0
+        for h in (0, 1):
+            if h == cam:
+                continue
+            idx = np.where(anchor[h])[0]
+            if not len(idx):
+                continue
+            for t in np.where((lab[h] == 2) & ~akey[h])[0]:
+                k_ = idx[np.argmin(np.abs(idx - t))]; r = a.reach_m[0] + a.reach_m[1] * abs(int(t) - int(k_))
+                d = J[h, t, 0] - J[h, k_, 0]; dn = np.linalg.norm(d)
+                if np.isfinite(dn) and dn > r:
+                    J[h, t] = J[h, t] - d * (1 - r / dn); n += 1
+        return J, n
+
+    def speed(J, rounds=10):                                              # no faster than --reach_m b per frame between frames that are not anchors
+        n = 0
+        for h in (0, 1):
+            if h == cam:
+                continue
+            for _ in range(rounds):
+                ch = 0
+                for order in (range(1, T), range(T - 2, -1, -1)):
+                    for t in order:
+                        p_ = t - 1 if order.step == 1 else t + 1
+                        if anchor[h, t] or not np.isfinite(J[h, t]).all() or not np.isfinite(J[h, p_]).all():
+                            continue
+                        d = J[h, t, 0] - J[h, p_, 0]; dn = np.linalg.norm(d)
+                        if dn > a.reach_m[1] * 1.001:
+                            J[h, t] = J[h, t] - d * (1 - a.reach_m[1] / dn); ch += 1
+                n += ch
+                if not ch:
+                    break
+        return J, n
+
+    if a.reliable or a.arm:                                               # the motion model through the sightings that hold up and the forearm keys
+        import prior_fill
+        lk = lab.copy(); lk[akey] = 0; tmp = os.path.join(R, a.out + "_pre"); o2 = dict(c); o2["hand_joints"] = J
+        for k in clipdata.HAND_FLOAT_FIELDS:
+            if k != "hand_joints" and k in o2:
+                o2.pop(k)
+        m2 = dict(meta); m2["fields"] = {k: v for k, v in meta.get("fields", {}).items() if k in o2}
+        clipdata.save(tmp, m2, o2); np.savez_compressed(os.path.join(tmp, "stage5_labels.npz"), label=lk, object=L["object"])
+        prior_fill.run(argparse.Namespace(clip=tmp, gravity=os.path.join(R, "gravity_tracks.npz"), poses=a.poses and os.path.join(R, a.poses), ckpt=a.ckpt, out=tmp + "_prior", gt=""))
+        _, cp = clipdata.load(tmp + "_prior"); J = np.where(((lab == 2) & ~akey)[..., None, None], cp["hand_joints"], J)
+        J, n = reach(J); rep["reach_capped_before"] = n
+
     def correct(J):
         push = np.zeros((2, T, 3)); stats = dict(tested=0, hidden=0, moved_under=0, out_of_view=0, no_depth=0)
         for h in (0, 1):
             if h == cam:
                 continue
-            for t in np.where(lab[h] == 2)[0]:
+            for t in np.where((lab[h] == 2) & ~akey[h])[0]:
                 if not np.isfinite(J[h, t]).all():
                     continue
                 jc = J[h, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
@@ -207,6 +314,8 @@ def main():
             for t in np.where(np.abs(push[h]).sum(1) > 0)[0]:
                 jc = J[h, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3] + push[h, t]; J[h, t] = jc @ Twc[t, :3, :3].T + Twc[t, :3, 3]
         m = np.linalg.norm(push, axis=2); stats["median_move_m"] = round(float(np.median(m[m > 0])), 3) if (m > 0).any() else 0.0
+        if a.reliable or a.arm:
+            J, stats["reach_capped"] = reach(J); J, stats["speed_capped"] = speed(J)
         return J, push, stats
 
     J, push, stats = correct(J); rep["free_space"] = stats
@@ -216,7 +325,7 @@ def main():
         for h in (0, 1):
             for s0, e0 in runs(moved[h]):
                 key[h, s0:e0:a.key_every] = True; key[h, e0 - 1] = True
-        lk = lab.copy(); lk[key] = 0
+        lk = lab.copy(); lk[key] = 0; lk[akey] = 0
         tmp = os.path.join(R, a.out + "_keys"); o2 = dict(c); o2["hand_joints"] = J
         for k in clipdata.HAND_FLOAT_FIELDS:
             if k != "hand_joints" and k in o2:
@@ -224,8 +333,48 @@ def main():
         m2 = dict(meta); m2["fields"] = {k: v for k, v in meta.get("fields", {}).items() if k in o2}
         clipdata.save(tmp, m2, o2); np.savez_compressed(os.path.join(tmp, "stage5_labels.npz"), label=lk, object=L["object"])
         prior_fill.run(argparse.Namespace(clip=tmp, gravity=os.path.join(R, "gravity_tracks.npz"), poses=a.poses and os.path.join(R, a.poses), ckpt=a.ckpt, out=tmp + "_prior", gt=""))
-        _, cp = clipdata.load(tmp + "_prior"); J = np.where(((lab == 2) & ~key)[..., None, None], cp["hand_joints"], J)
+        _, cp = clipdata.load(tmp + "_prior"); J = np.where(((lab == 2) & ~key & ~akey)[..., None, None], cp["hand_joints"], J)
         J, push2, stats2 = correct(J); rep["free_space_after_prior"] = stats2; rep["keyframes"] = int(key.sum())
+    if a.blend:                                                           # ease each filled stretch onto the sightings at its ends: no jump
+        nb = 0
+        for h in (0, 1):
+            if h == cam:
+                continue
+            for s0, e0 in runs(lab[h] == 2):
+                n_ = e0 - s0; wlen = max(1, min(a.blend, n_))
+                for side, tb, tn, sgn in (("l", s0 - 1, s0, 1), ("r", e0, e0 - 1, -1)):
+                    if tb < 0 or tb >= T or not anchor[h, tb] or akey[h, tb] or not np.isfinite(J[h, tb]).all():
+                        continue
+                    tp = tb - sgn                                         # the seen hand's own motion, carried one frame on
+                    vel = J[h, tb] - J[h, tp] if 0 <= tp < T and anchor[h, tp] and np.isfinite(J[h, tp]).all() else 0
+                    vel = vel * min(1.0, 0.03 / max(1e-6, np.linalg.norm(np.mean(vel, 0)))) if np.ndim(vel) else 0
+                    d0 = J[h, tb] + vel - J[h, tn]
+                    for i in range(wlen):
+                        t = tn + sgn * i
+                        if akey[h, t]:
+                            break
+                        w = 0.5 * (1 + np.cos(np.pi * i / wlen)); J[h, t] = J[h, t] + w * d0
+                    nb += 1
+        rep["blended_ends"] = nb
+        if a.reliable or a.arm:
+            J, rep["speed_capped_after_blend"] = speed(J)
+    if a.reliable or a.arm:                                               # filled frames the image would show a hand on: the price of no jumps
+        vk = [(h, t) for h in (0, 1) if h != cam for t in np.where((lab[h] == 2) & np.isfinite(J[h]).all((1, 2)))[0]]
+        bad = [(h, t) for h, t in vk if not hidden_ok(J[h, t], t)]
+        rep["filled_frames_visible_after"] = len(bad); rep["filled_frames"] = len(vk)
+        if bad:
+            dd = np.array([np.abs(np.where(anchor[h])[0] - t).min() if anchor[h].any() else 999 for h, t in bad])
+            rep["visible_after_by_frames_to_anchor"] = {"1-3": int((dd <= 3).sum()), "4-8": int(((dd > 3) & (dd <= 8)).sum()), "9-20": int(((dd > 8) & (dd <= 20)).sum()), ">20": int((dd > 20).sum())}
+            rep["visible_after_was_sighting"] = int(sum(1 for h, t in bad if c["hand_source"][h, t] >= clipdata.OBSERVED_FROM and rlab_in[h, t] == 0))
+    jump = []                                                             # the wrist's step where a sighting meets a filled frame
+    for h in (0, 1):
+        if h == cam:
+            continue
+        sg = anchor[h] & ~akey[h]
+        for t in np.where(sg[1:] != sg[:-1])[0]:
+            jump.append(1000 * float(np.linalg.norm(J[h, t + 1, 0] - J[h, t, 0])))
+    if jump:
+        rep["edge_jump_mm"] = dict(n=len(jump), median=round(float(np.median(jump)), 1), p90=round(float(np.percentile(jump, 90)), 1), max=round(float(np.max(jump)), 1))
     out = dict(c); out["hand_joints"] = J; out["hand_source"] = src.astype(c["hand_source"].dtype)
     if "hand_observed" in out:
         out["hand_observed"] = out["hand_source"] >= clipdata.OBSERVED_FROM
@@ -235,7 +384,7 @@ def main():
     meta = dict(meta); meta["fields"] = {k: v for k, v in meta.get("fields", {}).items() if k in out}
     meta["fields"]["hand_joints"] = dict(meta["fields"].get("hand_joints", {}), free_space="free_space.py: unseen hands kept where the image can hide them; camera hand at the camera (label 4)")
     clipdata.save(os.path.join(R, a.out), meta, out)
-    np.savez_compressed(os.path.join(R, a.out, "stage5_labels.npz"), label=lab, object=L["object"])
+    np.savez_compressed(os.path.join(R, a.out, "stage5_labels.npz"), label=lab, object=L["object"], arm_key=akey)
     json.dump(rep, open(os.path.join(R, a.out, "free_space.json"), "w"), indent=1)
     print(json.dumps(rep))
 

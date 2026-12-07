@@ -4,6 +4,67 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (own clips, part 4): X-Ray rebuild. The forearm places the hidden hand; the eraser from several meshes and by sampling
+
+**The user's request** (via the side chat, in their words): "rn i think between frames the real hand (blue) and the motion model hand jump. the motion model needs limits, where u start at when the hand is visible, figure out when its not visible, but also track the forearm and the visible arm. u can extend the forearm to map the hand, and based on that u can infer the motion model better." Also for the eraser: mesh it from several frames and keep the best, and find its pose by sampling ("unscented Kalman filter"; a particle filter was proposed instead, see below). Bag clip only.
+
+**First, measure the jump.** The wrist's step where a sighting meets a filled frame, bag clip, working hand [bench]:
+
+| Clip | Seen-to-seen step, median / p90 | Edge step, median / max |
+|---|---|---|
+| before free space (`clip_final`) | 6 / 25 mm | 44 / 521 mm |
+| after free space and hidden grasp (`clip_hg`, what the user saw) | 7 / 39 mm | 162 / 582 mm |
+
+77 of the 78 edge jumps were next to a frame that free space had moved. It pushed the filled hand under the bag or out of view right beside a sighting, so the free-space step itself caused most of the jump.
+
+**Second, what counts as seen.** Many sightings were wrong:
+- Frame 289 was a one-frame "hand" that turned out to be a person on the monitor's video.
+- At frames 150 and 465 the "seen" wrist sat on the forearm or beside it, while the hand was inside the bag.
+- 61 of 395 seen frames had no hand mask at all.
+
+Pinning the fill to such sightings would bake the error in. A sighting now holds up only if all of these are true:
+- it is in a run of 3 frames or more;
+- the hand mask is near its wrist, or the hand was detected in a box 5 frames running;
+- where the forearm ends inside the bag, the wrist is near that end.
+
+161 of 416 sightings failed (25 short runs, 67 with no mask, 69 contradicted by the forearm) and are filled instead.
+
+**Third, the forearm.**
+- **RTMW, tried first: a dead end.** Shot from a handheld phone, the elbow is out of the picture. It drew skeletons on the bag and found a person on the monitor, with scores above 1 everywhere, so its threshold meant nothing.
+- **SAM 2 instead.** It tracks hand and forearm as one object, seeded on steady sightings with points behind the wrist (`arm_masks.py`). It covered 485 of 626 frames and followed the bare forearm into the bag. It loses the arm for about 10 frames near 250, where the forearm is blurred under the plastic.
+- **Forearm line** (`arm_wrist.py`): it runs from where the arm enters the picture to its far end, lifted with depth. Fitting the pixels' main axis was tried first. Where the hand is in view, the forearm left is a short strip cut by the frame edge, wider than it is long, so that axis lay across the arm.
+- **Check:** where both are seen, the forearm's end is 25 px from the hand mask (median), 40 px at the 90th percentile [bench, 247 frames]. Against HaWoR's wrist it is 80 px off, but HaWoR's wrist is itself often off the hand.
+- **Keyframes:** the forearm says where the wrist line is, not how far into the bag the hand went. A keyframe takes the nearest sighting's hand, turns it onto the forearm's line, and slides it out the least that hides it. None is placed beside a sighting or beyond a hand's reach of one.
+
+**Fourth, limits and the blend** (`free_space.py --reliable --arm --blend 8`):
+- The motion prior runs through the sightings that hold up and the forearm keys.
+- The unseen wrist stays within 3 cm + 4 cm per frame of the nearest anchor and moves at most 4 cm per frame.
+- Each filled stretch is eased onto the sightings at both ends over 8 frames.
+
+Results [bench]:
+- **Edge step:** median 162 → 16 mm, max 582 → 123 mm.
+- **The cost:** 205 of 371 filled frames would now be visible, against none by construction before. 121 of them are within 3 frames of a sighting and 59 within 8. 98 were sightings judged unreliable, where the hand shows through the clear plastic. Only 25 are more than 8 frames from a sighting.
+
+Looser speed limits keep more frames hidden but jump more:
+
+| Speed limit | Edge step p90 / max | Filled frames visible |
+|---|---|---|
+| 4 cm per frame | 40 / 123 mm | 205 |
+| 6 cm per frame | 60 / 147 mm | 178 |
+| 9 cm per frame | 49 / 91 mm | 155 |
+
+**Fifth, the hidden grasp ignored the forearm.** Its one rigid path replaced the hand from 174 to 278 and from 458 to 482. It drew the hand at the top of the bag and over the monitor while the forearm went into the bag's left side.
+
+`hidden_grasp.py --keep_hand` keeps the forearm-placed hand. It bends that hand toward the pose that holds the resting eraser, fully at the grasp frame, and places the eraser below where the hand is at the grasp.
+
+By eye on the overlay (`outputs/own/bag_7764/overlay_arm.mp4`):
+- **Better:** frames 150, 175, 200, 225, 470 and 480 now show the hand at the forearm's end in the bag. Frame 500's false hand on the monitor stand is gone.
+- **Still wrong:** around frame 250, where the arm track is lost, the hand floats above the bag.
+
+**The eraser.** EERASER_PLACEHOLDER
+
+---
+
 ## 2026-12-07 (own clips, part 3): X-Ray rebuild. Rigid or deformable, and a rigid model from all frames
 
 **The user's decision** (relayed from a side chat, in their words): "ok lets do mask + depth for the towel and bag. and the classification part. build the 3d object from all the frames instead of one frame. like the splat, track with render and compare thing."
@@ -227,6 +288,10 @@ Boundaries pass on one clip. Names fail in every run, for one reason you can rea
 
 **The 16 sweep 3 clips, same settings** (17 minutes for all on one model load) [bench]: boundaries F1@0.25 median 0.50 (0.25 to 1.00, bar met on 5 of 16), names median 0.35 (0 to 1.00, bar met on 5). The tuning clip's 0.83 was luck of one clip. Names are best on scenes 1 and 2 and near zero on scene 3's lab clips and scene 4, as the misread lab objects predicted.
 
+**Later the same day: is it the names or the name scorer?** The worst clips showed both. Some estimates were right but mapped wrong ("places the toothbrush into the cup" went to `rearrange`, not `place_inside`, because the embedding matches nouns). Some were split finer than the dataset (pick up, then put in, where OakInk2 has one `place_inside`). Some were simply wrong ("pulls the toothbrush out of the mug"). Two things were tried [bench, 16 clips]. A language model as the mapper (`box/components/vlm/map_names.py`, 4B because 8B did not fit beside another session's jobs): ceiling 0.81, against 0.84 for embeddings, and the labeller's names fell to 0.23 when the model named freely (it invented names off the list, like "move_camera") and to 0.10 when it picked a number. A task-level prompt (one action per completed step): boundaries a little better (F1@0.25 0.53, bar met on 7), names worse under every mapping (0.00 to 0.11). **Conclusion:** mapping open text onto 69 dataset names adds about as much noise as the labeller does, so the name number is only good to a coarse reading. Names are weak under every mapping. The runner keeps the finer prompt and the scorer keeps embeddings. The fairer test is a judge that sees the estimated and the true description side by side and says whether they are the same action.
+
+**The judge, built and run** (`box/components/vlm/judge_names.py`, Qwen3-VL-4B, 68 s for 48 files) [bench, 16 clips]: truth fed back in scores a median 1.00, so the judge itself loses little. The labeller's names are judged right on a median 0.33 of true action frames (bar 0.5 met on 5 of 16), the task prompt 0.31. That agrees with the embedding's 0.35, so the two measures now back each other: **about a third of the action frames are named right.** The judge is lenient on wording ("unscrews the cap of the bottle" passes for uncapping the alcohol lamp) and strict on roles ("holds the jar while the other hand pours" fails against OakInk2's `pour` for both hands). Its own bias: it is the same model family as the labeller.
+
 **What is open.** Both rows miss on the 16 clips. Naming is the larger miss (crops of the found objects, a larger model, or a model that reasons over the 3D hand-object motion as well as the pixels). Contact needs better timing: Hands23 starts contact tens of frames early.
 
 **Box note.** Another session was running the user's own clips on the box at the same time. The new environment and weights went on the shared filesystem (root disk 97% full), and only the new files were copied over, not `push.sh`'s mirror with delete.
@@ -288,12 +353,6 @@ So stage 7 slides hands only where the plane is not flagged (`--hands_above_tabl
 - Against truth on the unseen frames, the hip rest was 690 to 910 mm off, a straight line between seen poses 450 to 800, and a clamp to the body solve's reach up to twice the error. A resting hand turn with relaxed fingers added 3 to 33 mm, because the T-pose hands are flat. The clip's own guess was 122 to 356 mm.
 - Adopted: keep the guess, move it the least sideways distance to just outside the picture where it would show, and treat 1 to 2 frame "seen" blips inside unseen stretches as unseen (they were the ghost detections behind the 750 mm jumps). Cost 0 to 12 mm; no unseen hand left in the picture. Plus soft joint limits in the IK: the collarbones had reached 83°.
 - A bug on the way: the first "keep the guess" held the nearest seen frame's turn instead. It scored 60 to 80 mm worse, and that is how it was found.
-**Later the same day: is it the names or the name scorer?** The worst clips showed both. Some estimates were right but mapped wrong ("places the toothbrush into the cup" went to `rearrange`, not `place_inside`, because the embedding matches nouns). Some were split finer than the dataset (pick up, then put in, where OakInk2 has one `place_inside`). Some were simply wrong ("pulls the toothbrush out of the mug"). Two things were tried [bench, 16 clips]. A language model as the mapper (`box/components/vlm/map_names.py`, 4B because 8B did not fit beside another session's jobs): ceiling 0.81, against 0.84 for embeddings, and the labeller's names fell to 0.23 when the model named freely (it invented names off the list, like "move_camera") and to 0.10 when it picked a number. A task-level prompt (one action per completed step): boundaries a little better (F1@0.25 0.53, bar met on 7), names worse under every mapping (0.00 to 0.11). **Conclusion:** mapping open text onto 69 dataset names adds about as much noise as the labeller does, so the name number is only good to a coarse reading. Names are weak under every mapping. The runner keeps the finer prompt and the scorer keeps embeddings. The fairer test is a judge that sees the estimated and the true description side by side and says whether they are the same action.
-
-**The judge, built and run** (`box/components/vlm/judge_names.py`, Qwen3-VL-4B, 68 s for 48 files) [bench, 16 clips]: truth fed back in scores a median 1.00, so the judge itself loses little. The labeller's names are judged right on a median 0.33 of true action frames (bar 0.5 met on 5 of 16), the task prompt 0.31. That agrees with the embedding's 0.35, so the two measures now back each other: **about a third of the action frames are named right.** The judge is lenient on wording ("unscrews the cap of the bottle" passes for uncapping the alcohol lamp) and strict on roles ("holds the jar while the other hand pours" fails against OakInk2's `pour` for both hands). Its own bias: it is the same model family as the labeller.
-
-**Later the same day: is it the names or the name scorer?** The worst clips showed both. Some estimates were right but mapped wrong ("places the toothbrush into the cup" went to `rearrange`, not `place_inside`, because the embedding matches nouns). Some were split finer than the dataset (pick up, then put in, where OakInk2 has one `place_inside`). Some were simply wrong ("pulls the toothbrush out of the mug"). Two things were tried [bench, 16 clips]. A language model as the mapper (`box/components/vlm/map_names.py`, 4B because 8B did not fit beside another session's jobs): ceiling 0.81, against 0.84 for embeddings, and the labeller's names fell to 0.23 when the model named freely (it invented names off the list, like "move_camera") and to 0.10 when it picked a number. A task-level prompt (one action per completed step): boundaries a little better (F1@0.25 0.53, bar met on 7), names worse under every mapping (0.00 to 0.11). **Conclusion:** mapping open text onto 69 dataset names adds about as much noise as the labeller does, so the name number is only good to a coarse reading. Names are weak under every mapping. The runner keeps the finer prompt and the scorer keeps embeddings. The fairer test is a judge that sees the estimated and the true description side by side and says whether they are the same action.
-
 
 **Principle.** A complaint about realism is a hypothesis about the world, so test it against the world before building to it. Here the "impossible" pose was the calibration pose, and the intuitive fix (rest by the hip) was the worst option measured.
 

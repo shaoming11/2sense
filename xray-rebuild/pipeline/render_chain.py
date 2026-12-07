@@ -24,12 +24,14 @@ import clipdata  # noqa: E402
 BONES = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8), (0, 9), (9, 10), (10, 11), (11, 12), (0, 13), (13, 14), (14, 15), (15, 16), (0, 17), (17, 18), (18, 19), (19, 20)]
 ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--out", default=""); ap.add_argument("--stride", type=int, default=2)
 ap.add_argument("--mano", default="", help="MANO folder; default: mano_dir in the run's inputs.json. With it and clip_final_mano (fit_mano_joints.py), hands are drawn as meshes")
+ap.add_argument("--clip", default="", help="the clip to draw (default: clip_hg, else clip_fs, else clip_final)"); ap.add_argument("--poses", default="", help="object poses (default: obj_pose_hg, else obj_pose_fit, else obj_pose_s6)")
+ap.add_argument("--contacts", default="contact_labels.npz")
 a = ap.parse_args()
 R = a.run.rstrip("/"); out = a.out or R + "/overlay.mp4"
-CL = R + "/" + next((k for k in ("clip_hg", "clip_fs") if os.path.exists(R + "/" + k + "/clip.npz")), "clip_final")     # hidden_grasp.py's, else free_space.py's clip when they ran
+CL = R + "/" + (a.clip or next((k for k in ("clip_hg", "clip_fs") if os.path.exists(R + "/" + k + "/clip.npz")), "clip_final"))     # hidden_grasp.py's, else free_space.py's clip when they ran
 _, c = clipdata.load(CL); K = c["cam_K"]; Tcw = np.linalg.inv(c["cam_T_world_cam"]); T = len(Tcw)
 lab = np.load(CL + "/stage5_labels.npz")["label"] if os.path.exists(CL + "/stage5_labels.npz") else np.zeros((2, T), int)
-pf = next((R + "/" + f for f in ("obj_pose_hg.npz", "obj_pose_fit.npz", "obj_pose_s6.npz") if os.path.exists(R + "/" + f)), "")    # the mask-fitted poses when they exist
+pf = R + "/" + a.poses if a.poses else next((R + "/" + f for f in ("obj_pose_hg.npz", "obj_pose_fit.npz", "obj_pose_s6.npz") if os.path.exists(R + "/" + f)), "")    # the mask-fitted poses when they exist
 P = np.load(pf)["T_cam_obj"] if pf else np.zeros((0, T, 4, 4))
 OST = np.load(pf)["state"] if pf and "state" in np.load(pf).files else np.zeros(P.shape[:2], int)    # hidden_grasp.py: 1 carried hidden, 2 resting hidden
 pts = np.load(R + "/obj_points.npz")["obj_points"][:, ::8] if os.path.exists(R + "/obj_points.npz") else []
@@ -40,7 +42,7 @@ if pf and len(pts):
         from obj_hinge import bend
         JA = zp["joint_angle"]; jpart = zp["joint_part"][:, ::8]; jpt = zp["joint_point"] * zp["mesh_scale"][:, None]; jax = zp["joint_axis"]
 M = np.load(R + "/obj_masks_meshed.npz")["masks"] if os.path.exists(R + "/obj_masks_meshed.npz") else None
-con = np.load(R + "/contact_labels.npz")["contact"].any(2) if os.path.exists(R + "/contact_labels.npz") else None
+con = np.load(R + "/" + a.contacts)["contact"].any(2) if os.path.exists(R + "/" + a.contacts) else None
 body = np.load(R + "/body_tied.npz")["joints"] if os.path.exists(R + "/body_tied.npz") else None
 placed = np.load(R + "/clip_s6b/hands_from_boxes.npz")["placed"] if os.path.exists(R + "/clip_s6b/hands_from_boxes.npz") else np.zeros((2, T), bool)
 mano = a.mano or (json.load(open(R + "/inputs.json")).get("mano_dir", "") if os.path.exists(R + "/inputs.json") else "")

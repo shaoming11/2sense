@@ -22,6 +22,11 @@ wrist falls inside the picture. For every unseen stretch [s, e):
                hand      sighting -> the pose that holds the resting object (fingers closing to the grip's) -> the pose
                          that holds the object where it is first seen, one smooth rigid path (stage5 label 3);
                          the object rides with it from tg (state 1)
+               --keep_hand: the hand is not replaced: the input clip's (free_space.py --arm places it from the forearm)
+                         is kept and bent toward the pose that holds the resting object, fully at tg and not at all at
+                         the sighting or the grip; the object rests below where that hand is at tg, not under the
+                         container's centre (the one rigid path ignored the forearm: on the bag clip it drew the hand
+                         at the top of the bag and over the monitor while the forearm went into the bag's left side)
   put-back   the same reversed: grip at the last reliable holding frame before s, release at tg, sighting after.
   neither    left as stage 6.6 left it, state 4
 An inferred object, like an inferred hand, must be where the image could hide it.
@@ -137,6 +142,7 @@ def main():
     ap.add_argument("--mask_centre", action="store_true", help="seen frames: put the object at its mask's depth centre. Off for poses from object_mask_fit.py, which already fit the drawn points to the mask")
     ap.add_argument("--min_seen", type=int, default=15, help="seen stretches shorter than this (frames) do not count as sightings")
     ap.add_argument("--search", type=int, default=40, help="frames into the seen stretch to look for the first one an observed hand holds it")
+    ap.add_argument("--keep_hand", action="store_true", help="keep the input clip's hand in the hidden span (free_space.py --arm: placed from the forearm) and bend it only toward the grasp, instead of one rigid path; the object rests below where that hand is at the grasp")
     a = ap.parse_args(); R = a.run.rstrip("/")
     meta, c = clipdata.load(os.path.join(R, a.clip)); Twc = c["cam_T_world_cam"]; T = len(Twc); K = c["cam_K"]; J = c["hand_joints"].copy()
     lab = np.load(os.path.join(R, a.clip, "stage5_labels.npz"))["label"].copy()
@@ -224,7 +230,9 @@ def main():
                 # depth point, or the table), lying on its largest face, turned about vertical as it is at the grip
                 R0 = lie_flat(Tw[o, tb], pts[o], up, 0.0)
                 rest = R0.copy()
-                if cc is not None and np.isfinite(cc[tg]).all():
+                if a.keep_hand and np.isfinite(F[tg]).all():                   # below where the kept hand is at the grasp
+                    p_ = (F[tg] @ G)[:3, 3]; rest[:3, 3] += (p_ - rest[:3, 3]) - ((p_ - rest[:3, 3]) @ up) * up
+                elif cc is not None and np.isfinite(cc[tg]).all():
                     rest[:3, 3] += (cc[tg] - rest[:3, 3]) - ((cc[tg] - rest[:3, 3]) @ up) * up          # horizontal move under the centre
                 lifted = cl is not None and np.isfinite(cl[tg]) and cl[tg] - np.nanmedian(cl) > a.lifted_m
                 floor_h = float(cl[tg] - np.nanmedian(cl)) if lifted else 0.0  # on the table unless the container is higher than it usually sits
@@ -234,7 +242,22 @@ def main():
                 Le = (J[h, te] - F[te, :3, 3]) @ F[te, :3, :3]                 # fingers as at the sighting outside
                 ease = lambda x: x * x * (3 - 2 * x)
                 moved = 0
-                for t in range(lo + 1, hi):                                    # the hidden hand: sighting -> grasp pose -> grip, one smooth rigid path
+                if a.keep_hand and all(np.isfinite(F[t]).all() for t in range(lo, hi + 1) if 0 <= t < T):
+                    D = Ft @ np.linalg.inv(F[tg])                              # the kept hand at the grasp -> the hand that holds the resting object
+                    for t in range(lo + 1, hi):
+                        if fwd:
+                            w = ease((t - te) / max(1, tg - te)) if t <= tg else 1 - ease((t - tg) / max(1, ea - tg)); carried = t >= tg
+                        else:
+                            w = ease((t - ea) / max(1, tg - ea)) if t <= tg else 1 - ease((t - tg) / max(1, te - tg)); carried = t <= tg
+                        Fh = blend(F[t], D @ F[t], w); L0 = (J[h, t] - F[t, :3, 3]) @ F[t, :3, :3]
+                        L = Lb if carried else (1 - w) * L0 + w * Lb               # holding: the grip's fingers
+                        J[h, t] = L @ Fh[:3, :3].T + Fh[:3, 3]; lab[h, t] = 3; moved += 1
+                        if carried:
+                            Tw[o, t] = Fh @ G; state[o, t] = 1
+                        else:
+                            put_rest(o, t, rest, tg)
+                    Tw[o, tg] = Ft @ G
+                for t in (range(lo + 1, hi) if not a.keep_hand or not moved else []):   # the hidden hand: sighting -> grasp pose -> grip, one smooth rigid path
                     if fwd:
                         w = ease((t - te) / max(1, tg - te)) if t <= tg else ease((t - tg) / max(1, ea - tg))
                         Fh = blend(F[te], Ft, w) if t <= tg else blend(Ft, Fa, w)
@@ -255,7 +278,8 @@ def main():
                 else:
                     for t in range(hi, e):
                         put_rest(o, t, rest, tg)
-                Tw[o, tg] = Ft @ G
+                if not a.keep_hand or not moved:
+                    Tw[o, tg] = Ft @ G
                 events.append(dict(object=str(po["obj_ids"][o]), kind=kind, hand=["left", "right"][h], unseen=[int(s), int(e)], grip_frame=int(tb), sighting_outside=int(te),
                                    grasp_frame=tg, grip_dist_m=round(float(dist[h]), 3), hand_frames_set=moved, rest_height_m=round(float(height(rest[:3, 3])), 3),
                                    floor_m=round(floor_h, 3)))
