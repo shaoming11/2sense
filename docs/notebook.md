@@ -4,6 +4,56 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (own clips, part 3): X-Ray rebuild. Rigid or deformable, and a rigid model from all frames
+
+**The user's decision** (relayed from a side chat, in their words): "ok lets do mask + depth for the towel and bag. and the classification part. build the 3d object from all the frames instead of one frame. like the splat, track with render and compare thing."
+
+**Deformable things are mask + depth occluders.** A towel or bag gets no model and no pose. Per frame it keeps its SAM 2 mask and the depth map's surface under it. That serves three uses, and most of it was already in place:
+- where hidden hands and objects may be (`free_space.py`, `hidden_grasp.py`);
+- what is inside it and moves with it;
+- contact ("touches the towel").
+
+**Classification** (`classify_objects.py`, Proposed). It runs after discovery and before meshing.
+- Discovery now keeps the large tracks it used to drop as surfaces (`discover_objects.py --keep_big`, `obj_masks_big.npz`).
+- On the three clips that gives the towel, the bag, and in the towel clip the laptop, which Hands23 saw touched.
+- The user's labels decide: bottle and eraser rigid, towel and bag deformable. Their masks become `container_masks.npz`.
+- `run_meshes.py` meshes only rigid tracks.
+
+**The automatic check failed, and why.** Three statistics on masked depth lifted into the world, frame pairs 0.5 to 6 s apart [bench, 5 tracks]:
+
+| Track | Residual after trimmed alignment | Every-point distance (0.5 s) | 3D extent change |
+|---|---|---|---|
+| bottle (rigid) | 0.014 to 0.018 | 0.41 to 0.45 | 1.46 to 1.50 |
+| eraser (rigid) | 0.013 to 0.016 | 0.17 to 0.18 | 1.03 to 1.06 |
+| towel (deformable) | 0.009 to 0.010 | 0.03 to 0.05 | 0.40 to 0.46 |
+| bag (deformable) | 0.018 to 0.025 | 0.17 to 0.19 | 0.34 to 0.39 |
+
+- The trimmed residual is low for everything. A towel is a flat sheet on a flat table and aligns whatever its folds.
+- The other two point the wrong way. The rigid objects are turned in the hand, so the camera sees different sides of them, through depth noisy by centimetres. That looks like a shape change.
+- From one camera, "seen from another side" and "changed shape" are confounded unless the object's full shape is known.
+
+So the check only reports (`--use_check` lets it decide), and the label decides. An unlabelled track is rigid, and large unlabelled tracks are flagged.
+
+**A rigid model from all frames** (`fuse_object.py`, Proposed).
+- Masked depth from all 187 frames where the eraser is seen, carried into its frame by the fitted poses.
+- Fused on a 4 mm grid; a cell is kept when 8% of the frames put a point in it.
+- Each frame realigned to the model, twice.
+
+The eraser comes out at 13.4 × 7.5 × 4.9 cm (2nd to 98th percentile). Tracked against each frame by mask and depth (`object_mask_fit.py` on the fused points), median overlap with the mask [bench]:
+
+| Pose track | Median overlap |
+|---|---|
+| fused model, one rotation | 0.58 |
+| fused model, free | 0.59 |
+| fused model, alignment poses only | 0.64 (but 0.39 at the 10th percentile) |
+| single-frame mesh + mask fit (kept) | 0.63 (0.44 at the 10th percentile) |
+
+No gain. The depth noise fattens a 4 cm-thick object, and only the sides the camera saw exist. Not built: a Gaussian splat with photometric render-and-compare. The fused colours are kept for it.
+
+**Fixed on the way.** `object_mask_fit.py` crashed printing a cost term that starts partway through the fit.
+
+---
+
 ## 2026-12-07 (own clips, part 2): X-Ray rebuild. The eraser fitted to its mask, hidden hands kept in the picture, hand meshes, and who holds what
 
 **What the user flagged.**

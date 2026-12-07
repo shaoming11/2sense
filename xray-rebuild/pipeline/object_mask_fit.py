@@ -228,7 +228,7 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0,
     if info is not None:
         info["cost"] = float(sum(float(v) for v in t1.values()))
     log("  size factor %.3f | inside %.1f -> %.1f px, outline to drawn points %.1f -> %.1f px | cost %s" % (
-        s, float(din0.mean()), float(din1.mean()), float(dcov0.mean()), float(dcov1.mean()), "  ".join("%s %.2f->%.2f" % (k, float(t0[k]), float(t1[k])) for k in t1)))
+        s, float(din0.mean()), float(din1.mean()), float(dcov0.mean()), float(dcov1.mean()), "  ".join("%s %.2f->%.2f" % (k, float(t0[k]) if k in t0 else float("nan"), float(t1[k])) for k in t1)))
     fi = np.full((2, T), np.nan); fc = np.full((2, T), np.nan); fi[0, use], fi[1, use] = din0.mean(1).numpy(), din1.mean(1).numpy()
     if cov.any():
         fc[0, cov], fc[1, cov] = dcov0.mean(1).numpy(), dcov1.mean(1).numpy()

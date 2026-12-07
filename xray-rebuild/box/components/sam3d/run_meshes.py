@@ -20,6 +20,7 @@ import argparse, json, os, sys
 import cv2, numpy as np, torch
 
 ap = argparse.ArgumentParser(); ap.add_argument("seq"); ap.add_argument("--masks", default="obj_masks_found.npz"); ap.add_argument("--depth", default=""); ap.add_argument("--hand_masks", default="hand_masks_sam2.npz", help="(2, T, H, W); frames where a hand touches the object's mask are not used")
+ap.add_argument("--classes", default="object_classes.json", help="classify_objects.py's output: tracks not classed rigid are not meshed (none skipped if absent)")
 ap.add_argument("--gt", action="store_true"); ap.add_argument("--mesh_root", default=os.path.expanduser("~/xray/datasets/oakink2/_x_object_raw/object_raw/align_ds"))
 a = ap.parse_args(); d = os.path.abspath(a.seq.rstrip("/"))
 repo = os.path.expanduser("~/xray/src/sam-3d-objects"); os.chdir(repo); sys.path.append("notebook")
@@ -32,8 +33,11 @@ else:
     fx, fy, cx, cy = json.load(open(d + "/inputs.json"))["K"]; K = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1.0]])
 D = np.load(d + "/" + a.depth) if a.depth else None
 HM = np.load(d + "/" + a.hand_masks)["masks"] if a.hand_masks and os.path.exists(d + "/" + a.hand_masks) else None
+CLS = json.load(open(d + "/" + a.classes))["tracks"] if a.classes and os.path.exists(d + "/" + a.classes) else {}
 objs = []; pts = []
 for i in range(N):
+    if CLS.get("found_%d" % i, {}).get("cls", "rigid") != "rigid":       # classify_objects.py: only rigid things get a mesh
+        print("object %d: %s, not meshed" % (i, CLS["found_%d" % i]["cls"])); continue
     area = M[i].sum((1, 2)).astype(float)
     edge = M[i, :, 0].any(1) | M[i, :, -1].any(1) | M[i, :, :, 0].any(1) | M[i, :, :, -1].any(1)
     # One blob, away from the border, no hand on it; then the frame at the 75th percentile of mask size. The largest

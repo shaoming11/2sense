@@ -98,7 +98,8 @@ def main():
     hm = np.load(os.path.join(R, "hand_masks_sam2.npz"))["masks"] if os.path.exists(os.path.join(R, "hand_masks_sam2.npz")) else None
     hmask = hm.any(0) if hm is not None else None                         # any hand's mask: those pixels show a hand
     occ = None                                                            # occluders: the container or cloth track (container_mask.py) and the objects' masks
-    for f, key in (("container_mask.npz", "masks"), ("obj_masks_meshed.npz", "masks")):
+    cf = "container_masks.npz" if os.path.exists(os.path.join(R, "container_masks.npz")) else "container_mask.npz"   # classify_objects.py's deformable tracks, else container_mask.py's
+    for f, key in ((cf, "masks"), ("obj_masks_meshed.npz", "masks")):
         if os.path.exists(os.path.join(R, f)):
             m = np.load(os.path.join(R, f))[key]; m = m.any(0) if m.ndim == 4 else m
             occ = m.astype(bool) if occ is None else occ | m[:len(occ)].astype(bool)
