@@ -76,6 +76,9 @@ def main():
     ap.add_argument("--w_seen", type=float, default=10.0, help="weight of a sighting against the forearm's targets (1.0 and 0.3)")
     ap.add_argument("--w_arm", type=float, default=10.0, help="weight of the forearm's wrist position (a measurement, like a sighting)")
     ap.add_argument("--w_free", type=float, default=1.0, help="weight of free_space.py's position where the forearm is not tracked (it keeps the hand hidden or out of view)")
+    ap.add_argument("--w_out", type=float, default=10.0, help="weight of the out-of-view position where no arm is in the picture")
+    ap.add_argument("--arm_min_px", type=int, default=1000, help="fewer arm-track pixels than this: no arm in the picture")
+    ap.add_argument("--out_margin_px", type=float, default=300, help="the wrist this far outside the picture counts as the hand out of it")
     ap.add_argument("--lam_pos", type=float, default=100.0, help="smoothing on the wrist's acceleration against the measurements")
     ap.add_argument("--lam_rot", type=float, default=100.0, help="smoothing on the turn's acceleration")
     ap.add_argument("--robust_m", type=float, default=0.03, help="a sighting this far (m) from the smooth track counts half")
@@ -218,9 +221,31 @@ def main():
         return xf[1:-1]
 
     Fn = F0.copy(); Ln = Lc.copy(); key = np.zeros(T, bool)
-    rep = dict(stretches=0, frames_forearm=0, frames_gap=0, clamped=0, lam_used=[], held_fingers_from_awkward=0)
+    rep = dict(stretches=0, frames_forearm=0, frames_gap=0, clamped=0, lam_used=[], held_fingers_from_awkward=0, out_of_view_frames=0)
     lim = np.radians([a.dev_deg, a.flex_deg])
     good_seen = np.where(seen & fin & ~bad)[0]
+    arm_px = np.zeros(T, int)
+    if os.path.exists(os.path.join(R, a.arm_masks)):
+        AMx = np.load(os.path.join(R, a.arm_masks))["masks"]; n_ = min(T, len(AMx)); arm_px[:n_] = (AMx[:n_, ::4, ::4] > 0).reshape(n_, -1).sum(1) * 16
+    okk = np.where(ok)[0]
+
+    def out_of_view(t):
+        """No arm in the picture: back along the forearm's line (from the nearest frame that has it) until the hand is out of it."""
+        if arm_px[t] >= a.arm_min_px or not len(okk):
+            return None
+        k = okk[np.argmin(np.abs(okk - t))]
+        if abs(int(k) - int(t)) > 90:
+            return None
+        H_, W_ = meta["image_size"][1], meta["image_size"][0]
+        for s_ in np.arange(0, 1.0, 0.02):
+            p = E[k] - s_ * D[k]; q = Tcw[t, :3, :3] @ p + Tcw[t, :3, 3]
+            if q[2] < 0.05:
+                return p
+            u, v = (K @ q / q[2])[:2]
+            m_ = a.out_margin_px
+            if u < -m_ or u > W_ + m_ or v < -m_ or v > H_ + m_:
+                return p
+        return None
     for t in np.where(seen & fin)[0]:                                      # seen fingers: possible poses only, median of the nearest few
         nb_ = good_seen[np.abs(good_seen - t) <= 2]
         if not len(nb_) and len(good_seen):
@@ -268,8 +293,12 @@ def main():
                 WP[t - s] = a.w_arm if ok[t] else 0.3 * a.w_arm; WR[t - s] = 0.3 if ok[t] else 0.1; key[t] = ok[t]
             rep["frames_forearm"] += len(idx)
         for k, t in enumerate(range(s, e)):                                # targets for the whole-track solve below
-            if RX[k] is None and fin[t]:                                   # no forearm: where free space put it (hidden, or out of view)
-                TP[t] = F0[t, :3, 3]; WPg[t] = a.w_free
+            if RX[k] is None and fin[t]:
+                p_out = out_of_view(t)
+                if p_out is not None:                                      # no arm in the picture: the hand is out of it, not in the bag
+                    TP[t] = p_out; WPg[t] = a.w_out; rep["out_of_view_frames"] += 1
+                else:                                                      # else where free space put it (hidden, or out of view)
+                    TP[t] = F0[t, :3, 3]; WPg[t] = a.w_free
                 continue
             if RX[k] is not None:
                 TP[t] = PX[k]; TR[t] = Rotation.from_matrix(RX[k]).as_quat(); WPg[t] = WP[k]; WRg[t] = WR[k]

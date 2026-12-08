@@ -55,6 +55,7 @@ def main():
     ap.add_argument("--edge_px", type=float, default=20, help="out of view: this far past the image edge")
     ap.add_argument("--reliable", action="store_true", help="the working hand's sightings must hold up (see 'reliable' above); the rest are filled")
     ap.add_argument("--arm", default="", help="arm_wrist.py's output: the forearm places the hidden hand (keyframes for the motion model)")
+    ap.add_argument("--arm_masks", default="", help="with --reliable: arm_masks.py's track of the hand and forearm; a sighting off it is another hand (one on a screen), and a steady detection on it is kept even where the forearm's end disagrees")
     ap.add_argument("--reach_m", type=float, nargs=2, default=[0.03, 0.04], help="an unseen wrist stays within a + b*k of the nearest sighting or forearm keyframe k frames away (b: about 1.2 m/s at 30 fps)")
     ap.add_argument("--blend", type=int, default=0, help="frames over which a filled stretch is eased onto the sightings at its ends (0: off)")
     a = ap.parse_args(); R = a.run.rstrip("/")
@@ -180,19 +181,31 @@ def main():
         det = (lab[wk] == 0) & np.isfinite(J[wk]).all((1, 2)); rl = np.zeros(T, int)
         for s0, e0 in runs(det):
             rl[s0:e0] = e0 - s0
-        why = dict(short_run=0, no_mask=0, arm_disagrees=0)
+        why = dict(short_run=0, no_mask=0, arm_disagrees=0, off_arm=0)
+        AMk = np.load(os.path.join(R, a.arm_masks))["masks"] if a.arm_masks else None
         for t in np.where(det)[0]:
             jc = J[wk, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]; uv = K @ jc[0]; uv = uv[:2] / uv[2]
             near = False
             if hmw is not None and hmw[t].any():
                 vv, uu = np.nonzero(hmw[t][::4, ::4]); near = np.hypot(uu * 4 - uv[0], vv * 4 - uv[1]).min() <= 60
+            on_arm = None                                                 # the SAM 2 track of this hand and its forearm (arm_masks.py)
+            if AMk is not None and t < len(AMk):
+                am_ = AMk[t][::4, ::4] > 0
+                if am_.any():
+                    vv, uu = np.nonzero(am_); on_arm = np.hypot(uu * 4 - uv[0], vv * 4 - uv[1]).min() <= 60
+                else:
+                    on_arm = False
+            steady = src[wk, t] >= clipdata.SOURCE_IMAGE_DET and rl[t] >= 5
             bad = None
             if rl[t] < 3:
                 bad = "short_run"
-            elif not near and not (src[wk, t] >= clipdata.SOURCE_IMAGE_DET and rl[t] >= 5):
+            elif on_arm is False:                                         # not on the wearer's hand and forearm: another hand (one on a screen)
+                bad = "off_arm"
+            elif not near and not steady:
                 bad = "no_mask"
-            elif AW is not None and not near and AW["valid"][t] and AW["ends_at"][t] == 1 and np.linalg.norm(uv - AW["end_uv"][t]) > 80:
-                bad = "arm_disagrees"
+            elif AW is not None and not near and AW["valid"][t] and AW["ends_at"][t] == 1 and np.linalg.norm(uv - AW["end_uv"][t]) > 80 \
+                    and not (steady and on_arm):                          # the forearm's end is cut by the hand mask: where that mask is
+                bad = "arm_disagrees"                                     # wrong (on the bag), a steady detection on the arm track wins
             if bad:
                 why[bad] += 1; lab[wk, t] = 2; src[wk, t] = clipdata.SOURCE_INFILLED; seen[wk, t] = False
         rep["unreliable_sightings_filled"] = why

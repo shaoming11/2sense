@@ -4,6 +4,34 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (own clips, part 7): X-Ray rebuild. The two wrong stretches: a hand mask on the bag, and a hand on the monitor
+
+**The user:** "Yes, fix both" (408 to 424, and 504 to 536 from part 6).
+
+**What was really there**, drawn frame by frame with the raw HaWoR hand, the free-space hand, the current hand and the SAM 2 hand mask:
+- **408 to 424.** SAM 2's hand mask had slid onto the bag below the hand, while HaWoR's raw hand sat on the real hand. Part 4's sighting rule threw these sightings out: the wrist was far from that wrong mask, and far from the forearm's end, which is cut using the same mask. Free space then pushed the "hidden" hand a hand-length away.
+- **500 to 536.** The real hand had left the picture at the bottom-left. HaWoR and SAM 2 both locked onto the person in the video on the monitor (518 to 520, 0.56 to 0.66 m from the camera, against a median of 0.23 m for the real hand). Free space kept the hand "hidden in the bag", but with no forearm in the picture the hand cannot be in the bag.
+
+**Rules, from those facts** (Proposed):
+- **The wearer's hand is never off its arm track.** `free_space.py --reliable --arm_masks arm_masks.npz` rejects a sighting more than 60 px from the SAM 2 track of this hand and forearm (`off_arm`). That rejected 20 sightings, the monitor hand among them.
+- **A steady detection on the arm track wins over the forearm's end.** If the hand was detected in a box for 5 frames or more and sits on the arm track, the forearm-end test is skipped, because a wrong hand mask breaks that end. 400 to 424 are sightings again, and 148 to 160 (the wrist on the forearm while the hand is in the bag) are still caught by the no-mask rule.
+- **No arm in the picture: the hand is out of it.** In `forearm_hand.py`, a hidden frame whose arm track is empty gets an out-of-view target, weight 10: back along the forearm's line from the nearest frame that has it, until the wrist is a hand's length (300 px) past the picture's edge. That applied on 124 frames.
+
+Result (`clip_hg8`, `outputs/own/bag_7764/overlay_smoothed2.mp4`, sheets `sheet_384_522_fixed.jpg` and `sheet_492_537_fixed.jpg`) [bench]:
+- **Sightings:** 301 trusted, up from 255.
+- **Awkward frames:** 0 seen, 1 hidden.
+- **Hidden hand:** speed 1.04 m/s and turn 158 °/s at the 99th percentile (295 °/s before).
+- **Fingers:** move 4.9 mm per frame while hidden, at the 99th percentile.
+- **Handover:** p90 33 mm, 5°, 4 mm; the worst is 57 mm, at 54.
+- **Seen hand:** moved 3 mm (median) from where it was seen.
+
+By eye:
+- **408 to 424:** the hand is drawn as seen, on the real hand holding the eraser.
+- **498 to 534:** the hand has left the picture at the bottom-left, where the real one went. A few fingertips still show in the corner.
+- **192 to 258:** unchanged; the hand still covers part of the visible forearm below the rim.
+
+---
+
 ## 2026-12-07 (own clips, part 6): X-Ray rebuild. No impossible hand poses, no jitter, no jump at the handover
 
 **The user** (after watching part 5's overlay): the hand "is still jumping so much, and there's so many awkward hand poses. You need to figure out what's an awkward hand pose and just delete that." On the fingers while hidden: "if it's not grasping it should just remain very similar to what it looked like before it was occluded." And on the handover: "right before it gets to the blue hand, it's already in that rough general area."
