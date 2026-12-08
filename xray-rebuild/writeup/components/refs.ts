@@ -24,6 +24,18 @@ export const REFS: Record<string, Ref> = {
     note: "CVPR 2025",
     links: [["arXiv", "https://arxiv.org/abs/2501.02973"], ["project", "https://hawor-project.github.io"]],
   },
+  dynhamr: {
+    authors: "Yu, Zafeiriou, Birdal",
+    title: "Dyn-HaMR: Recovering 4D Interacting Hand Motion from a Dynamic Camera",
+    note: "CVPR 2025",
+    links: [["arXiv", "https://arxiv.org/abs/2412.12861"]],
+  },
+  hmp: {
+    authors: "Duran et al.",
+    title: "HMP: Hand Motion Priors for Pose and Shape Estimation from Video",
+    note: "WACV 2024; the motion prior inside Dyn-HaMR",
+    links: [["project", "https://hmp.is.tue.mpg.de/"]],
+  },
   mint: {
     authors: "Zhu et al.",
     title: "MINT: A Unified Model for World-Space Camera and Hand Motion Estimation from Scalable Egocentric Pipeline Supervision",

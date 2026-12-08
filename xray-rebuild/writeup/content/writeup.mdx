@@ -430,6 +430,35 @@ When the hand is in the bag, the forearm usually isn't. SAM 2 tracks hand and fo
 
 <Figure video="/media/bag-overlay.mp4" poster="/media/bag-overlay.jpg" caption={<><b>Clip 2, eraser in a bag, before the forearm keys.</b> Compare with the video at the top: here the filled hand jumps where it meets a seen frame.</>} />
 
+#### behind an object: HaWoR, Dyn-HaMR, and the forearm
+
+On 8 Dec I swapped the per-frame hand model. HaWoR draws something on every frame, but it jitters, and when a hand goes behind something it keeps guessing. Dyn-HaMR<Cite k="dynhamr" /> fits the whole clip at once in the world, and its motion prior, HMP<Cite k="hmp" />, smooths it (I had to run the prior in 128-frame windows: the released code only takes clips of exactly 128 frames). It's smoother, but it still guesses behind an object. With only the forearm and the object's edge to go on, it re-guesses the fingers every frame, so the hidden hand flips between open and fist. It also draws hands whose arm isn't in the picture.
+
+So Dyn-HaMR runs on the whole clip, and then I fix only the frames where the hand isn't really seen:
+
+- **Seen or not:** a hand counts as seen only if a second detector (MediaPipe) finds it there. Dyn-HaMR's own detector also fires on a forearm stub at an object's edge.
+- **Fingers:** where it isn't seen, they hold the last seen pose ("if it's not grasping it should just remain very similar to what it looked like before it was occluded").
+- **The forearm decides where the hand points:** SAM 2 tracks each arm, hand and forearm as one object, from frames where the hand is clearly seen. Behind an object the arm's mask stops at the object's edge, and the forearm's line comes from that outline: from where the arm enters the picture to its far end, smoothed over the hidden stretch. The hidden hand points along that line, within 10° (on the box clip, real hidden hands sit about 13° off the line I measure), and its wrist stays on the line near where the forearm disappears. It's all one smoothing solve, so there's no snap.
+- **No forearm, no hand:** "when the forearm is out of frame then you know the hand is out of frame". If the arm's mask is (nearly) empty and nothing sees the hand, it's slid just past the picture's edge instead of being drawn in the scene.
+
+Scored on 3 ARCTIC clips, with "behind an object" taken from the truth (true joints against a depth buffer of the true object):
+
+| | HaWoR | Dyn-HaMR + prior | + the fix |
+|---|---|---|---|
+| hand behind an object: joint error (wrist-aligned) | 57 mm | 40 mm | **30 mm** |
+| hand behind an object: finger flicker (p90) | 8.5 mm/frame | 4.4 | **1.7** |
+| hand behind an object, box clip: direction off the true hand | 27° | 15° | **5°** |
+| hand out of the picture but drawn in it | 377 | 157 | **108** |
+| visible hand: joint error | 22 mm | 20 mm | 21 mm |
+
+<Figure wide video="/media/hidden-hands-3way.mp4" poster="/media/hidden-hands-3way.jpg" caption={<><b>ARCTIC box grab, three ways.</b> Left: HaWoR. Middle: Dyn-HaMR with its motion prior. Right: with the hidden-hand fix. Watch the right hand behind the lid around 15.5 s, and the left hand under the box around 18.5 s.</>} />
+
+<Figure wide src="/media/hidden-hands-3way-sheet.jpg" alt="Three frames of an ARCTIC clip, each drawn by HaWoR, Dyn-HaMR with its prior, and with the hidden-hand fix" caption={<><b>Three moments.</b> Frame 252: the left forearm is out of the picture, so the fix draws no left hand. Frame 467: the right hand is behind the lid; HaWoR and Dyn-HaMR draw a fist, the fix carries the hand on from the forearm. Frame 558: the left hand is under the box; HaWoR draws it on the box face, Dyn-HaMR floats a fist, the fix puts it where the forearm goes under.</>} />
+
+<Callout label="limit">
+Nearly all of the gain is on the box clip (48 → 32 mm). On the notebook and microwave clips hidden hands barely move (29 mm before and after), and the 10° limit was picked on the box clip. Visible hands lose 1 mm, because MediaPipe sometimes misses a hand that is there. 108 out-of-picture hand-frames are still drawn: SAM 2 keeps a sliver of arm at the edge. Through the whole pipeline on OakInk2 (from stage 6 on, same objects and labels), the final hands go from 123 to 112 mm (median of 3 clips; 5 more running), and the contact and action labels don't change.
+</Callout>
+
 #### hidden grasp
 
 For the bag clip: one path from the last good sighting outside the bag, to the pose that holds the resting eraser, to the pose that holds it where it's first seen coming out. The grasp is placed while the eraser is unseen, because a grasp inside a stretch where the eraser is visible contradicts the image.

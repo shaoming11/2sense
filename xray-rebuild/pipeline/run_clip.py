@@ -87,7 +87,7 @@ def write_points(clip, inp):
                         obj_ids=np.array([str(o.get("id", i)) for i, o in enumerate(objs)]))
 
 
-def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbows=False):
+def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbows=False, hands="dynhamr"):
     K = inp.get("K")
     fx = K[0] if K else None
     mano = inp.get("mano_dir", "")
@@ -106,7 +106,9 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
     rtmw = os.path.join(XRAY_HOME, "envs", "rtmw", "bin", "python")
     vlm = os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "envs", "vlm", "bin", "python")   # on the shared filesystem: the root disk is near full
     comp = os.path.join(XR, "box", "components")
-    hc = "clip_hawor_m" if masked_slam else "clip_hawor"       # the HaWoR clip the later steps read
+    hcam = "clip_hawor_m" if masked_slam else "clip_hawor"     # the HaWoR clip: camera, detector boxes, hand shape
+    hc = "clip_dynhamr" if hands == "dynhamr" else hcam        # the stage 2 hands the later steps read (8 Dec: Dyn-HaMR, the user's choice)
+    dyn = os.path.join(XR, "box", "components", "dynhamr", "run_clip.sh")
     s6 = hc + "_s6g"
     betas = inp.get("hand_betas")
     s6_args = ["--masks", "hand_masks_sam2.npz", "--boxes", hc + "/check_det_boxes.npz"] + (["--betas", str(betas), "--footprint_depth", "1"] if betas else [])
@@ -137,9 +139,32 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
              build=lambda: [[os.path.join(comp, "hawor", "run_masked.sh"), clip, str(fx), "--obj", "obj_masks_found.npz"]] if masked_slam else "skip"),
         Step("kp2d", ["2.2"], "cpu", ["kp2d_mediapipe.npz"], needs=["video.mp4"],
              build=lambda: [[PY, os.path.join(PIPE, "kp2d_mediapipe.py"), "--video", "video.mp4", "--out", "kp2d_mediapipe.npz"]]),
-        Step("hand_masks", ["0b.1"], "box: sam2 env", ["hand_masks_sam2.npz"], needs=[hc + "/check_det_boxes.npz", FRAMES],
+        Step("dynhamr", ["2.1", "2.3"], "box: dynhamr env, then cpu", ["clip_dynhamr_raw/clip.npz", "clip_dynhamr_shown/hand_steady.npz"],
+             needs=[hcam + "/clip.npz", "kp2d_mediapipe.npz", FRAMES] if hands == "dynhamr" else [],
+             note="Dyn-HaMR (YOLO + HaMeR, world fit) with HaWoR's camera and its HMP motion prior in 128-frame windows; then which hand-frames "
+                  "MediaPipe shows (hand_steady.py without the forearm). Only with --hands dynhamr (the default)",
+             build=lambda: [["bash", dyn, clip, "clip_dynhamr_raw"],
+                            [PY, os.path.join(PIPE, "hand_steady.py"), ".", "--clip", "clip_dynhamr_raw", "--kp2d", "kp2d_mediapipe.npz", "--out", "clip_dynhamr_shown"]]
+             if hands == "dynhamr" else "skip"),
+        Step("hand_masks", ["0b.1"], "box: sam2 env", ["hand_masks_sam2.npz"], needs=[hcam + "/check_det_boxes.npz", FRAMES],
              build=lambda: [[sam2, os.path.join(comp, "sam2", "hand_masks.py"), "--frames", FRAMES,
-                             "--boxes", hc + "/check_det_boxes.npz", "--out", "hand_masks_sam2.npz"]]),
+                             "--boxes", hcam + "/check_det_boxes.npz", "--out", "hand_masks_sam2.npz"]]),
+        Step("arm_masks", ["2.4"], "box: sam2 env", ["arm_masks_both.npz"],
+             needs=["clip_dynhamr_raw/clip.npz", "clip_dynhamr_shown/hand_steady.npz", "hand_masks_sam2.npz", FRAMES] if hands == "dynhamr" else [],
+             note="each arm (hand and forearm) as its own SAM 2 track, prompted on frames where MediaPipe shows that hand",
+             build=lambda: [[sam2, os.path.join(comp, "sam2", "arm_masks.py"), clip, "--clip", "clip_dynhamr_raw", "--hand", "both",
+                             "--shown", "clip_dynhamr_shown/hand_steady.npz", "--out", "arm_masks_both.npz"]] if hands == "dynhamr" else "skip"),
+        Step("hidden_hands", ["2.4"], "cpu", ["clip_dynhamr/clip.npz"],
+             needs=["clip_dynhamr_raw/clip.npz", "kp2d_mediapipe.npz", "arm_masks_both.npz"] if hands == "dynhamr" else [], keys=["mano_dir"],
+             note="the user's rules (8 Dec), applied after Dyn-HaMR has run on the whole clip (hand_steady.py): where MediaPipe shows no hand the "
+                  "fingers are held and the hand's long axis is kept within 10 deg of the forearm's line from its mask, inside one smoothing "
+                  "solve; where the arm's mask is (nearly) empty too, the hand is out of the picture and is slid past its edge. 3 ARCTIC clips, "
+                  "truly hidden hand-frames: joint error 40 to 30 mm (s01 48 to 32; s05 and s08 unchanged); hands truly out of the picture "
+                  "still drawn in it 157 to 108, none in view pushed out. Then fit_mano_joints.py gives every frame MANO parameters for stage 6",
+             build=lambda: [[PY, os.path.join(PIPE, "hand_steady.py"), ".", "--clip", "clip_dynhamr_raw", "--kp2d", "kp2d_mediapipe.npz",
+                             "--arm_masks", "arm_masks_both.npz", "--dev_deg", "10", "--out", "clip_dynhamr_st"],
+                            [PY, os.path.join(PIPE, "fit_mano_joints.py"), "--clip", "clip_dynhamr_st", "--params_clip", hcam, "--mano", mano, "--out", "clip_dynhamr"],
+                            ["cp", hcam + "/check_det_boxes.npz", "clip_dynhamr/"]] if hands == "dynhamr" else "skip"),
         Step("stage6", ["6.1", "6.2", "6.3"], "cpu", [s6 + "/clip.npz"],
              needs=[hc + "/clip.npz", "kp2d_mediapipe.npz", "hand_masks_sam2.npz"], keys=["mano_dir"],
              note="outline term on; with hand_betas in inputs.json the hand's measured shape is held fixed and the candidate is first moved along its ray to the 2D keypoints' size (6.3)",
@@ -239,6 +264,8 @@ def main():
     ap.add_argument("--image-elbows", action="store_true", help="row 3.3: pull elbows towards RTMW's 2D elbows in the tie")
     ap.add_argument("--pose-track", type=int, default=5, help="MegaPose: full search every Nth estimated frame, refine the last pose in between (0 = full search every time)")
     ap.add_argument("--pose-stride", type=int, default=3, help="MegaPose on every Nth frame (about 2.5 s per object per frame)")
+    ap.add_argument("--hands", default="dynhamr", choices=["dynhamr", "hawor"], help="row 2.1, the stage 2 hands: Dyn-HaMR with its motion prior and the "
+                    "hidden-hand hold (default since 8 Dec, the user's choice), or HaWoR's own (the default before)")
     ap.add_argument("--steps", action="store_true", help="list the steps and exit")
     a = ap.parse_args()
 
@@ -247,7 +274,7 @@ def main():
     if a.clip:
         with open(os.path.join(clip, "inputs.json")) as f:
             inp = json.load(f)
-    S = steps(clip, inp, a.masked_slam, a.pose_stride, a.pose_track, a.image_elbows)
+    S = steps(clip, inp, a.masked_slam, a.pose_stride, a.pose_track, a.image_elbows, a.hands)
     if a.steps or not a.clip:
         for s in S:
             print("%-24s rows %-22s %-28s %s" % (s.name, ",".join(s.rows), s.where, s.note if s.build is None else ", ".join(s.outputs)))

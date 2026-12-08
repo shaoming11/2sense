@@ -16,3 +16,9 @@ rebuilt by the box scripts and `pipeline/run_pilot_tables.sh`). They are not par
 | `lock_error_split.py` | Stage 5: the grasp lock's error on true holds split into start error (along and across the viewing ray), the hand moving on the object, and the object-pose error |
 | `grasp_lock_hawor.py` | The same with HaWoR's last-seen hand, and rules for deciding a hand is holding |
 | `hands_below_table.py` | Stage 7 (found building the MuJoCo scene): hands under the table plane, whether truth is there too, and the error to truth before and after sliding each such hand up its viewing ray onto the plane |
+| `occlusion_truth.py` | ARCTIC/OakInk2: which hand-frames are truly behind an object (true joints against a z-buffer of the true object points) and truly in the picture; writes `occl_gt.npz` |
+| `score_hidden_hands.py` | Hidden against visible hand-frames (from `occl_gt.npz`): finger flicker, turn jitter, wrist-aligned and Procrustes error, per clip variant; also the hidden-hand test's precision and recall |
+| `forearm_line_truth.py` | On truly hidden hand-frames: the true and the drawn hand's direction against the forearm's line from the arm mask, and the wrist against the line's end |
+| `out_of_picture_truth.py` | Hand-frames truly out of the picture that are still drawn in it, and visible ones pushed out |
+| `no_arm_gate.py` | The no-forearm test (arm mask at most N px, no detector shows the hand) against truly out-of-picture hand-frames |
+| `setup_dyn_ab.sh`, `run_dyn_ab.sh`, `score_dyn_ab.sh` | The 8 Dec Dyn-HaMR against HaWoR full-pipeline comparison on the box: two folders per clip from the same sweep 3 upstream outputs, both rerun from stage 6 at HEAD, then eval_chain and eval_labels |

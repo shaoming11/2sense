@@ -1,8 +1,17 @@
-# Dyn-HaMR on the box (stage 2 candidate, 8 Dec 2026)
+# Dyn-HaMR on the box (row 2.1 default since 8 Dec 2026, the user's choice)
 
 Dyn-HaMR (CVPR 2025; MIT code, non-commercial weights), commit `fa9cd74`, at `$XRAY_FS/src/Dyn-HaMR`. It tracks hands with
 YOLO and HaMeR, fits them in the world in two stages (root_fit, smooth_fit), and can add the HMP motion prior on top.
-One candidate among several: building it does not choose it.
+After the ARCTIC side by side the user chose it over HaWoR ("dynhamr is better. keep that"). HaWoR still runs first:
+its camera goes in as Dyn-HaMR's camera, and its boxes prompt the SAM 2 hand masks.
+
+**In the runner** (`pipeline/run_clip.py`, step `dynhamr`, `--hands dynhamr` is the default; `--hands hawor` is the old
+chain):
+1. `run_clip.sh <clip folder>`: Dyn-HaMR with the windowed HMP prior, then `to_clip.py` → `clip_dynhamr_raw`.
+2. `pipeline/hand_steady.py`: where MediaPipe shows no hand, the fingers and the hand's turn are held rather than
+   re-guessed each frame → `clip_dynhamr_st`. This is the fix for the hand behind the box lid.
+3. `pipeline/fit_mano_joints.py`: MANO parameters on every frame (stage 6 needs them) → `clip_dynhamr`. HaWoR's
+   `check_det_boxes.npz` is copied in.
 
 ## Install (what was run, in order; no Dockerfile yet)
 
@@ -35,6 +44,9 @@ The box has no CUDA 11 compiler, so DROID-SLAM is not built. Our own cameras go 
 
 ## Files
 
+- **`run_clip.sh`**: the runner's call for one clip folder (needs `video.mp4`, `video/extracted_images`, `clip_hawor`).
+  Inputs go under `$XRAY_FS/work/dynhamr` as `<folder name>_<hash of its path>`, so two sweeps of one clip don't collide.
+  Finished smooth_fit and prior results are reused.
 - **`run_clips.sh`**: writes `cameras.npz` from a clip's HaWoR camera (w2c and intrinsics), then runs `run_opt.py`
   per sequence, with and without `run_prior=True`. With the prior on, `run_opt.py` fails on any clip that is not
   exactly 128 frames, after saving smooth_fit. Use it for the default fit, then `run_prior_win.py`.

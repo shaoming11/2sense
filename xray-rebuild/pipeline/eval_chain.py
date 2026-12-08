@@ -79,7 +79,8 @@ def hand_err(clip, sel=None):
     return e, ok, obs, 1000 * (E[..., 0, 2] - Jt[:, :n, 0, 2])
 
 
-for clip, step, what in (("clip_hawor", "2.1", "HaWoR"), ("clip_hawor_m", "2.1", "HaWoR after masked SLAM"), ("clip_hawor_m_s6g", "6.1-6.3", "stage 6"), ("clip_hawor_s6g", "6.1-6.3", "stage 6")):
+for clip, step, what in (("clip_hawor", "2.1", "HaWoR"), ("clip_hawor_m", "2.1", "HaWoR after masked SLAM"), ("clip_dynhamr", "2.1", "Dyn-HaMR"),
+                         ("clip_hawor_m_s6g", "6.1-6.3", "stage 6"), ("clip_hawor_s6g", "6.1-6.3", "stage 6"), ("clip_dynhamr_s6g", "6.1-6.3", "stage 6")):
     if have(clip + "/clip.npz"):
         e, ok, obs, dz = hand_err(clip); m = ok & obs
         row(step, "%s, observed frames: joint error mm / wrist depth error median mm" % what, "%.0f / %+.0f" % (e.mean(2)[m].mean(), np.median(dz[m])), "< 50 / within 20", e.mean(2)[m].mean() < 50 and abs(np.median(dz[m])) < 20)

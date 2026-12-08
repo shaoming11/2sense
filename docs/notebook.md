@@ -4,6 +4,61 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-08 (later): X-Ray rebuild. Dyn-HaMR is the default; hidden hands fixed from the forearm
+
+**The user**, after the ARCTIC side by side: "dynhamr is better. keep that. but get rid of the jitters when its fully occluded. i think that comes from just aligning the hand in the axis of the forearm, based on segmentation and the outline formed." Then: "dont use my clips", "it has to align with the foremarm", "when the forearm is out of frame then you know the hand is out of frame so stop drawing the hand", "you let it run and then for the parts that are like really hidden, then you fix those paths after", and (on a frame where the left hand floated on the box) "like here u didnt align it with the forearm".
+
+**Where the jitter was.** ARCTIC s01, right hand behind the box lid, 460 to 474. Dyn-HaMR's detector still fires on the forearm stub at the lid's edge, and HaMeR guesses the fingers afresh each frame, so they flip open, fist, fist, open. These frames are "image, detected box" to Dyn-HaMR, so nothing keyed on "not seen" catches them.
+
+**Truth for hidden.** `pipeline/analysis/occlusion_truth.py` marks a hand-frame hidden when at least 80% of its true joints lie behind the true object points (a z-buffer of splatted points). On 3 ARCTIC clips that gives 248 hidden in-view hand-frames.
+
+**Tests for "hidden" that failed** [bench, s01]:
+- **Drawn fingers on the SAM 2 hand mask:** precision 0.25. The masks only exist where HaWoR had a box.
+- **Raw finger motion:** precision 0.13 to 0.24.
+- **Drawn fingers on the arm's own mask:** precision 0.23, and it misses 464 to 470, because Dyn-HaMR draws the hidden hand on top of the visible forearm.
+- **MediaPipe finding no hand:** recall 0.99 but precision 0.16. Used as a weight, not a cut.
+
+**Built** (`pipeline/hand_steady.py`, after Dyn-HaMR has run on the whole clip):
+1. Where MediaPipe shows no hand, the fingers and turn are held: least-acceleration tracks, weight 0.2 against 10, with a speed penalty and Cauchy down-weighting.
+2. Each arm is tracked by SAM 2 (`arm_masks.py --hand both`, prompted on frames MediaPipe confirms).
+3. On not-shown frames the forearm's line is read from the mask (from where the arm enters the picture to its far end), smoothed, and made a target of the same solve:
+   - the hand's long axis is kept within 10° of the line;
+   - the wrist is kept within 25 px across the line, and between 1.2 hand lengths short of the arm's visible end and the end itself.
+4. Where the arm mask is 1,500 px or less too, the hand is out of the picture and is slid past the nearest edge.
+
+**Dead ends on the way** [bench, s01]:
+- **Wrist pushed to the arm mask's far end:** hidden error 34 to 39 mm. The true wrist lies about 110 px short of that end, because the mask often holds part of the hand.
+- **Main axis of the arm pixels as the line:** refused on a short forearm stub (as wide as long), so the left hand at 544 to 581 got no line and floated on the box face. The user caught it. The edge-entry line (`arm_wrist.py`'s method) replaced it.
+- **Frames Dyn-HaMR itself marks infilled were skipped.** The same 544 to 581 stretch was among them; they are now included.
+- **Limits on the hand's angle to the line:** 0, 5, 10, 20 and 30° tried. 0° puts the hand exactly on the line but 12° from the true hand; 10° was best on s01.
+
+**Result** [bench, 3 ARCTIC clips; "hidden" and "out" from truth]:
+
+| | HaWoR | Dyn-HaMR + prior | + fix |
+|---|---|---|---|
+| hidden: wrist-aligned joint error | 57 mm | 40 | 30 |
+| hidden: finger flicker p90 | 8.5 mm/frame | 4.4 | 1.7 |
+| hidden, s01: hand direction off the true hand | 27° | 15° | 5° |
+| out of the picture but drawn in it | 377 | 157 | 108 |
+| visible: wrist-aligned joint error | 22 mm | 20 | 21 |
+
+- **Where the gain is:** almost all on s01 (48 to 32 mm). On s05 and s08 hidden hands stay at 29 mm.
+- **The 10° limit** was picked on s01.
+
+**Full pipeline** (`run_clip.py --hands dynhamr`, now the default). Steps: `dynhamr` (Dyn-HaMR, windowed prior, MediaPipe check), `hand_masks`, `arm_masks`, `hidden_hands` (`hand_steady.py`, then `fit_mano_joints.py` for stage 6).
+- **The comparison:** each OakInk2 sweep 3 clip gets two folders from the same upstream outputs (objects, masks, keypoints, Qwen3-VL-32B actions), both rerun from stage 6 at HEAD with the committed label defaults (`pipeline/analysis/{setup,run,score}_dyn_ab.sh`).
+- **First 3 clips, with the hold and the forearm angle** (before the wrist bound and the infilled-frame fix) [bench]:
+  - stage 6 on observed frames: 66 / 91 / 44 to 55 / 80 / 54 mm;
+  - final mean joint error: 144 / 123 / 74 to 130 / 112 / 74 mm;
+  - contact and action label scores identical in both arms.
+- **Still to come:** 5 more clips are running, and the first 3 are queued to rerun with the final code.
+
+**Writeup:** a new subsection, "behind an object: HaWoR, Dyn-HaMR, and the forearm", under hidden hands. It has the table, a three-panel video and a three-moment grid (`writeup/public/media/hidden-hands-3way*`).
+
+**Principle:** when a fix is judged by eye, find the frame the person is pointing at before tuning anything. The first two "forearm" versions scored better on the truth while the frame the user meant (a Dyn-HaMR-infilled stretch) was never touched by them.
+
+---
+
 ## 2026-12-08: X-Ray rebuild. Dyn-HaMR on dataset footage, with and without its motion prior
 
 **The user:** "Yes, try Dyn-HaMR". After the bag clip: "from the screenshots u show me dyn hamr looks pretty shit", then "can u run it instead on other footage / like the dataset", then "run it with the motion prior on too. use the neewly commited action and contact label stuff".
