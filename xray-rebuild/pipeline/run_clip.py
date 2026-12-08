@@ -192,9 +192,9 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "Tuning clip: frame F1 0.80 against 0.28 for the distance alone",
              build=lambda: [[PY, os.path.join(PIPE, "contact_segments.py"), clip, "--source", "h23_else_geom", "--min_len", "15"]]),
         Step("action_segments", ["L.2"], "box: vlm env", ["action_segments.json"], needs=["video.mp4", "hands23.npz"],
-             note="a vision-language model over bare frames at 2 fps, 448 px, each with its time; open vocabulary. Tuning clip: boundaries "
-                  "F1@0.25 0.83 (bar 0.6), names 0.09 (bar 0.5): it misreads the lab objects. Drawn L/R hand boxes made boundaries worse (0.50)",
-             build=lambda: [[vlm, os.path.join(comp, "vlm", "label_actions.py"), clip, "--model", inp.get("vlm_model", "Qwen/Qwen3-VL-8B-Instruct"), "--no_tags"]]),
+             note="Qwen3-VL-32B in 4 bits over bare frames at 2 fps, 448 px, each with its time; open vocabulary. 16 sweep 3 clips: names judged right "
+                  "on a median 0.78 of true action frames (8B: 0.33), boundaries F1@0.25 0.53 (bar 0.6). About 2.5 min a clip on the A100",
+             build=lambda: [[vlm, os.path.join(comp, "vlm", "label_actions.py"), clip, "--model", inp.get("vlm_model", "Qwen/Qwen3-VL-32B-Instruct"), "--quant4", "--no_tags"]]),
         Step("body_inputs", ["3.1 inputs", "1.6"], "cpu", [os.path.join(body_dir, "traj.npz")],
              needs=["video.mp4", "clip_final/clip.npz"], keys=["cam_to_head"],
              note="camera height: the floor of 1.6 when the fit saw one, else camera_height_m from inputs.json, else 1.5 m assumed",
