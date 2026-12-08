@@ -4,6 +4,33 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-08 (late): X-Ray rebuild. The box grab replayed in MuJoCo; hands held to what a body can reach
+
+**The user**, in order: "can u change the first video with the box model, but first use my mujoco retargeting stuff and retarget it"; on the first replay, "the human arm does not look real. it should have fixed arm lengths and everything"; on a still of the left hand lying on the floor under the table, "this is not even possible, u should know that the hand cannot be there. so from this u gotta update the overlay and then check again if the retarget is realistic".
+
+**Inputs for stage 7 on ARCTIC s01** (`outputs/chain/arctic_s01_box_sim*`, on the Mac) [bench, one clip]:
+- *Gravity.* `gravity_tracks.py` fails here: 79 deg off true up, 88 points, flagged. `gravity_plane.py` with Metric3D: 4.2 deg per frame (median) but 66 deg fused through the camera path. Averaging the per-frame planes in the world gives 1.8 deg (`gravity_avg.py`, kept with the run). The table: the highest dense layer of depth points below the hands' median height (the layer above it is the box's top): 0.61 m under the camera, truth 0.58.
+- *Body.* The existing OmniEgoCap run had used the failed gravity (its up 62 deg from the new one): the person hunched into the table, hips 22 cm inside it. Rebuilt inputs with the averaged gravity (`body_inputs_raw.py` re-fits gravity itself, so its fit was swapped for the saved file) and re-ran OmniEgoCap on the box: wrist gap before the tie 117 to 23 mm, head 74 to 17 mm from the solve.
+- *Box.* FoundationPose with Metric3D depth was 0.7 m off on this clip (as on all 30 ARCTIC parts); the object stage of the current chain has not run on ARCTIC. The replay uses the dataset's recorded box shape and pose, said in the caption.
+- *Length.* Dyn-HaMR's 128-frame windows cover frames 34 to 673; the replay is cut to those.
+- `--unseen_hands off`: "place" pushes unseen hands out of the picture, but here they are hidden behind the box, in view.
+
+**The arm** (`stage7_scene.py`, Proposed). The arm bones were already a fixed length (upper arm 266, forearm 259 mm on every frame). What looked wrong: the IK's learnt offsets out of the pelvis and upper spine had no limit, and to reach a hand placed out of reach it moved the left collarbone 315 mm, so the shoulder left the torso and the skin tore. Now those bones keep their length and turn at most 20 deg, and left and right bones take one length. Against the true body: ARCTIC s01 shoulders 230 to 77 mm, elbows 119 to 86, head 17 to 14 (with the hands below); OakInk2 sweep 2 clip pelvis 107 to 91, knees 129 to 115, shoulders 83 to 88.
+- *Tried, not kept:* a weaker pull of unseen hands on the human's wrist (`--infilled_wrist_weight 0.01`). It stopped the torso bending to an unreachable hand, but left the arm up to 448 mm short of it. With the hands below, 1.0 passes and the flag stays at 1.
+
+**The hand on the floor.** The first replay used `clip_fa6`, an older version of the hidden-hand fix, which put the left hand under the box 1.39 m from the camera (truth 0.57). The current fix (`clip_fc`) has it at 0.55 to 0.61. Either way nothing stopped such a hand, so `pipeline/hand_reach.py` (Proposed) checks every hand-frame: wrist within upper arm + forearm of its shoulder (from the body solve before the tie), no hand joint under the table plane where the table is, none under the floor. An unseen hand that fails is slid along its camera ray (its place in the picture stays) to the nearest distance that passes. Seen hands are never moved, only counted [bench, s01, against truth on the moved frames]:
+- `clip_fa6`: 67 left hand-frames out of reach; moved, 847 to 202 mm.
+- `clip_fc`: none far out of reach, 201 left and 146 right unseen hand-frames under the table (17 and 54 out of reach); moved, left 58 to 52 mm, right 58 to 34.
+- Seen frames under the table: 116 left, 115 right. Moving them too (test only, `--move_seen`) would take them 50 to 32 and 56 to 33 mm: the seen hands are placed a few percent too far, as on OakInk2.
+
+**Realistic, checked on all 640 frames** (not samples): human wrist to hand at most 8 mm; no hand joint under the table or the floor; arm lengths constant. Stage 7 still lifts 599 hand-frames onto the table (0 at the 300 mm cap), the seen ones above. Outside view checked every 10 frames.
+
+**Not done:** `hand_reach.py` is not a step in `run_clip.py`; it needs the body solve, which runs after the hands. Tested on s01 only: s05 and s08 have no body solve with good gravity.
+
+**Principle.** A physical limit is evidence. Where a hand can be is bounded by the arm that holds it and the table under it, and those bounds caught a 0.8 m depth error no image term had.
+
+---
+
 ## 2026-12-08 (night): X-Ray rebuild. The forearm axis checked against the true forearm; an axis only where a forearm is in view
 
 **The user**, in a side chat on ARCTIC s01, in order: "it should align with forearm", "make it a hard snap so it never floats", draw the hand from the outline scaled to the wrist's width, "the thumb is taken for the forearm; use contact/action labels to choose", "the axis is off, centre it on the forearm", and last "the new axis is still wrong". The side chat's code (hard snap, pieces of the arm mask scored with Hands23 contact, a skeleton axis, a redraw from the outline that is off by default) was handed over uncommitted. This entry is what was done with it.

@@ -374,6 +374,11 @@ def swing_start(off, tg, R_wrist_want, R_head_want=None):
 
 
 LEARN_OFFSETS = (1, 2, 3, 12, 13, 14)
+# the learnt bones keep their length and turn at most this far from SMPL-X's direction (Proposed, 8 Dec). Uncapped, the IK
+# moved the left collarbone 315 mm to reach a hand placed 0.8 m too deep (ARCTIC s01 box): the shoulder left the torso and
+# the skin tore. OakInk2 sweep 2 clip: these offsets moved 18 to 34 mm, about 7 to 13 deg on 0.11 to 0.16 m bones.
+OFFSET_MAX_TURN = np.radians(20)
+SYMMETRIC_BONES = ((1, 2), (4, 5), (7, 8), (10, 11), (13, 14), (16, 17), (18, 19), (20, 21))   # (left, right) SMPL joint index of each bone's child
 NECK_LIMIT = np.radians(70)   # head against upper spine [est: typical adult range]
 # torso facing, about the vertical: the upper spine within 30 deg of where the head camera points (after one learnt offset per clip), the hips within 20 deg of
 # the upper spine. OakInk2 truth on the 3 tuning clips: camera minus torso -8 to +42 deg (1st to 99th pct), shoulders against
@@ -413,7 +418,7 @@ def _twist(R, a):
 
 
 def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print, w_wrist=1000.0, w_turn=10.0, w_smooth=0.0,
-             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0, w_front=1000.0, w_stand=0.0, leg_trust=1.0, still=False):
+             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0, w_front=1000.0, w_stand=0.0, leg_trust=1.0, still=False, wrist_w=None):
     """All frames at once. Returns root position (T,3), joint rotations (T,22,3,3) (0 = root, world),
     world joint positions (T,22,3), world joint rotations, and the bone offsets (22,3) after learning.
 
@@ -470,10 +475,17 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     w = torch.ones(22, dtype=dt); w[15] = 10; w[12] = 5; w[18] = w[19] = 2; w[20] = w[21] = 0
     w[[4, 5, 7, 8, 10, 11]] = leg_trust                      # knees, ankles, feet: the body solve guesses legs from a head camera
     vm = torch.as_tensor(valid, dtype=dt)[:, None]
+    ww = torch.as_tensor(np.ones((T, 2)) if wrist_w is None else wrist_w, dtype=dt)   # per frame, per hand
     eye = torch.eye(3, dtype=dt)
 
+    len0 = off0.norm(dim=-1, keepdim=True)
+
+    def offsets():
+        raw = off0 + lmask * doff                                  # learnt bones: direction only, length kept
+        return torch.where(lmask > 0, raw / raw.norm(dim=-1, keepdim=True).clamp_min(1e-9) * len0, off0)
+
     def fk():
-        off = off0 + lmask * doff
+        off = offsets()
         R = rot6d(p6)
         if still:
             c, s_ = torch.cos(yaw), torch.sin(yaw)
@@ -499,13 +511,15 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     def objective():
         R, GR, Gt = fk()
         e_body = (w * ((Gt - tg_t) ** 2).sum(-1) * vm).sum() / max(valid.sum(), 1)
-        e_wr = w_wrist * ((Gt[:, list(WRIST)] - hw) ** 2).sum() / T
-        e_rot = w_turn * ((GR[:, list(WRIST)] - Rw) ** 2).sum() / T
+        e_wr = w_wrist * (ww * ((Gt[:, list(WRIST)] - hw) ** 2).sum(-1)).sum() / T
+        e_rot = w_turn * (ww * ((GR[:, list(WRIST)] - Rw) ** 2).sum((-1, -2))).sum() / T
         acc = Gt[2:] - 2 * Gt[1:-1] + Gt[:-2]
         racc = GR[2:] - 2 * GR[1:-1] + GR[:-2]                  # turns too: a twist flip moves no joint
         e_smooth = w_smooth * ((acc ** 2).sum() + 0.01 * (racc ** 2).sum()) / T
         e_reg = 1e-3 * ((R[:, 1:] - eye) ** 2).sum() / T
         e_off = w_off * (doff ** 2).sum()
+        cos_off = ((offsets() * off0).sum(-1) / (len0[:, 0] ** 2).clamp_min(1e-12))[list(learn)]
+        e_off = e_off + w_limits * (torch.relu(torch.acos(torch.clamp(cos_off, -1 + 1e-6, 1 - 1e-6)) - OFFSET_MAX_TURN) ** 2).sum()
         e_head = w_head * ((GR[:, 15] - Rhw_t @ rot6d(hoff6)[0]) ** 2).sum() / T if Rhw_t is not None else 0.0
         # a neck turns about 70 degrees at most: past that the upper spine must turn instead
         rel = GR[:, 9].transpose(1, 2) @ GR[:, 15]
@@ -573,7 +587,7 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
                 show(it)
     with torch.no_grad():
         R, GR, Gt = fk()
-        off = (off0 + lmask * doff).numpy()
+        off = offsets().numpy()
     return Gt[:, 0].numpy().copy(), R.numpy(), Gt.numpy(), GR.numpy(), off
 
 
@@ -935,6 +949,11 @@ def main():
                          "without the move; off = the clip as it is (Proposed; see unseen_hands)")
     ap.add_argument("--hands_above_table", choices=["auto", "on", "off"], default="auto",
                     help="slide hands under the table plane up their viewing rays; auto = unless the plane is flagged (Proposed)")
+    ap.add_argument("--infilled_wrist_weight", type=float, default=1.0,
+                    help="pull of a hand the camera did not see on the human's wrist, against 1 for a seen hand. Below 1 the "
+                         "arm stops short of a hand it cannot reach instead of bending the torso to it; with hand_reach.py "
+                         "upstream no hand is out of reach and 1 passes (ARCTIC s01 box: 0 frames with a wrist gap over "
+                         "20 mm; 0.01 left 4). Tried 8 Dec, kept at 1")
     ap.add_argument("--video", action="store_true")
     ap.add_argument("--video_size", nargs=2, type=int, default=[640, 362])
     a = ap.parse_args()
@@ -985,6 +1004,8 @@ def main():
     # ---- human
     S = load_smplx(a.smplx)
     L_clip = np.array([np.median(np.linalg.norm(Jb[bvalid, i] - Jb[bvalid, SMPL_PARENTS[i]], axis=1)) for i in range(1, 22)])
+    for a_, b_ in SYMMETRIC_BONES:                             # one person: left and right bones the same length (Proposed)
+        L_clip[[a_ - 1, b_ - 1]] = L_clip[[a_ - 1, b_ - 1]].mean()
     Hm = human_rest(S, L_clip)
     R_off = {}
     for h, side in enumerate(SIDES):
@@ -1023,7 +1044,8 @@ def main():
     t0 = time.time()
     root_p, Rloc, Gt, GR, off = solve_ik(Hm["J"], Jb, bvalid, hand_wrist, R_want, iters=a.iters, w_smooth=a.ik_smooth, R_cam=Tcam[:, :3, :3],
                                          w_yaw=a.yaw_prior, w_stand=a.standing, leg_trust=a.leg_trust,
-                                         still=a.stance == "still")
+                                         still=a.stance == "still",
+                                         wrist_w=np.where(src.T >= 2, 1.0, a.infilled_wrist_weight))
     moved = {SMPL_NAMES[i]: round(1000 * float(np.linalg.norm(off[i] - Hm["offsets"][i])), 1) for i in LEARN_OFFSETS}
     print("  %.0f s; fixed offsets moved from SMPL-X's (mm): %s" % (time.time() - t0, moved))
     Hm = human_rest(S, L_clip, offsets=off, fitted=Hm["fitted"])
