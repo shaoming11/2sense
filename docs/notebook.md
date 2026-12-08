@@ -4,6 +4,48 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-08 (night): X-Ray rebuild. The forearm axis checked against the true forearm; an axis only where a forearm is in view
+
+**The user**, in a side chat on ARCTIC s01, in order: "it should align with forearm", "make it a hard snap so it never floats", draw the hand from the outline scaled to the wrist's width, "the thumb is taken for the forearm; use contact/action labels to choose", "the axis is off, centre it on the forearm", and last "the new axis is still wrong". The side chat's code (hard snap, pieces of the arm mask scored with Hands23 contact, a skeleton axis, a redraw from the outline that is off by default) was handed over uncommitted. This entry is what was done with it.
+
+**A truth for the axis.** ARCTIC's `body_gt.npz` has the elbows. `pipeline/analysis/forearm_axis_truth.py` projects the true elbow-to-wrist line and scores the fitted axis against it: angle (direction counts), the true wrist across and along it, and whether an axis was fitted where at least 60 px of true forearm is in the picture (wanted) or where it is not (not wanted). `forearm_axis_sheet.py` draws the mask, the axis and the true forearm on chosen frames.
+
+**What it showed** [bench, 3 ARCTIC clips, 1,289 hidden hand-frames with a truth]:
+
+| version | wanted axes fitted (of 693) | median off the true forearm | p90 | over 30° | axis where no forearm is in view (of 596) |
+|---|---|---|---|---|---|
+| committed that morning (3221830) | 474 | 5.4° | 32.8° | 12% | 360 |
+| the side chat's (every piece, skeleton) | 693 | 3.3° | 26.7° | 9% | 529 |
+| now | 648 | 2.7° | 8.4° | 2% | 57 |
+
+- **Half the axes were on nothing.** Where the forearm is not in the picture the arm mask is still there: a strip of wrist at the picture's edge (s01: 39, 445, 629 left; 258, 673 right), or the visible hand itself on the notebook clip (the mask is prompted on the hand as well, and MediaPipe had missed the hand, so it counted as hidden).
+- **Why the strips still got an axis after the skeleton refused them:** the code fell back to the old edge-entry line when the skeleton returned nothing.
+- **Backwards axes.** An arm that touches the picture's edge at both ends was sometimes started from the hand end (178° off at s01 left 95), and the line smoothing then smeared the flip over the next 6 frames (95 to 101, 540 to 547, 624 to 629).
+- **Stubs.** s01 left 540 to 582 (the user's frames): the forearm is a stub as wide as it is long, and the skeleton ran corner to corner.
+- **Fingers taken for the forearm.** s01 left 550 to 570: two pieces, an 850 px scrap of fingers past the box's edge and the 8,700 px stub. The piece score chose the scrap, wrist 130 to 158 px from the truth.
+
+**Fixes** (`pipeline/hand_steady.py`, each checked on the table above):
+1. **An axis only where a forearm is in the picture:** Dyn-HaMR's wrist inside the picture, and the piece with the hand's own SAM 2 mask cut out reaching 60 px in from the nearest edge. Either test alone is weak (wrist alone: 149 false axes; reach alone: 390); together 66, keeping 648 of 693.
+2. **The axis starts at the end far from Dyn-HaMR's wrist** (`--toward`).
+3. **Cuts parallel to the entry edge for stubs** (`chord_axis`): midpoints of parallel cuts across a straight band lie on its centre line whatever its slant. Used only where the skeleton refuses; as the main method it was worse on long forearms (14% over 30° against 5%).
+4. **A piece that touches no edge is not the forearm while another does** (`--enter_edge`). s01 left 540 to 583: wrist 59 px from the truth at the median (Dyn-HaMR 187, the morning's version 113, the side chat's 76).
+5. **One piece per frame chosen over the whole stretch** (`--piece_switch`): small, acceleration error 12.8 to 12.3.
+
+**Dead ends** [bench]:
+- **The axis on the mask with the hand cut out:** 6.6° against 3.1°. The cut is kept for the test only. (With a hand mask the true wrist sits 43 px past the cut end, p25 to p75 35 to 52: a tight wrist point, not used yet.)
+- **Smoothing the hard snap over time:** acceleration error 13.0 to 9.9, but 18 of the 22 floating hand-frames floated again; holding the snapped frames fixed and easing the neighbours left 22 floating and cost 5 mm in the world; easing from 25 px changed nothing. The snap stays hard.
+- **Sliding every no-axis hand out of the picture:** not done. Those hands are mostly partly in view (true in-view share 0.5 to 0.7 at the median).
+
+**Where it stands** [bench, 3 ARCTIC clips, against Dyn-HaMR + prior]: hidden hand-frames 40 to 31 mm, flicker p90 4.4 to 1.7; visible 20 to 21; out-of-picture hands drawn 157 to 108, none in view pushed out; seen frames world 75 to 73 mm; all frames world 90 to 92 (the morning's version 102), pixels 23 to 25 (33); no hidden hand floats (22 without the snap). **Cost:** acceleration error over all frames 10.5 to 12.0 mm/frame² (9.7 without the snap). 3 OakInk2 clips: out-of-picture hands drawn 325 to 2, none pushed out, visible 18 to 19 mm.
+
+**Limits.** The 60 px test, the 10° limit and every score are from the same three clips, and 629 of the 693 forearm frames are s01. On s05 a third of the few wanted axes are still over 30° off. The snap's jitter is the user's call: hard snap (no floating, 12.0) or no snap (22 floating hand-frames, 9.7).
+
+**Principle.** Build the truth for the thing being argued about. Three rounds of "the axis is wrong" were judged by eye and by hand error, which barely moves with the axis. One table against the real elbow showed where the axes were wrong and what kind of wrong each was.
+
+**Media:** `xray-rebuild/outputs/arctic_s01_forearm_axis_before_after.jpg`, `arctic_s01_hidden_hands_3way_v4.mp4` (local, not in the repo); the writeup's three-way video and grid are rebuilt.
+
+---
+
 ## 2026-12-08 (later): X-Ray rebuild. Dyn-HaMR is the default; hidden hands fixed from the forearm
 
 **The user**, after the ARCTIC side by side: "dynhamr is better. keep that. but get rid of the jitters when its fully occluded. i think that comes from just aligning the hand in the axis of the forearm, based on segmentation and the outline formed." Then: "dont use my clips", "it has to align with the foremarm", "when the forearm is out of frame then you know the hand is out of frame so stop drawing the hand", "you let it run and then for the parts that are like really hidden, then you fix those paths after", and (on a frame where the left hand floated on the box) "like here u didnt align it with the forearm".

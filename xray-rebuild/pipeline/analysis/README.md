@@ -19,6 +19,8 @@ rebuilt by the box scripts and `pipeline/run_pilot_tables.sh`). They are not par
 | `occlusion_truth.py` | ARCTIC/OakInk2: which hand-frames are truly behind an object (true joints against a z-buffer of the true object points) and truly in the picture; writes `occl_gt.npz` |
 | `score_hidden_hands.py` | Hidden against visible hand-frames (from `occl_gt.npz`): finger flicker, turn jitter, wrist-aligned and Procrustes error, per clip variant; also the hidden-hand test's precision and recall |
 | `forearm_line_truth.py` | On truly hidden hand-frames: the true and the drawn hand's direction against the forearm's line from the arm mask, and the wrist against the line's end |
+| `forearm_axis_truth.py` | ARCTIC (needs `body_gt.npz`): the forearm axis `hand_steady.py` fitted against the true elbow-to-wrist line in the picture: angle, the true wrist across and along it, how many hidden hand-frames with a true forearm in view got an axis, and how many without one did |
+| `forearm_axis_sheet.py` | Contact sheet of chosen hand-frames: arm mask outline, fitted axis, true forearm, one block per clip folder |
 | `out_of_picture_truth.py` | Hand-frames truly out of the picture that are still drawn in it, and visible ones pushed out |
 | `no_arm_gate.py` | The no-forearm test (arm mask at most N px, no detector shows the hand) against truly out-of-picture hand-frames |
 | `setup_dyn_ab.sh`, `run_dyn_ab.sh`, `score_dyn_ab.sh` | The 8 Dec Dyn-HaMR against HaWoR full-pipeline comparison on the box: two folders per clip from the same sweep 3 upstream outputs, both rerun from stage 6 at HEAD, then eval_chain and eval_labels |

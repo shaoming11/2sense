@@ -157,12 +157,14 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
         Step("hidden_hands", ["2.4"], "cpu", ["clip_dynhamr/clip.npz"],
              needs=["clip_dynhamr_raw/clip.npz", "kp2d_mediapipe.npz", "arm_masks_both.npz"] if hands == "dynhamr" else [], keys=["mano_dir"],
              note="the user's rules (8 Dec), applied after Dyn-HaMR has run on the whole clip (hand_steady.py): where MediaPipe shows no hand the "
-                  "fingers are held and the hand's long axis is kept within 10 deg of the forearm's line from its mask, inside one smoothing "
-                  "solve; where the arm's mask is (nearly) empty too, the hand is out of the picture and is slid past its edge. 3 ARCTIC clips, "
+                  "fingers are held and the hand's long axis is kept within 10 deg of the forearm's axis (the arm mask's skeleton, fitted only "
+                  "where a forearm is in the picture: wrist inside it, the mask without the hand reaching 60 px in), a floating wrist snapped onto "
+                  "it; where the arm's mask is (nearly) empty too, the hand is out of the picture and is slid past its edge. 3 ARCTIC clips, "
                   "truly hidden hand-frames: joint error 40 to 31 mm (s01 48 to 32; s05 and s08 unchanged); hands truly out of the picture "
-                  "still drawn in it 157 to 108, none in view pushed out. Then fit_mano_joints.py gives every frame MANO parameters for stage 6",
+                  "still drawn in it 157 to 108, none in view pushed out; axis 2.7 deg off the true forearm at the median. Then fit_mano_joints.py gives every frame MANO parameters for stage 6",
              build=lambda: [[PY, os.path.join(PIPE, "hand_steady.py"), ".", "--clip", "clip_dynhamr_raw", "--kp2d", "kp2d_mediapipe.npz",
-                             "--arm_masks", "arm_masks_both.npz", "--dev_deg", "10", "--out", "clip_dynhamr_st"],
+                             "--arm_masks", "arm_masks_both.npz", "--hand_masks", "hand_masks_sam2.npz", "--h23", "hands23.npz", "--dev_deg", "10",
+                             "--out", "clip_dynhamr_st"],
                             [PY, os.path.join(PIPE, "fit_mano_joints.py"), "--clip", "clip_dynhamr_st", "--params_clip", hcam, "--mano", mano, "--out", "clip_dynhamr"],
                             ["cp", hcam + "/check_det_boxes.npz", "clip_dynhamr/"]] if hands == "dynhamr" else "skip"),
         Step("stage6", ["6.1", "6.2", "6.3"], "cpu", [s6 + "/clip.npz"],

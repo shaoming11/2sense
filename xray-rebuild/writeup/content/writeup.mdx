@@ -14,9 +14,9 @@ import Retarget from "@/components/diagrams/Retarget";
 
 <Figure
   wide
-  video="/media/bag-overlay-arm.mp4"
-  poster="/media/bag-overlay-arm.jpg"
-  caption={<><b>The eraser clip.</b> My hand goes into a plastic bag, pulls out an eraser and puts it back. Blue is a hand the camera saw, green a hand placed from a second detector's box, magenta a hand filled by the motion prior, pink a hand on the hidden-grasp path. Cyan points are the eraser where it's seen, magenta where it's inferred. The panel on the right says which hand holds what.</>}
+  video="/media/box-sim.mp4"
+  poster="/media/box-sim.jpg"
+  caption={<><b>A box grab, replayed in MuJoCo.</b> Left: the head camera (ARCTIC). Middle: the simulation through the same camera. Right: the simulation from outside. The hands come from the pipeline with the hidden-hand fix; the replay moves them a few centimetres (median 41 mm left, 23 mm right on hidden frames), mostly by lifting hands that sit under the table onto it. The camera path, the person and the table are estimated from the video too. The box is not: its shape and pose are the dataset's recorded ones, because the one box pose I scored on this clip (FoundationPose with estimated depth) was 0.7 m off and my own object stage hasn't run on it. Around 17.5 s the fix places the left hand under the box 0.8 m too far from the camera, so the replay shows it below the table. The replay covers the 21 s where Dyn-HaMR has hands.</>}
 />
 
 ## tl;dr
@@ -428,7 +428,14 @@ No released model fills hidden hands from the head and object paths; the closest
 
 When the hand is in the bag, the forearm usually isn't. SAM 2 tracks hand and forearm as one object, and the forearm is lifted to a 3D line; where it ends inside the bag, that's where the wrist has to be. The prior runs through the trusted sightings and these forearm keyframes, with speed limits, and is eased onto the sightings at each end. On the bag clip (the only one it has run on), the wrist's jump where a seen frame meets a filled one went from 162 to 16 mm (median).
 
-<Figure video="/media/bag-overlay.mp4" poster="/media/bag-overlay.jpg" caption={<><b>Clip 2, eraser in a bag, before the forearm keys.</b> Compare with the video at the top: here the filled hand jumps where it meets a seen frame.</>} />
+<Figure
+  wide
+  video="/media/bag-overlay-arm.mp4"
+  poster="/media/bag-overlay-arm.jpg"
+  caption={<><b>The eraser clip, with the forearm keys.</b> My hand goes into a plastic bag, pulls out an eraser and puts it back. Blue is a hand the camera saw, green a hand placed from a second detector's box, magenta a hand filled by the motion prior, pink a hand on the hidden-grasp path. Cyan points are the eraser where it's seen, magenta where it's inferred. The panel on the right says which hand holds what.</>}
+/>
+
+<Figure video="/media/bag-overlay.mp4" poster="/media/bag-overlay.jpg" caption={<><b>The same clip before the forearm keys.</b> Compare with the video above: here the filled hand jumps where it meets a seen frame.</>} />
 
 #### behind an object: HaWoR, Dyn-HaMR, and the forearm
 
@@ -438,7 +445,8 @@ So Dyn-HaMR runs on the whole clip, and then I fix only the frames where the han
 
 - **Seen or not:** a hand counts as seen only if a second detector (MediaPipe) finds it there. Dyn-HaMR's own detector also fires on a forearm stub at an object's edge.
 - **Fingers:** where it isn't seen, they hold the last seen pose ("if it's not grasping it should just remain very similar to what it looked like before it was occluded").
-- **The forearm decides where the hand points:** SAM 2 tracks each arm, hand and forearm as one object, from frames where the hand is clearly seen. Behind an object the arm's mask stops at the object's edge, and the forearm's line comes from that outline: from where the arm enters the picture to its far end, smoothed over the hidden stretch. The hidden hand points along that line, within 10° (on the box clip, real hidden hands sit about 13° off the line I measure). If it's drawn floating off its own arm, its wrist goes back onto the line, near where the forearm disappears. A seen hand is never moved. It's all one smoothing solve, so there's no snap.
+- **The forearm decides where the hand points:** SAM 2 tracks each arm, hand and forearm as one object, from frames where the hand is clearly seen. Behind an object the arm's mask stops at the object's edge. The forearm's axis is the middle line of that mask (its skeleton), starting where the arm comes into the picture, smoothed over the hidden stretch. The hidden hand points along it, within 10°. If the hand is still drawn floating off its own arm after the smoothing, its wrist is snapped back onto the axis, near where the forearm disappears, so a hidden hand never floats. A seen hand is never moved.
+- **Only a real forearm gets an axis:** the arm's mask is often not a forearm. It can be a strip of wrist at the picture's edge, the visible hand on its own, or fingers showing past the object. So an axis is fitted only when Dyn-HaMR's wrist is inside the picture, the mask with the hand's own mask cut out still reaches 60 px into the picture, and the piece touches the picture's edge (an arm comes in from outside).
 - **No forearm, no hand:** "when the forearm is out of frame then you know the hand is out of frame". If the arm's mask is (nearly) empty and nothing sees the hand, it's slid just past the picture's edge instead of being drawn in the scene.
 
 Scored on 3 ARCTIC clips, with "behind an object" taken from the truth (true joints against a depth buffer of the true object):
@@ -447,17 +455,19 @@ Scored on 3 ARCTIC clips, with "behind an object" taken from the truth (true joi
 |---|---|---|---|
 | hand behind an object: joint error (wrist-aligned) | 57 mm | 40 mm | **31 mm** |
 | hand behind an object: finger flicker (p90) | 8.5 mm/frame | 4.4 | **1.7** |
-| hand behind an object, box clip: direction off the true hand | 27° | 15° | **5°** |
+| hand behind an object, box clip: direction off the true hand | 27° | 15° | **6°** |
 | hand out of the picture but drawn in it | 377 | 157 | **108** |
 | visible hand: joint error | 22 mm | 20 mm | 21 mm |
-| seen frames: error in the world | 69 mm | 75 mm | 77 mm |
+| seen frames: error in the world | 69 mm | 75 mm | 73 mm |
+
+ARCTIC records the body too, so the axis itself can be checked against the real elbow-to-wrist line. On the 693 hidden hand-frames with at least 60 px of real forearm in the picture, the axis is 2.7° off at the median and more than 30° off on 2% (648 of them get an axis). My first version was 5.4° and 12%. It also fitted an axis on 360 of the 596 hand-frames with no forearm in the picture, where the mask was a strip at the edge or the hand itself; now 57.
 
 <Figure wide video="/media/hidden-hands-3way.mp4" poster="/media/hidden-hands-3way.jpg" caption={<><b>ARCTIC box grab, three ways.</b> Left: HaWoR. Middle: Dyn-HaMR with its motion prior. Right: with the hidden-hand fix. Watch the right hand behind the lid around 15.5 s, and the left hand under the box around 18.5 s.</>} />
 
 <Figure wide src="/media/hidden-hands-3way-sheet.jpg" alt="Three frames of an ARCTIC clip, each drawn by HaWoR, Dyn-HaMR with its prior, and with the hidden-hand fix" caption={<><b>Three moments.</b> Frame 252: the left forearm is out of the picture, so the fix draws no left hand. Frame 467: the right hand is behind the lid; HaWoR and Dyn-HaMR draw a fist, the fix carries the hand on from the forearm. Frame 558: the left hand is under the box; HaWoR draws it on the box face, Dyn-HaMR floats a fist, the fix puts it where the forearm goes under.</>} />
 
 <Callout label="limit">
-Nearly all of the gain is on the box clip (48 → 32 mm). On the notebook and microwave clips hidden hands barely move (29 mm before and after), and the 10° limit was picked on the box clip. Visible hands lose 1 to 2 mm, because MediaPipe sometimes misses a hand that is there. 108 out-of-picture hand-frames are still drawn: SAM 2 keeps a sliver of arm at the edge. Not drawing a hand isn't the same as knowing where it is: the hands I slide out of the picture end up further from the truth than Dyn-HaMR's guess inside it (350 against 302 mm), since the real hand is out there somewhere but closer in. Two of my own versions in between looked better on the hidden-hand number and were worse overall: moving every unseen wrist cost 10 mm in the world, and a forearm "line" along the picture's edge pushed visible hands out (OakInk2); both are fixed above. Through the whole pipeline on OakInk2 (from stage 6 on, same objects and labels), the final hands go from 123 to 112 mm (median of 3 clips; 5 more running), and the contact and action labels don't change.
+Nearly all of the gain is on the box clip (48 → 32 mm). On the notebook and microwave clips hidden hands barely move, and the 10° limit and the 60 px test were picked on these same three clips (629 of the 693 forearm frames are the box clip). Visible hands lose 1 mm, because MediaPipe sometimes misses a hand that is there. The snap costs smoothness: a wrist 51 px off its arm is moved and one 49 px off is not, so the acceleration error over all frames is 12.0 mm/frame² against 10.5 for Dyn-HaMR alone. Without the snap it's 9.7, with 22 hand-frames left floating; smoothing the snap over time let them float again. 108 out-of-picture hand-frames are still drawn: SAM 2 keeps a sliver of arm at the edge. A hand with no axis is left as Dyn-HaMR drew it. Not drawing a hand isn't the same as knowing where it is: the hands I slide out of the picture end up further from the truth than Dyn-HaMR's guess inside it (350 against 302 mm), since the real hand is out there somewhere but closer in. Two of my own versions in between looked better on the hidden-hand number and were worse overall: moving every unseen wrist cost 10 mm in the world, and a forearm "line" along the picture's edge pushed visible hands out (OakInk2); both are fixed above. A third fitted an axis to every arm mask, strips and scraps included (529 hand-frames with no forearm in view). Through the whole pipeline on OakInk2 (from stage 6 on, same objects and labels), the final hands went from 123 to 112 mm (median of 3 clips, with an earlier version of the fix), and the contact and action labels didn't change.
 </Callout>
 
 #### hidden grasp
