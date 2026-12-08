@@ -4,6 +4,67 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-08: X-Ray rebuild. Dyn-HaMR on dataset footage, with and without its motion prior
+
+**The user:** "Yes, try Dyn-HaMR". After the bag clip: "from the screenshots u show me dyn hamr looks pretty shit", then "can u run it instead on other footage / like the dataset", then "run it with the motion prior on too. use the neewly commited action and contact label stuff".
+
+**Install.** Dyn-HaMR (CVPR 2025, commit `fa9cd74`) is on the box; the steps are in `xray-rebuild/box/components/dynhamr/README.md`. The box has no CUDA 11 compiler, so its SLAM (DROID-SLAM) is not built. Each clip's HaWoR camera goes in as `cameras.npz` instead, so all three hand tracks share one camera.
+
+**Bag clip first.**
+- **Hidden stretches:** smooth.
+- **Seen frames:** the hand turned at up to 2,743 °/s.
+- **Placement:** the hand lay along the forearm, and part of the track went to the person on the monitor.
+
+The user judged it not worth pursuing on that clip.
+
+**The motion prior did not run at first.**
+- **The cause:** Dyn-HaMR's motion prior (HMP, `HMP/fitting.py`) asserts exactly 128 frames and reshapes its outputs to 128. It failed on all six clips (446 to 942 frames) after the default fit had been saved.
+- **A bad first scoring:** my scoring script only checked that the default fit existed, so the first "prior" rows were the default numbers again. They were caught because every row matched.
+- **The fix:** `run_prior_win.py` runs the prior per hand on 128-frame windows (stride 112) and stitches them. A window where that hand is seen on fewer than 16 frames keeps the default fit; shape stays the default's.
+- **Checked on one window first** (`prior_win_check.py`, A005, hand 0, frames 0 to 127):
+  - wrist within 2.9 mm of the default fit at the median (28.6 mm at p90);
+  - 2D joints within 5.9 px;
+  - finger jitter 8.1 to 1.1 mm/frame², wrist jitter 10.9 to 6.1.
+- **Then all six:** 5 to 16 windows per clip, about a minute each. The prior hands moved 13 to 43 mm from the default fit on average.
+
+**Hands against ground truth** [bench; seen = estimated from the image; mm unless marked; ARCTIC is s01 box grab, s05 notebook grab and s08 microwave use; OakInk2 is scene_04 A005, A007 and A004]:
+
+| | ARCTIC: HaWoR | Dyn-HaMR | + prior | OakInk2: HaWoR | Dyn-HaMR | + prior |
+|---|---|---|---|---|---|---|
+| In-view hand-frames estimated from the image | 89.9% | 97.2% | 97.2% | 94.8% | 97.2% | 97.2% |
+| PA, seen | 8.0 | 10.3 | 10.5 | 7.9 | 7.9 | 8.7 |
+| Image error, seen (px) | 18.8 | 18.0 | 18.4 | 30.4 | 18.6 | 18.3 |
+| Camera frame, seen | 68 | 93 | 86 | 86 | 83 | 86 |
+| World (W), seen | 69 | 78 | 75 | 70 | 53 | 57 |
+| Acceleration error, seen (mm/frame²) | 22.3 | 27.8 | **10.6** | 15.9 | 14.1 | **5.9** |
+| W, filled frames | 220 | 112 | 106 | 260 | 73 | 67 |
+| W, every estimated frame | 186 | 96 | 90 | 203 | 70 | 75 |
+| Out-of-view hand-frames with an estimate | 99% | 36% | 36% | 99% | 34% | 34% |
+
+- **The prior's gain is smoothness.** Acceleration error falls by more than half on both datasets, well under HaWoR's.
+- **Accuracy moves little:** camera frame and world error shift by a few mm either way; PA gets slightly worse.
+- **Out of view:** neither Dyn-HaMR run says anything about most out-of-view frames, which is the case the bag clip is about.
+- **Bar:** camera-frame error under 50 mm is missed by all three.
+
+**Labels** (the other session's committed defaults: Hands23's held and used touches, else fingertip distance, 15-frame minimum; actions from Qwen3-VL-32B and `action_cleanup.py`), on the 3 OakInk2 clips [bench]:
+- **Actions:** the action labels are read from the video alone, so all three hand tracks score the same (F1@0.25 1.00, 1.00, 0.67).
+- **Contact, the committed way:** identical for all three tracks (frame F1 0.85, 0.91, 0.81; timing off 40, 8 / 43, 33 frames).
+  - Hands23 decides 27 to 77% of frames per hand.
+  - On the rest, the fingertip-distance fallback adds no contact that survives the 15-frame minimum.
+  - Only the touched object's id changed (A004). So on these clips the labels do not depend on the hand track.
+- **Contact from fingertip distance only** (the readout the hands do move), frame F1, chain / Dyn-HaMR / + prior:
+  - A005: 0.38 / 0.42 / 0.42
+  - A007: 0.58 / 0.39 / 0.41
+  - A004: 0.42 / 0.22 / 0.22
+
+  Dyn-HaMR is worse on two of three clips, and the prior does not change that.
+
+**So (Proposed):** HaWoR stays the stage 2 default. Dyn-HaMR with its prior is the candidate if jitter is the problem; it is not one for hands out of view. Not tried yet: Dyn-HaMR's prior on seen frames only, with our own fill (`forearm_hand.py`, the learned prior) for the frames it leaves empty.
+
+**Principle:** if every number in two columns matches, assume the two runs are the same run until shown otherwise. Here the "prior" run had crashed after writing the default fit, and the scoring script checked only that a file existed.
+
+---
+
 ## 2026-12-08: X-Ray rebuild. Why HaWoR's demo looks clean and the user's clips do not
 
 **The user:** "why is hawors demo so clean but so bad on the videos ive run it on", then "run hawor's demo video on the box".
