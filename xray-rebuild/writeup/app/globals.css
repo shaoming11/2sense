@@ -156,8 +156,13 @@ a:hover { text-decoration-color: var(--ink); }
 .entry .date { font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
 .entry h4 { margin-top: 2px; }
 
-.refs { font-size: 14px; }
-.refs li { margin: 8px 0; }
+.refs { font-size: 14px; padding-left: 28px; }
+.refs li { margin: 8px 0; padding-left: 4px; scroll-margin-top: 80px; }
+.refs li::marker { color: var(--muted); font-variant-numeric: tabular-nums; }
+.refs li:target { background: #f6ecf8; border-radius: 4px; }
+.cite { font-size: 0.68em; line-height: 0; margin-left: 1px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cite a { color: var(--muted); text-decoration: none; }
+.cite a:hover { color: var(--ink); text-decoration: underline; }
 
 /* ---------- TOC + progress ---------- */
 .toc {
@@ -184,5 +189,35 @@ a:hover { text-decoration-color: var(--ink); }
   .prose h2 { margin-top: 64px; font-size: 26px; }
   .hero { padding-top: 64px; }
 }
+
+/* expandable aside */
+.more { margin: 20px 0 24px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; }
+.more > summary {
+  cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; color: var(--ink); font-size: 15px;
+  display: flex; align-items: center; gap: 10px;
+}
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary::before {
+  content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg); transition: transform .15s; flex: none;
+}
+.more[open] > summary::before { transform: rotate(45deg); }
+.more > summary:hover { background: var(--surface); border-radius: 10px; }
+.more-body { padding: 2px 18px 6px; font-size: 15.5px; }
+
+/* clickable term */
+.term { position: relative; display: inline; }
+.term-btn {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline dotted; text-decoration-color: var(--inferred); text-underline-offset: 3px; text-decoration-thickness: 1.5px;
+}
+.term-btn:hover, .term-btn[aria-expanded="true"] { color: var(--inferred); }
+.term-box {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 20; display: block;
+  width: min(340px, calc(100vw - 24px)); padding: 12px 14px; border-radius: 10px;
+  background: #fff; border: 1px solid var(--rule); box-shadow: 0 8px 28px rgba(35, 38, 31, .12);
+  font-size: 13.5px; font-weight: 400; line-height: 1.5; color: var(--body); text-align: left;
+}
+.term-name { display: block; font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 
 .footer { padding: 80px 0 60px; color: var(--muted); font-size: 13px; text-align: center; grid-column: 1 / -1; }

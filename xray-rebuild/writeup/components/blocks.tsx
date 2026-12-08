@@ -96,6 +96,16 @@ export function Entry({ date, title, children }: { date: string; title: string; 
   );
 }
 
+/** A collapsed aside the reader can open: a tangent, an alternative that was tried, extra detail. */
+export function More({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <details className="more">
+      <summary>{summary}</summary>
+      <div className="more-body">{children}</div>
+    </details>
+  );
+}
+
 export function TableWrap({ children }: { children: ReactNode }) {
   return <div className="table-wrap">{children}</div>;
 }
