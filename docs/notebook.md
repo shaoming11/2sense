@@ -12,7 +12,7 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Bag clip first.**
 - **Hidden stretches:** smooth.
-- **Seen frames:** the hand turned at up to 2,743 °/s.
+- **Seen frames:** the hand turned at 2,743 °/s at the 99th percentile (with Dyn-HaMR's own render smoothing), against 416 °/s for our pipeline [bench, `hand_checks.py`].
 - **Placement:** the hand lay along the forearm, and part of the track went to the person on the monitor.
 
 The user judged it not worth pursuing on that clip.
@@ -42,7 +42,8 @@ The user judged it not worth pursuing on that clip.
 | Out-of-view hand-frames with an estimate | 99% | 36% | 36% | 99% | 34% | 34% |
 
 - **The prior's gain is smoothness.** Acceleration error falls by more than half on both datasets, well under HaWoR's.
-- **Accuracy moves little:** camera frame and world error shift by a few mm either way; PA gets slightly worse.
+- **Accuracy moves little:** camera frame and world error shift by a few mm either way. PA gets slightly worse, which may partly be the stitching: every window is drawn with the default fit's hand shape, not the shape the prior fitted.
+- **Against HaWoR, Dyn-HaMR is not level everywhere:** on ARCTIC its camera-frame error is 86 to 93 mm against HaWoR's 68.
 - **Out of view:** neither Dyn-HaMR run says anything about most out-of-view frames, which is the case the bag clip is about.
 - **Bar:** camera-frame error under 50 mm is missed by all three.
 
@@ -50,14 +51,17 @@ The user judged it not worth pursuing on that clip.
 - **Actions:** the action labels are read from the video alone, so all three hand tracks score the same (F1@0.25 1.00, 1.00, 0.67).
 - **Contact, the committed way:** identical for all three tracks (frame F1 0.85, 0.91, 0.81; timing off 40, 8 / 43, 33 frames).
   - Hands23 decides 27 to 77% of frames per hand.
-  - On the rest, the fingertip-distance fallback adds no contact that survives the 15-frame minimum.
+  - On the rest, the fingertip-distance fallback adds no contact that survives the 15-frame minimum. Checked: Hands23 alone gives the same spans on all three clips.
   - Only the touched object's id changed (A004). So on these clips the labels do not depend on the hand track.
-- **Contact from fingertip distance only** (the readout the hands do move), frame F1, chain / Dyn-HaMR / + prior:
-  - A005: 0.38 / 0.42 / 0.42
-  - A007: 0.58 / 0.39 / 0.41
-  - A004: 0.42 / 0.22 / 0.22
+- **Contact from fingertip distance only** (the readout the hands do move), frame F1. Every track uses the same object poses and the same camera path (checked: 0 mm apart), and the chain is the finished hands (`clip_final`):
 
-  Dyn-HaMR is worse on two of three clips, and the prior does not change that.
+  | Clip | Raw HaWoR | Chain | Dyn-HaMR | + prior |
+  |---|---|---|---|---|
+  | A005 | 0.41 | 0.38 | 0.42 | 0.42 |
+  | A007 | 0.54 | 0.58 | 0.39 | 0.41 |
+  | A004 | 0.00 | 0.42 | 0.22 | 0.22 |
+
+  Against raw HaWoR (the stage 2 comparison), Dyn-HaMR is mixed: level on A005, worse on A007, better on A004. It is below the chain on two of three clips. The prior changes little.
 
 **So (Proposed):** HaWoR stays the stage 2 default. Dyn-HaMR with its prior is the candidate if jitter is the problem; it is not one for hands out of view. Not tried yet: Dyn-HaMR's prior on seen frames only, with our own fill (`forearm_hand.py`, the learned prior) for the frames it leaves empty.
 

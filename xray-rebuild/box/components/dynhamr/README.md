@@ -36,7 +36,8 @@ The box has no CUDA 11 compiler, so DROID-SLAM is not built. Our own cameras go 
 ## Files
 
 - **`run_clips.sh`**: writes `cameras.npz` from a clip's HaWoR camera (w2c and intrinsics), then runs `run_opt.py`
-  per sequence, with and without `run_prior=True`.
+  per sequence, with and without `run_prior=True`. With the prior on, `run_opt.py` fails on any clip that is not
+  exactly 128 frames, after saving smooth_fit. Use it for the default fit, then `run_prior_win.py`.
 - **`run_prior_win.py`**: the HMP prior on clips longer than 128 frames.
   - **Why:** the released `HMP/fitting.py` asserts exactly 128 frames and reshapes to `(.., 128, ..)`.
   - **What it does:** runs the prior per hand on 128-frame windows (stride 112, so 16 frames overlap) and stitches
