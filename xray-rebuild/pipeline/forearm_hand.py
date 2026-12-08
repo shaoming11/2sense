@@ -76,6 +76,9 @@ def main():
     ap.add_argument("--w_seen", type=float, default=10.0, help="weight of a sighting against the forearm's targets (1.0 and 0.3)")
     ap.add_argument("--w_arm", type=float, default=10.0, help="weight of the forearm's wrist position (a measurement, like a sighting)")
     ap.add_argument("--w_free", type=float, default=1.0, help="weight of free_space.py's position where the forearm is not tracked (it keeps the hand hidden or out of view)")
+    ap.add_argument("--off_arm_share", type=float, default=0.1, help="most of the hidden hand's outline (joints, palm edges, the mesh's stub behind the wrist) that may lie on the visible arm track")
+    ap.add_argument("--off_arm_erode", type=int, default=7, help="px eroded off the arm track first (its rim is soft)")
+    ap.add_argument("--stub_m", type=float, default=0.03, help="how far the drawn hand mesh reaches behind its wrist joint [est: MANO's wrist edge]")
     ap.add_argument("--w_out", type=float, default=10.0, help="weight of the out-of-view position where no arm is in the picture")
     ap.add_argument("--arm_min_px", type=int, default=1000, help="fewer arm-track pixels than this: no arm in the picture")
     ap.add_argument("--out_margin_px", type=float, default=300, help="the wrist this far outside the picture counts as the hand out of it")
@@ -221,10 +224,10 @@ def main():
         return xf[1:-1]
 
     Fn = F0.copy(); Ln = Lc.copy(); key = np.zeros(T, bool)
-    rep = dict(stretches=0, frames_forearm=0, frames_gap=0, clamped=0, lam_used=[], held_fingers_from_awkward=0, out_of_view_frames=0)
+    rep = dict(stretches=0, frames_forearm=0, frames_gap=0, clamped=0, lam_used=[], held_fingers_from_awkward=0, out_of_view_frames=0, slid_off_forearm=0)
     lim = np.radians([a.dev_deg, a.flex_deg])
     good_seen = np.where(seen & fin & ~bad)[0]
-    arm_px = np.zeros(T, int)
+    arm_px = np.zeros(T, int); AMx = None
     if os.path.exists(os.path.join(R, a.arm_masks)):
         AMx = np.load(os.path.join(R, a.arm_masks))["masks"]; n_ = min(T, len(AMx)); arm_px[:n_] = (AMx[:n_, ::4, ::4] > 0).reshape(n_, -1).sum(1) * 16
     okk = np.where(ok)[0]
@@ -287,7 +290,27 @@ def main():
                 sa = np.zeros(len(ts))
             else:
                 sa = np.maximum(sm, 0)
-            sa = np.clip(sa, 0, a.max_along_m); along_all.extend(sa.tolist())
+            sa = np.clip(sa, 0, a.max_along_m)
+            if AMx is not None and a.off_arm_share < 1:                    # where the forearm is seen the hand is not: slide along the line until
+                gs_ = good_seen[np.abs(good_seen - lo) <= 60]               # the hand's outline (with the mesh's stub behind the wrist) is off it
+                Lp = Lc[gs_[np.argmin(np.abs(gs_ - lo))]] if len(gs_) else None
+                for i_, t in enumerate(ts):
+                    if not ok[t] or Lp is None or t >= len(AMx):
+                        continue
+                    Rt_ = from_angles(A_[i_], Dt[i_]); am_ = AMx[t] > 0
+                    if a.off_arm_erode > 0:
+                        am_ = cv2.erode(am_.astype(np.uint8), np.ones((a.off_arm_erode, a.off_arm_erode), np.uint8)) > 0
+                    probe = np.r_[Lp[1:], [[-a.stub_m, 0, 0], [-a.stub_m, 0.035, 0], [-a.stub_m, -0.035, 0], [0, 0.035, 0], [0, -0.035, 0]]] @ Rt_.T
+                    for s_ in np.arange(sa[i_], a.max_along_m + 1e-9, 0.005):
+                        q_ = (probe + Et[i_] + s_ * Dt[i_]) @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
+                        uv_ = q_[:, :2] / np.maximum(q_[:, 2:3], 1e-6) * [K[0, 0], K[1, 1]] + [K[0, 2], K[1, 2]]
+                        inn = (q_[:, 2] > 0) & (uv_[:, 0] >= 0) & (uv_[:, 0] < am_.shape[1]) & (uv_[:, 1] >= 0) & (uv_[:, 1] < am_.shape[0])
+                        on = np.zeros(len(q_), bool); on[inn] = am_[uv_[inn, 1].astype(int), uv_[inn, 0].astype(int)]
+                        if on.mean() <= a.off_arm_share:
+                            if s_ > sa[i_]:
+                                rep["slid_off_forearm"] += 1
+                            sa[i_] = s_; break
+            along_all.extend(sa.tolist())
             for i_, t in enumerate(ts):
                 PX[t - s] = Et[i_] + sa[i_] * Dt[i_]; RX[t - s] = from_angles(A_[i_], Dt[i_])
                 WP[t - s] = a.w_arm if ok[t] else 0.3 * a.w_arm; WR[t - s] = 0.3 if ok[t] else 0.1; key[t] = ok[t]

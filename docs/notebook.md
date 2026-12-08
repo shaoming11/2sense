@@ -4,6 +4,25 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (own clips, part 8): X-Ray rebuild. The hidden hand off the visible forearm
+
+**The user:** "Yes, fix it" (192 to 258, where the hidden hand covered part of the visible forearm below the bag's rim).
+
+**Measured first.**
+- **The joints were not on the forearm.** On 192 to 252 the wrist joint sat at the forearm's end and the joints reached into the bag, with 0 to 5% of them on the arm track.
+- **The drawn mesh was.** A MANO hand mesh reaches a few centimetres behind its wrist joint, which is about 60 px at 25 cm from the camera. Measured on the overlay's pixels, 12% of the drawn hand lay on the visible forearm at the median (23% at the 90th percentile, 39% at frame 180) [bench, 111 hidden frames, 180 to 290].
+
+**Rule (Proposed):** where the forearm is seen, the hand is not. In `forearm_hand.py`, on hidden frames with a tracked forearm, the wrist slides further along the forearm's line until at most 10% of the hand's outline lies on the visible arm track. The outline is the held finger joints, the palm's edges, and a 3 cm stub behind the wrist for the mesh [est: MANO's wrist edge]. The arm track's rim is eroded 7 px first.
+
+Result (`clip_hg9`, `outputs/own/bag_7764/overlay_off_forearm.mp4`, sheet `sheet_174_289_off_forearm.jpg`) [bench]:
+- **Overlap:** 105 frames slid; the drawn hand on the visible forearm 12% → 5% at the median, 23% → 16% at the 90th percentile.
+- **Depth:** the wrist now sits 2.2 cm past the forearm's end at the median, 8.9 cm at the 90th percentile.
+- **Other checks unchanged:** awkward 0 seen and 3 hidden, hidden turn 158 °/s at p99, handover p90 33 mm.
+
+By eye, 194 to 249 now start at the bag's rim and reach into the bag. Some overlap is left at 228 (20%) and 264 (35%), where the whole-clip smoother pulls the hand back toward its neighbours; the slide sets a target, not a hard limit.
+
+---
+
 ## 2026-12-07 (own clips, part 7): X-Ray rebuild. The two wrong stretches: a hand mask on the bag, and a hand on the monitor
 
 **The user:** "Yes, fix both" (408 to 424, and 504 to 536 from part 6).
