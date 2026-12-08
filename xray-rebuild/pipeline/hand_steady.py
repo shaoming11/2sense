@@ -36,8 +36,14 @@ over the stretch (robust least acceleration of its angle and end), and becomes a
             not-shown wrist cost 10 mm of world error on ARCTIC), and seen frames never move. (Pushing every hidden wrist to the mask's end was tried and was wrong: the true wrist lies about
             110 px short of it on ARCTIC s01, hidden-frame error 34 to 39 mm. Leaving the wrist free let a hidden hand
             float a hand-length off its forearm, s01 469 to 484, which the user caught.)
-  snap      after the solve a hidden wrist still more than --float_px off its arm is moved onto the axis (--hard_snap, the
-            user's rule: a hidden hand never floats). It costs smoothness (see --lam_snap).
+  snap      (--hard_snap 1, off by default: the user's choice after seeing its cost) after the solve a hidden wrist still
+            more than --float_px off its arm is moved onto the axis, so no hidden hand floats; it costs smoothness.
+Size (--fit_wrist, the user's rule, 8 Dec: "scale so the hand wrist fits the outline of the forearms"): a not-shown hand's depth
+drifts, so it is drawn the wrong size. It is moved along the ray through its wrist (its place in the picture stays) until its
+wrist is as wide as the arm's outline within --wrist_win px of it. The forearm's width in the hand's own scale is the median,
+over the clip's shown frames, of that outline width times the wrist's depth over the focal length. Where the width cannot be
+read or is more than --wrist_agree from the depth carried across from the shown frames on either side, the carried depth is
+the target; only a hand at least --wrist_off from the target is rescaled, and the change is smoothed over time.
 Out of the picture (with --arm_masks): a hand-frame whose arm mask is at most --out_px and that no detector shows is
 taken to be out of the picture: the hand slides sideways at its own depth past the nearest edge and is marked infilled.
 Writes --out, the clip with the new joints (MANO parameters dropped: fit_mano_joints.py refits them), plus
@@ -301,6 +307,22 @@ def chord_axis(m, step=4, tol=(0.8, 1.25), min_slices=5, toward=None):
     return float(np.arctan2(dv[1], dv[0])), e0, float(wmed * d[1])
 
 
+def outline_width(m, w, d, win):
+    """The arm outline's width near the wrist, px, whatever its direction: twice the largest circle that fits inside the mask,
+    centred within --wrist_win px of the wrist w and not ahead of it along the hand's direction d (so the palm is left out).
+    nan when too little of the mask is there."""
+    import cv2 as _cv
+    x0, x1 = int(max(0, w[0] - win)), int(min(m.shape[1], w[0] + win + 1)); y0, y1 = int(max(0, w[1] - win)), int(min(m.shape[0], w[1] + win + 1))
+    if x1 <= x0 or y1 <= y0:
+        return np.nan
+    D = _cv.distanceTransform(m.astype(np.uint8), _cv.DIST_L2, 5)
+    yy, xx = np.mgrid[y0:y1, x0:x1]; rel = np.stack([xx - w[0], yy - w[1]], -1)
+    sel = (np.hypot(rel[..., 0], rel[..., 1]) <= win) & (rel @ d <= 5) & m[y0:y1, x0:x1]
+    if sel.sum() < 20:
+        return np.nan
+    return 2.0 * float(D[y0:y1, x0:x1][sel].max())
+
+
 def arm_width(m, ang, end, near=10.0, far=70.0):
     """The forearm's diameter on screen at its visible end: the spread of its mask across the axis, between --near and
     --far px back from the end (5th to 95th percentile). The wrist is about this wide."""
@@ -356,13 +378,25 @@ def main():
     ap.add_argument("--place_from_outline", type=int, default=0, help="1: a hidden hand drawn off its forearm or across it is redrawn from the forearm's outline (the user's rule). Off: on 3 ARCTIC clips the frames it fired on were mostly visible hands MediaPipe missed (77 of 124), and error there went 177 to 463 mm")
     ap.add_argument("--place_deg", type=float, default=30.0, help="a hidden hand pointing this far off the outline's axis on screen counts as drawn across it")
     ap.add_argument("--wrist_share", type=float, default=0.75, help="wrist width as a share of the palm's knuckle width (index to little finger) [est]")
-    ap.add_argument("--hard_snap", type=int, default=1, help="1: after all smoothing, a hidden wrist still off its arm is moved onto the forearm (the user's rule)")
+    ap.add_argument("--hard_snap", type=int, default=0, help="1: after all smoothing, a hidden wrist still off its arm is moved onto the forearm. Off (the user's choice, "
+                    "8 Dec, after seeing its cost): no hidden hand floated with it, but acceleration error rose 9.7 to 12.0 mm/frame^2 on 3 ARCTIC clips; "
+                    "without it 22 hidden hand-frames stay more than --float_px off their arm [bench]")
     ap.add_argument("--lam_snap", type=float, default=0.0, help="smoothing of that move over time. Off: on 3 ARCTIC clips it cut the snap's jitter (acceleration error 13.0 to "
                     "9.9 mm/frame^2) only by letting 18 of the 22 floating hand-frames float again, and with the snapped frames held fixed 22 still floated "
                     "and world error rose 5 mm [bench]")
     ap.add_argument("--piece_switch", type=float, default=1.0, help="cost of the chosen piece's end jumping 200 px between two frames (the choice is made over a whole hidden "
                     "stretch, so it does not flip frame to frame); 0: each frame on its own")
     ap.add_argument("--w_float", type=float, default=10.0, help="weight of a floating wrist's place on the forearm (300 left 20 floating hand-frames on s01 instead of 26 but cost 2.5 mm of world error on seen hands)")
+    ap.add_argument("--fit_wrist", type=int, default=1, help="1: a not-shown hand is moved along its wrist's ray (its place in the picture kept) until its wrist is as wide as "
+                    "the forearm's outline there (the user's rule, 8 Dec: 'scale so the hand wrist fits the outline of the forearms'). The outline's width in "
+                    "the hand's own scale is measured on the same clip's shown frames")
+    ap.add_argument("--wrist_win", type=float, default=80.0, help="the outline's width is read within this of the wrist (px at 840 wide; 40 left a quarter of truly hidden "
+                    "hand-frames over 57%% off, 80: 9%% [bench, 3 ARCTIC clips])")
+    ap.add_argument("--wrist_agree", type=float, default=0.30, help="the width's depth is used when within this (log ratio) of the depth carried across from the shown frames "
+                    "on either side; else the carried depth")
+    ap.add_argument("--wrist_off", type=float, default=0.10, help="only a hand whose depth is at least this far (log ratio) from that target is rescaled: where Dyn-HaMR's "
+                    "size already fits, the width only adds noise (hidden frames with an axis: 3%% / 7%% as it is, 5%% / 10%% if always refitted [bench])")
+    ap.add_argument("--lam_scale", type=float, default=10.0, help="smoothing of the rescaling over time (shown frames stay as they are)")
     ap.add_argument("--float_px", type=float, default=50, help="the hidden wrist is moved onto the forearm only when drawn at least this far from its arm's mask")
     ap.add_argument("--off_line_px", type=float, default=25, help="hidden wrist at most this far across the forearm's line [bench, ARCTIC s01 truth: 16 px median]")
     ap.add_argument("--back_len", type=float, default=1.2, help="hidden wrist at most this many hand lengths short of the arm mask's far end (the mask often holds part of the hand) [bench, s01 truth: about 0.6]")
@@ -631,6 +665,42 @@ def main():
                                                                        not_shown=[round(float(np.median(mf[~sh_])) * 1000, 1), round(float(np.percentile(mf[~sh_], 90)) * 1000, 1)] if (~sh_).any() else []),
                                                   turn_moved_deg_p90=round(float(np.percentile(mr, 90)), 1) if len(mr) else None,
                                                   hidden=int(hidden[h].sum()), forearm_line=int(np.isfinite(LA[h]).sum()), turned_to_forearm=clamped, wrist_moved_onto_forearm=attached_all, hard_snapped=snapped, placed_from_outline=placed)
+    # Scale (the user's rule, 8 Dec): the hidden hand is placed well but drawn the wrong size, because its depth drifts where it is
+    # not seen (3 ARCTIC clips, truly hidden hand-frames against the same hand's shown frames: 14% too far at the median, over
+    # 55% on a quarter). Its wrist should be as wide as the forearm's outline. The outline's width in the hand's own scale comes
+    # from the clip's shown frames (width in px times depth over focal length: 58 to 64 mm on ARCTIC, quartiles within 8%).
+    if AM is not None and a.fit_wrist:
+        win = a.wrist_win * max(AM.shape[2:]) / 840.0
+        for h in range(2):
+            ok = np.isfinite(J[h]).all((1, 2))
+            q = np.einsum("tij,tkj->tki", Tcw[:, :3, :3], np.nan_to_num(J[h])) + Tcw[:, None, :3, 3]
+            ok &= (q[:, :, 2] > 0.05).all(1); z = np.where(ok, q[:, 0, 2], np.nan); wpx = np.full(T, np.nan)
+            for t in np.where(ok)[0]:
+                if t >= AM.shape[1]:
+                    continue
+                uv = q[t, :, :2] / q[t, :, 2:] * [K[0, 0], K[1, 1]] + K[:2, 2]; d = uv[9] - uv[0]; nd = np.linalg.norm(d)
+                if nd >= 5 and 0 <= uv[0, 0] < W_ and 0 <= uv[0, 1] < H_:
+                    wpx[t] = outline_width(AM[h, t], uv[0], d / nd, win)
+            cal = shown[h] & ok & np.isfinite(wpx) & (wpx > 8); idx = np.where(shown[h] & ok)[0]
+            if cal.sum() < 10 or len(idx) < 2:
+                rep["hands"][["left", "right"][h]]["fit_wrist"] = "not enough shown frames"; continue
+            cm = float(np.median(wpx[cal] * z[cal] / K[0, 0]))
+            with np.errstate(divide="ignore", invalid="ignore"):
+                zw = K[0, 0] * cm / wpx                                    # the depth at which the wrist is as wide as the outline
+                zi = np.exp(np.interp(np.arange(T), idx, np.log(z[idx])))  # the depth carried across from the shown frames on either side
+                tgt = np.where(np.isfinite(zw) & (wpx > 8) & (np.abs(np.log(zw / zi)) < a.wrist_agree), zw, zi)
+                cr = np.log(tgt / z)
+            cr[~ok | shown[h] | ~np.isfinite(cr) | (np.abs(cr) < a.wrist_off)] = 0.0
+            cs = cr.copy()
+            for s0, e0 in runs(ok):                                        # the correction smoothed over time; shown frames stay as they are
+                if e0 - s0 >= 4 and np.abs(cr[s0:e0]).sum() > 0:
+                    cs[s0:e0] = track(cr[s0:e0, None], np.where(shown[h, s0:e0], 1e3, 1.0), a.lam_scale, 1e3)[:, 0]
+            moved = np.where(ok & ~shown[h] & (np.abs(cs) > 1e-4))[0]
+            for t in moved:                                                # along the wrist's ray: its place in the picture stays, its size changes
+                J[h, t] = J[h, t] + Tcw[t, :3, :3].T @ ((np.exp(cs[t]) - 1.0) * q[t, 0])
+            big = np.abs(cs[moved]) > 0.05
+            rep["hands"][["left", "right"][h]]["fit_wrist"] = dict(forearm_width_mm=round(cm * 1000, 1), shown_frames_used=int(cal.sum()), rescaled=int(big.sum()),
+                                                                 depth_factor_median=round(float(np.exp(np.median(cs[moved][big]))), 3) if big.any() else None)
     # no forearm in the picture and no detector shows the hand: the hand is out of the picture (the user's rule, 8 Dec:
     # "when the forearm is out of frame then you know the hand is out of frame"). Slide it sideways at its own depth,
     # in the camera's frame, past the picture's nearest edge; the shift is held over +-3 frames so it does not flicker.

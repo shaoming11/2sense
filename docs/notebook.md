@@ -40,6 +40,32 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Limits.** The 60 px test, the 10° limit and every score are from the same three clips, and 629 of the 693 forearm frames are s01. On s05 a third of the few wanted axes are still over 30° off. The snap's jitter is the user's call: hard snap (no floating, 12.0) or no snap (22 floating hand-frames, 9.7).
 
+**Then the user:** "Turn snap off", and "i think now its just a scale problem ... the hand is positionsd well scale so the hand wrist fits the outline of the forearms".
+
+**Snap off.** `--hard_snap 0` is the default. 21 hidden hand-frames sit more than 50 px off their arm (s01 6 left, 9 right; s05 6 left).
+
+**Scale, measured first** [bench, 3 ARCTIC clips, wrist depth over true depth]: shown frames are 12% too far at the median (Dyn-HaMR's hand is a little too big and sits a little too far, so it looks right in the picture). Truly hidden hand-frames (172): 24% at the median, 58% at p75. Against the same hand's shown frames, which is what "drawn the right size" means: 14% too far (p75 55%).
+
+**Candidates** [bench, truly hidden hand-frames, size error against the hand's own shown frames, median / p75]:
+
+| depth from | all three clips | s01 | s05 | s08 |
+|---|---|---|---|---|
+| Dyn-HaMR as it is | 14% / 55% | 17% / 76% | 9% / 10% | 15% / 15% |
+| carried across from the shown frames on either side | 8% / 14% | 7% / 14% | 3% / 9% | 13% / 14% |
+| forearm outline width, read within 40 px of the wrist | 8% / 57% | 6% / 69% | 57% / 81% | 11% / 13% |
+| the same within 80 px | 5% / 9% | 4% / 7% | 7% / 8% | 24% / 25% |
+| 80 px width, the carried depth where they differ by over 30% | 5% / 11% | 4% / 7% | 7% / 8% | 13% / 14% |
+| that, applied only where the hand is over 10% off, smoothed | 4% / 7% | 4% / 6% | 4% / 7% | 15% / 15% |
+
+- **The width needs no anatomy constant.** The forearm's width in the hand's own scale is measured on the same clip's shown frames (outline width in px times depth over focal length): 58 to 64 mm, quartiles within 8% of the median. The side chat's version used 0.75 of the knuckle span and the skeleton's narrowest point, and was 2× off.
+- **The width is read without a direction:** twice the largest circle that fits in the arm mask, centred within 80 px of the wrist and not ahead of it. At 40 px the object's edge cuts the circle short on a quarter of hidden frames.
+- **Refitting every hidden frame made the well-sized ones worse** (hidden frames with an axis: 3% / 7% as they are, 5% / 10% refitted), so only a hand over 10% off is rescaled.
+- **A soft width target inside one smoothing solve** was worse than either (14% / 28 to 37%).
+
+**Built** (`--fit_wrist`, on by default): the hand moves along its wrist's ray, so its place in the picture stays. **Result** [bench, 3 ARCTIC clips, all frames, against Dyn-HaMR + prior]: camera-frame error 98 to 87 mm, world 90 to 77 mm, seen frames world 75 to 68, acceleration error 10.5 to 9.6 mm/frame², pixels 23 to 24. Truly hidden wrist depth against the truth 24% to 12% (shown frames: 12%). Hands slid out of the picture are a median 126 mm from the truth (Dyn-HaMR's in-picture guess 302; before the scale fix 350). Hidden joint error wrist-aligned is unchanged (31 mm): it does not see depth. s08's 13 hidden hand-frames are not helped.
+
+**Principle.** Two measurements that fail differently are worth more than tuning one: the outline's width is right on average and wild on a quarter of frames; the depth carried from the seen frames is smooth and drifts on long stretches. Using the width only where the two agree took the p75 from 57% to 11%.
+
 **Principle.** Build the truth for the thing being argued about. Three rounds of "the axis is wrong" were judged by eye and by hand error, which barely moves with the axis. One table against the real elbow showed where the axes were wrong and what kind of wrong each was.
 
 **Media:** `xray-rebuild/outputs/arctic_s01_forearm_axis_before_after.jpg`, `arctic_s01_hidden_hands_3way_v4.mp4` (local, not in the repo); the writeup's three-way video and grid are rebuilt.
