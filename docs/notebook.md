@@ -33,6 +33,16 @@ Of the 24 turns over 20° that are left, 10 are between two frames where the han
 
 By eye (`outputs/own/bag_7764/overlay_forearm_hand.mp4`): at 140 to 175 and 465 to 480 the hand now starts where the forearm goes into the bag and points along it.
 
+**Same day, the user's correction:** "you don't have to draw the wrist right on the forearm's outline ... you just draw it along that line ... if it's in the bag and it's far in the bag, then it's probably far in the bag." So the wrist goes on the forearm's line, past its end, as far as the evidence says:
+- **The motion model's depth along the line was no help.** It put the wrist 3.5 cm past the end (median), often behind it. A test for "the hand is inside the bag's outline" passed as soon as the hand overlapped the outline in 2D, at the rim.
+- **Skin through the plastic is the evidence.** Pixels inside the bag that are redder (Lab a*) than the bag, at least a quarter of the way to the bare forearm's colour and connected to the arm, pick out the hand through the clear plastic. Measured against the forearm's own colour they did not: through the plastic, skin is washed out.
+- **That showed the line itself was wrong on 190 to 236.** Only a short, wide strip of forearm shows below the rim there, and its long axis runs along the rim. The line pointed sideways along the bag, 93° to 109° off the direction the skin goes. Where skin reaches 60 px or more past the end, the line is now turned toward it, keeping its slope in depth (113 frames).
+- **Depth:** the fingertips go where the skin ends, and the wrist one hand-length (15 cm, this hand's own) before that. On this clip the skin reaches 4 to 15 cm past the end, so the wrist stays at the end with the fingers in the bag. The hand is not drawn deeper than the skin shows.
+
+Result (`clip_hg6`, `outputs/own/bag_7764/overlay_forearm_line.mp4`) [bench]: edge step median 6 mm, max 87 mm; filled frames turning > 20°: 26. By eye, at 200 to 236 the hand now points up into the bag along the arm instead of sideways along the rim. Still open:
+- **The skin test misses the faintest skin.** At 210 the hand visible deepest in the bag is too faded to pass, so the drawn hand is likely short of the real one there.
+- **The resting eraser is unchanged:** 35% of resting frames inside the bag's outline.
+
 **What is still wrong.**
 - **The visible end is the bag's rim, not the wrist.** From frame 190 the forearm goes in at the bag's lower edge, and the real hand is visible through the plastic about 15 cm further in. The drawn hand sits at the rim, along the right line but not deep enough. Where the forearm ends at the bag, the wrist should be slid along the line into the bag (part 4's keyframes slid the least that hides the hand). Not built.
 - **The resting eraser got worse.** It rests where that rim-placed hand is at the grasp (frame 236) and moves with the bag's centre from there, so before the grasp it is drawn near the camera at the bottom-left. Resting eraser centre inside the bag's outline: 33% of 330 frames, against 48% for the floor rest it replaced (42% with the old mesh). Sliding the hand into the bag should also fix this.
