@@ -195,6 +195,11 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
              note="Qwen3-VL-32B in 4 bits over bare frames at 2 fps, 448 px, each with its time; open vocabulary. 16 sweep 3 clips: names judged right "
                   "on a median 0.78 of true action frames (8B: 0.33), boundaries F1@0.25 0.53 (bar 0.6). About 2.5 min a clip on the A100",
              build=lambda: [[vlm, os.path.join(comp, "vlm", "label_actions.py"), clip, "--model", inp.get("vlm_model", "Qwen/Qwen3-VL-32B-Instruct"), "--quant4", "--no_tags"]]),
+        Step("action_cleanup", ["L.2"], "cpu", ["action_segments_clean.json"], needs=["action_segments.json"],
+             note="drops segments where a hand only moves to or rests on the table or mat (object = the hand or a surface). F1@0.25 0.53 to 0.69 "
+                  "on the 16 clips it was shaped on, 0.57 to 0.76 on 8 held out; no name changed. The same-object merge (--merge_gap) is off: "
+                  "no gain held out",
+             build=lambda: [[PY, os.path.join(PIPE, "action_cleanup.py"), clip, "--in", "action_segments.json", "--out", "action_segments_clean.json"]]),
         Step("body_inputs", ["3.1 inputs", "1.6"], "cpu", [os.path.join(body_dir, "traj.npz")],
              needs=["video.mp4", "clip_final/clip.npz"], keys=["cam_to_head"],
              note="camera height: the floor of 1.6 when the fit saw one, else camera_height_m from inputs.json, else 1.5 m assumed",
