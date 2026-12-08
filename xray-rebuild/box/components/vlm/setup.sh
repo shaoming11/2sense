@@ -12,5 +12,5 @@ XRAY_HOME="${XRAY_HOME:-$HOME/xray}"; [ -f "$XRAY_HOME/env.sh" ] && . "$XRAY_HOM
 export PATH="$HOME/.local/bin:$PATH"
 ENV="${XRAY_FS:?}/envs/vlm"; export UV_CACHE_DIR="$XRAY_FS/cache/uv"
 uv venv --clear --python 3.11 "$ENV"
-uv pip install --python "$ENV/bin/python" torch torchvision "transformers>=4.57" accelerate pillow opencv-python-headless numpy
+uv pip install --python "$ENV/bin/python" torch torchvision "transformers>=4.57" accelerate bitsandbytes pillow opencv-python-headless numpy
 "$ENV/bin/python" -c "import torch, transformers; from transformers import Qwen3VLForConditionalGeneration; print('vlm ok', torch.__version__, transformers.__version__, torch.cuda.is_available())"

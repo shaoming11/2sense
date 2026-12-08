@@ -149,7 +149,18 @@ def main():
                 hit += sum(est[t] == names[lab["action"][h][t]] for t in np.where(on)[0]); n += on.sum()
             row("L.2 action names, frame accuracy on labelled frames (%s)" % how, "%.2f (%d frames)" % (hit / max(n, 1), n), "bar 0.5")
             rows["mapped"] = [list(map(str, m)) for m in mapped]
-        jp = ap_ + ".judge.json"                        # pairwise judge (box/components/vlm/judge_names.py), only with --judge
+        for jp, lab_ in ((ap_ + ".judgeseq.json", "L.2 action names, judged same with finer steps allowed"),):
+            if a.judge and os.path.exists(jp):
+                J = json.load(open(jp)); hit = n = 0
+                for o in J:
+                    t = G["actions"][o["true"]]; n += t["end"] - t["start"] + 1
+                    if o["same"]:
+                        cov = np.zeros(T, bool)
+                        for jj in o.get("ests") or ([o["est"]] if o["est"] is not None else []):
+                            e = E["actions"][jj]; cov[e["start"]:e["end"] + 1] = True
+                        hit += cov[t["start"]:t["end"] + 1].sum()
+                row(lab_, "%.2f (%d of %d segments)" % (hit / max(n, 1), sum(o["same"] for o in J), len(J)), "")
+        jp = ap_ + ".judge.json"
         if a.judge and os.path.exists(jp):
             J = json.load(open(jp)); hit = n = 0
             for o in J:

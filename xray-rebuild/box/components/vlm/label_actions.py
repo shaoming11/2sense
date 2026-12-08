@@ -93,13 +93,18 @@ def main():
     ap.add_argument("--model", default="Qwen/Qwen3-VL-4B-Instruct"); ap.add_argument("--fps", type=float, default=2.0)
     ap.add_argument("--max_side", type=int, default=448); ap.add_argument("--window", type=float, default=60.0)
     ap.add_argument("--overlap", type=float, default=10.0); ap.add_argument("--no_tags", action="store_true")
+    ap.add_argument("--quant4", action="store_true", help="load the weights in 4 bits (needs bitsandbytes); for Qwen3-VL-32B on a 40 GB card")
     ap.add_argument("--prompt", default="fine", choices=sorted(UNITS), help="fine: one step per goal-directed motion; task: one action per completed task step")
     ap.add_argument("--max_new_tokens", type=int, default=2000); ap.add_argument("--out", default="action_segments.json")
     a = ap.parse_args(); t0 = time.time()
     import torch
     from transformers import AutoProcessor, Qwen3VLForConditionalGeneration
     proc = AutoProcessor.from_pretrained(a.model)                  # first: it fails fast on a missing library
-    model = Qwen3VLForConditionalGeneration.from_pretrained(a.model, torch_dtype=torch.bfloat16, device_map="cuda", attn_implementation="sdpa")
+    kw = {}
+    if a.quant4:                                                   # 4-bit weights (bitsandbytes NF4): Qwen3-VL-32B fits an A100 40 GB this way
+        from transformers import BitsAndBytesConfig
+        kw["quantization_config"] = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.bfloat16)
+    model = Qwen3VLForConditionalGeneration.from_pretrained(a.model, torch_dtype=torch.bfloat16, device_map="cuda", attn_implementation="sdpa", **kw)
     for clip in a.clips:
         t1 = time.time()
         F, vfps, T = frames(clip, a.fps, a.max_side, not a.no_tags); dur = T / vfps
@@ -129,7 +134,7 @@ def main():
                                     verb=str(s.get("verb", "")), object=str(s.get("object", "")), desc=str(s.get("desc", ""))))
             print("window %.0f-%.0f s: %d frames, %d tokens, %d segments kept" % (w0, w1, len(sub), raw[-1]["n_tokens"], len(parse(text))), flush=True)
         actions.sort(key=lambda s: (s["start"], s["hand"]))
-        json.dump(dict(model=a.model, fps=a.fps, tags=not a.no_tags, prompt=a.prompt, actions=actions, raw=raw, seconds=time.time() - t1),
+        json.dump(dict(model=a.model + (" (4-bit)" if a.quant4 else ""), fps=a.fps, tags=not a.no_tags, prompt=a.prompt, actions=actions, raw=raw, seconds=time.time() - t1),
                   open(os.path.join(clip, a.out), "w"), indent=1)
         print("%d segments (L %d, R %d), %.0f s" % (len(actions), sum(s["hand"] == "left" for s in actions), sum(s["hand"] == "right" for s in actions), time.time() - t1))
 
