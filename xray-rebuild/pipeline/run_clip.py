@@ -42,6 +42,7 @@ XRAY_HOME = os.path.expanduser(os.environ.get("XRAY_HOME", "~/xray"))
 SCRATCH = os.path.join(XRAY_HOME, "scratch")
 PY = os.environ.get("XRAY_PY", sys.executable)
 PARAMS = os.path.join(PIPE, "params", "stage5_oakink2.json")
+YAW_TURNS = 12  # object_mask_fit.py --yaw_turns: turns about the vertical tried per resting face (4 left a mug's handle on the wrong side)
 
 FRAMES = "video/extracted_images"          # where HaWoR's demo writes the frames
 
@@ -199,21 +200,31 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "The contact push on the hands (6.5) is computed but not applied: it made hands worse on the first full pass",
              build=lambda: [[PY, os.path.join(PIPE, "stage6_objects.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz",
                              "--meshes", "objects_found.json", "--out_poses", "obj_pose_s6.npz", "--out_clip", "clip_s6_objects"]]),
+        Step("mask_fit", ["6.6"], "cpu (torch)", ["obj_pose_fit.npz", "obj_points_fit.npz"],
+             needs=[s6 + "/clip.npz", "obj_pose_megapose_rgb.npz", "obj_points.npz", "obj_masks_meshed.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", "gravity_tracks.npz"],
+             note="the user's rule (7 and 8 Dec): the mesh is matched to its mask. One solve per object over the clip (object_mask_fit.py): its size and "
+                  "path are fitted to its SAM 2 mask, pixels under a hand left out, nothing below the table, one rotation for the clip chosen from "
+                  "%d turns about the vertical per resting face. ALWAYS run: every later step (stage 5, the prior, contact labels, the overlay) "
+                  "reads obj_pose_fit.npz and obj_points_fit.npz, never the pose estimator's own track" % YAW_TURNS,
+             build=lambda: [[PY, os.path.join(PIPE, "object_mask_fit.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz", "--points", "obj_points.npz",
+                             "--masks", "obj_masks_meshed.npz", "--out", "obj_pose_fit.npz", "--out_points", "obj_points_fit.npz",
+                             "--hand_masks", "hand_masks_sam2.npz", "--depth", "depth_metric3d_rs.npz", "--support", "gravity_tracks.npz",
+                             "--one_turn", "--yaw_turns", str(YAW_TURNS), "--follow_hands", "--hands_clip", s6]]),
         Step("hands_from_boxes", ["2.1"], "cpu", [s6b + "/clip.npz"], needs=[s6 + "/clip.npz", "hands23.npz"],
              note="observed wrists farther than 0.9 m from the camera are dropped; hands HaWoR gave nothing for are placed from Hands23's hand boxes (direction from the box, distance from the seen frames either side)",
              build=lambda: [[PY, os.path.join(PIPE, "hands_from_boxes.py"), "--clip", s6, "--boxes", "hands23.npz", "--out", s6b]]),
         Step("stage5", ["5.1", "5.2", "5.3", "5.4"], "cpu", ["clip_s5/clip.npz"],
-             needs=[s6b + "/clip.npz", "obj_pose_s6.npz", "obj_points.npz"],
+             needs=[s6b + "/clip.npz", "obj_pose_fit.npz", "obj_points_fit.npz"],
              note="constants from %s; they were learned on OakInk2" % os.path.relpath(PARAMS, XR),
-             build=lambda: [[PY, os.path.join(PIPE, "stage5_fill.py"), "--clip", s6b, "--poses", "obj_pose_s6.npz",
-                             "--points", "obj_points.npz", "--params", PARAMS, "--out", "clip_s5"]]),
+             build=lambda: [[PY, os.path.join(PIPE, "stage5_fill.py"), "--clip", s6b, "--poses", "obj_pose_fit.npz",
+                             "--points", "obj_points_fit.npz", "--params", PARAMS, "--out", "clip_s5"]]),
         Step("motion_prior", ["5.6"], "cpu (torch)", ["clip_final/clip.npz"], needs=["clip_s5/clip.npz", "gravity_tracks.npz", prior],
              note="the empty-hand unseen frames (the resting constant's) are replaced by the learned prior's sample; this is the final hand clip",
              build=lambda: [[PY, os.path.join(PIPE, "prior_fill.py"), "--clip", "clip_s5", "--gravity", "gravity_tracks.npz",
-                             "--poses", "obj_pose_s6.npz", "--ckpt", prior, "--out", "clip_final"]]),
-        Step("contact_labels", ["5.5"], "cpu", ["contact_labels.npz"], needs=["clip_final/clip.npz", "obj_pose_s6.npz", "obj_points.npz"],
-             build=lambda: [[PY, os.path.join(PIPE, "contact_labels.py"), "--clip", "clip_final", "--poses", "obj_pose_s6.npz",
-                             "--points", "obj_points.npz", "--out", "contact_labels.npz"]]),
+                             "--poses", "obj_pose_fit.npz", "--ckpt", prior, "--out", "clip_final"]]),
+        Step("contact_labels", ["5.5"], "cpu", ["contact_labels.npz"], needs=["clip_final/clip.npz", "obj_pose_fit.npz", "obj_points_fit.npz"],
+             build=lambda: [[PY, os.path.join(PIPE, "contact_labels.py"), "--clip", "clip_final", "--poses", "obj_pose_fit.npz",
+                             "--points", "obj_points_fit.npz", "--out", "contact_labels.npz"]]),
         Step("contact_segments", ["L.1"], "cpu", ["contact_segments.json"], needs=["contact_labels.npz", "hands23.npz"],
              note="Hands23's contact where it saw the hand, counting only 'held' and 'used' touches (8 Dec: 'touched' was right less than half "
                   "the time), else the fingertip distance of 5.5; runs under 15 frames merged. 24 clips: grasp / release off 30 / 22 frames "
@@ -242,9 +253,18 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
         Step("elbows_2d", ["3.3 input"], "box: rtmw env", ["elbows2d.npz"], needs=[FRAMES, "clip_final/clip.npz"] if image_elbows else [],
              note="only with --image-elbows",
              build=lambda: [[rtmw, os.path.join(comp, "rtmw", "run_elbows.py"), clip, "--clip", "clip_final"]] if image_elbows else "skip"),
-        Step("wrist_body_tie", ["6.4", "3.3"], "cpu", ["body_tied.npz"], needs=[os.path.join(body_dir, "joints.npz"), "clip_final/clip.npz"] + (["elbows2d.npz"] if image_elbows else []),
+        Step("hand_reach", ["6.4b"], "cpu", ["clip_reach/clip.npz"], needs=[os.path.join(body_dir, "joints.npz"), "clip_final/clip.npz", "gravity_tracks.npz"],
+             note="hands a body can reach (Proposed, 8 Dec, the user's \"the hand cannot be there\"): wrist within arm's length of its shoulder "
+                  "(the body solve), no hand joint under the table where the table is or under the floor; an unseen hand that fails slides along "
+                  "the least distance that passes (in the picture along its camera ray, out of it towards the shoulder, which may be 1.3 arm "
+                  "lengths away); seen hands never move. Against truth on moved frames: ARCTIC s01 54 to 42 and 58 to 34 mm, s05 179 to 125 and "
+                  "306 to 235, s08 209 to 143; OakInk2 6713 2 frames, 75 to 84. Contact labels still read clip_final",
+             build=lambda: [[PY, os.path.join(PIPE, "hand_reach.py"), ".", "--clip", "clip_final", "--body", os.path.join(body_dir, "joints.npz"),
+                             "--frame", os.path.join(body_dir, "frame.npz"), "--out", "clip_reach"]
+                            + (["--shown", "clip_dynhamr_st/hand_steady.npz"] if hands == "dynhamr" else [])]),
+        Step("wrist_body_tie", ["6.4", "3.3"], "cpu", ["body_tied.npz"], needs=[os.path.join(body_dir, "joints.npz"), "clip_reach/clip.npz"] + (["elbows2d.npz"] if image_elbows else []),
              note="the body's wrists go to the hand solve's and the elbow follows by two-bone IK. Image elbows (3.3) only with --image-elbows: on the first full pass they made elbows worse (71 to 123 mm)",
-             build=lambda: [[PY, os.path.join(PIPE, "wrist_body_tie.py"), "--clip", "clip_final", "--body", os.path.join(body_dir, "joints.npz"),
+             build=lambda: [[PY, os.path.join(PIPE, "wrist_body_tie.py"), "--clip", "clip_reach", "--body", os.path.join(body_dir, "joints.npz"),
                              "--frame", os.path.join(body_dir, "frame.npz"), "--out", "body_tied.npz"] + (["--elbows2d", "elbows2d.npz"] if image_elbows else [])]),
         absent("unseen_wrists_from_body", ["3.4"], "decided: not used"),
     ]

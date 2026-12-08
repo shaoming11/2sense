@@ -25,7 +25,13 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Realistic, checked on all 640 frames** (not samples): human wrist to hand at most 8 mm; no hand joint under the table or the floor; arm lengths constant. Stage 7 still lifts 599 hand-frames onto the table (0 at the 300 mm cap), the seen ones above. Outside view checked every 10 frames.
 
-**Not done:** `hand_reach.py` is not a step in `run_clip.py`; it needs the body solve, which runs after the hands. Tested on s01 only: s05 and s08 have no body solve with good gravity.
+**Wired in** (the user: "Yes, wire it in"). `run_clip.py` step `hand_reach` after the body solve: `clip_final` -> `clip_reach`, which `wrist_body_tie.py` reads; seen hands come from the fix's `hand_steady.npz`. Contact labels still read `clip_final` (they run before the body, and the A/B runs skip the body). Checked through the runner on a copy of the s01 folder: the same counts as by hand.
+
+**Tested on the other clips** [bench, against truth on the moved frames]. s05 and s08 needed gravity first (`gravity_tracks.py`: 8.9 and 87.9 deg off, both flagged; averaged Metric3D planes 1.4 and 1.1 deg; the table rule picked the right layer, 12% far like the clips' scale), MANO turns for the body inputs (`fit_mano_joints.py` on `clip_fc`) and an OmniEgoCap run each. OakInk2 6713 used the runner's own body solve.
+- First version (every failing hand slid along its camera ray): s05 left 180 -> 133, right 306 -> 216; s08 left 203 -> 128; but OakInk2 left 101 -> 172 on 62 frames. Those hands are out of the picture (the dataset's T-pose at the clip's ends, arm straight out): the ray keeps a place in the picture they don't have, and the true hand really is at full reach.
+- Now: a hand out of the picture moves towards its shoulder, and may be 1.3 arm lengths away (1.0: 101 -> 148 mm on OakInk2; 1.1: 118; 1.2: 102; 1.3: not moved). ARCTIC s01 left 54 -> 42, right 58 -> 34; s05 left 179 -> 125, right 306 -> 235; s08 left 209 -> 143; OakInk2 right 75 -> 84 (2 frames, under the table out of the picture). The s01 replay was rebuilt with it: every frame still passes.
+
+**HaWoR against Dyn-HaMR, for the writeup** (the user: "make sure to include a hawor vs dyn hamr video"). ARCTIC s08 microwave, both hands mostly in view, no repairs: Dyn-HaMR's acceleration error 16.4 -> 6.4 mm/frame^2 and finger flicker p90 5.6 -> 3.3 mm/frame (truth 4.3), the same finger shape (20 mm wrist-aligned), but 86 mm off in the camera frame against HaWoR's 28 (its hands sit too far away). Placed after the paragraph on the switch.
 
 **Principle.** A physical limit is evidence. Where a hand can be is bounded by the arm that holds it and the table under it, and those bounds caught a 0.8 m depth error no image term had.
 
