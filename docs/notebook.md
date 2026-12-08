@@ -4,6 +4,42 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (own clips, part 5): X-Ray rebuild. The hidden hand drawn from the forearm's end, with wrist limits and damping
+
+**The user's design** (their words, on frame 150 where the drawn hand lay on the forearm and the eraser floated above the bag): "once you you first get the outline of the forearm and then you draw the hand on top of that. And then in between frames, you need to add a stronger damping term because the wrist cannot flex like that ... you set up your floor and ceiling limits for how much the wrist can rotate ... you still have to add a damping term to make sure it doesn't ... flip the wrist super fast."
+
+**Why frame 150 was wrong.** The forearm keyframes of part 4 were placed only where the forearm ends inside the bag's mask. The bag mask covers the grey plastic but not the clear sleeve the arm goes through, so on 47 filled frames the forearm was tracked, no hand was visible, and the end counted as "in the open": no keyframe, no check. The hand there was interpolated between sightings that were themselves 6 to 11 cm off the forearm.
+
+**Built** (`pipeline/forearm_hand.py`, Proposed), on every filled frame of the working hand where the forearm is tracked and does not run out of the picture, whatever the bag mask says:
+- **Wrist at the forearm's end** (`arm_wrist.py`'s end, smoothed over 5 frames, at most 4 cm per frame). The hand is drawn from there outward.
+- **Limits:** the hand's turn is written in the forearm's frame as deviation, flexion and roll. Deviation is held within ±25° and flexion within ±60° [est: anatomical ranges]. Roll about the forearm cannot be seen in an outline, so it is eased from one end of the stretch to the other instead of taken per frame; taken per frame, its flips made 87° jumps.
+- **Damping:** the three angles and the forearm's own line (whose noise otherwise turns the hand) are averaged over 5 frames and rate-limited, forward and backward: at most 6° per frame for the hand and 4° per frame for the line [est]. The limits are applied again afterwards.
+- **Gaps** where the arm track is lost (248 to 260) are interpolated between the frames on each side.
+- **Edges:** each stretch eases from the last sighting before it, and onto the first one after it, over 8 frames.
+
+`hidden_grasp.py --rest_in_hand` then leaves that hand where it is: the eraser rests where the hand holds it at the grasp, rather than on the floor with the hand bent down to it (that bend had moved the hand 3 to 8 cm off the forearm).
+
+Results [bench, bag clip, working hand]:
+
+| | Before (`clip_hg3`) | After (`clip_hg5`) |
+|---|---|---|
+| wrist to forearm end, frames 140-235 / 236-278 / 458-482 | 142 / 205 / 129 mm | 12 / 23 / 48 mm |
+| edge step, median / max | 16 / 123 mm | 6 / 87 mm |
+| turn per filled frame, median / p90 / max | 7.8 / 34 / 164° | 3.7 / 16.5 / 56° |
+| filled frames turning > 20° | 86 | 24 |
+| eraser overlap on seen frames | 0.66 | 0.66 |
+
+Of the 24 turns over 20° that are left, 10 are between two frames where the hand is seen (HaWoR's own flips, 113° to 148°; the damping does not touch sightings) and 12 are inside the 8-frame ease onto a sighting.
+
+By eye (`outputs/own/bag_7764/overlay_forearm_hand.mp4`): at 140 to 175 and 465 to 480 the hand now starts where the forearm goes into the bag and points along it.
+
+**What is still wrong.**
+- **The visible end is the bag's rim, not the wrist.** From frame 190 the forearm goes in at the bag's lower edge, and the real hand is visible through the plastic about 15 cm further in. The drawn hand sits at the rim, along the right line but not deep enough. Where the forearm ends at the bag, the wrist should be slid along the line into the bag (part 4's keyframes slid the least that hides the hand). Not built.
+- **The resting eraser got worse.** It rests where that rim-placed hand is at the grasp (frame 236) and moves with the bag's centre from there, so before the grasp it is drawn near the camera at the bottom-left. Resting eraser centre inside the bag's outline: 33% of 330 frames, against 48% for the floor rest it replaced (42% with the old mesh). Sliding the hand into the bag should also fix this.
+- **No contact while carried:** 0 fingertip-frames on the pull-out carry and 3 on the put-back. The grip is captured with the hand 31 mm off the eraser (part 4).
+
+---
+
 ## 2026-12-07 (own clips, part 4): X-Ray rebuild. The forearm places the hidden hand; the eraser from several meshes and by sampling
 
 **The user's request** (via the side chat, in their words): "rn i think between frames the real hand (blue) and the motion model hand jump. the motion model needs limits, where u start at when the hand is visible, figure out when its not visible, but also track the forearm and the visible arm. u can extend the forearm to map the hand, and based on that u can infer the motion model better." Also for the eraser: mesh it from several frames and keep the best, and find its pose by sampling ("unscented Kalman filter"; a particle filter was proposed instead, see below). Bag clip only.

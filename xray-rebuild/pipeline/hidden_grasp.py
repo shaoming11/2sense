@@ -131,6 +131,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run"); ap.add_argument("--clip", default="clip_final"); ap.add_argument("--poses", default="obj_pose_s6.npz")
     ap.add_argument("--gravity", default="gravity_tracks.npz"); ap.add_argument("--container", default="")
+    ap.add_argument("--rest_in_hand", action="store_true", help="with --keep_hand: the object rests where the kept hand holds it at the grasp, not on the floor below it; the hand is only given the grip's fingers, never moved (for forearm_hand.py's clip)")
     ap.add_argument("--grip_window", type=int, default=0, help="take the grip at the closest hold within this many seen frames of the first one within --near_m (0: the first)")
     ap.add_argument("--points", default="obj_points.npz", help="the object's points; must come from the same mesh as --poses (e.g. obj_points_view0.npz for run_meshes.py --n_views)")
     ap.add_argument("--out_poses", default="obj_pose_hg.npz"); ap.add_argument("--out_clip", default="clip_hg")
@@ -244,6 +245,8 @@ def main():
                 lifted = cl is not None and np.isfinite(cl[tg]) and cl[tg] - np.nanmedian(cl) > a.lifted_m
                 floor_h = float(cl[tg] - np.nanmedian(cl)) if lifted else 0.0  # on the table unless the container is higher than it usually sits
                 P = pts[o] @ rest[:3, :3].T + rest[:3, 3]; rest[:3, 3] += (floor_h - height(P).min()) * up
+                if a.rest_in_hand and a.keep_hand and np.isfinite(F[tg]).all():   # the hand is where the forearm put it: the object is where
+                    rest = F[tg] @ G                                           # that hand holds it at the grasp, so the hand is not moved
                 Ft = rest @ np.linalg.inv(G)                                   # the hand that holds it there
                 Lb = (J[h, tb] - F[tb, :3, 3]) @ F[tb, :3, :3]                 # fingers as at the grip (hand frame)
                 Le = (J[h, te] - F[te, :3, 3]) @ F[te, :3, :3]                 # fingers as at the sighting outside
