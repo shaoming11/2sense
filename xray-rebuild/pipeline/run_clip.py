@@ -113,6 +113,7 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
     s6 = hc + "_s6g"
     betas = inp.get("hand_betas")
     s6_args = ["--masks", "hand_masks_sam2.npz", "--boxes", hc + "/check_det_boxes.npz"] + (["--betas", str(betas), "--footprint_depth", "1"] if betas else [])
+    s6m = s6 + "_sized"                                        # stage 6 hands sized to their SAM 2 masks (hand_mask_size.py): what hands_from_boxes reads
     s6b = "clip_s6b"                                           # the stage 6 clip after hands_from_boxes.py: what stage 5 reads
     prior = inp.get("prior_ckpt") or os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "checkpoints", "prior", "oakink2_arctic_a.pt")   # OakInk2 minus the 24 pilot sequences, ARCTIC minus s05 to s10
     mega_env = "HAPPYPOSE_DATA_DIR=" + os.path.join(os.environ.get("XRAY_FS", XRAY_HOME), "weights", "megapose")
@@ -210,9 +211,16 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                              "--masks", "obj_masks_meshed.npz", "--out", "obj_pose_fit.npz", "--out_points", "obj_points_fit.npz",
                              "--hand_masks", "hand_masks_sam2.npz", "--depth", "depth_metric3d_rs.npz", "--support", "gravity_tracks.npz",
                              "--one_turn", "--yaw_turns", str(YAW_TURNS), "--follow_hands", "--hands_clip", s6]]),
-        Step("hands_from_boxes", ["2.1"], "cpu", [s6b + "/clip.npz"], needs=[s6 + "/clip.npz", "hands23.npz"],
+        Step("hand_mask_size", ["6.2b"], "cpu", [s6m + "/clip.npz"],
+             needs=[s6 + "/clip.npz", "hand_masks_sam2.npz", "obj_masks_meshed.npz", "obj_pose_fit.npz"], keys=["mano_dir"],
+             note="the user's rule (5 Dec, again 8 Dec: \"make sure run clip runs hand mask size\"): each hand mesh is sized to its SAM 2 mask, cut at the "
+                  "wrist, by moving it along its camera ray (hand_mask_size.py); the object masks say where a hand may be covered. Against truth it has "
+                  "gone both ways: OakInk2 82 to 67 and 41 to 49 mm (5 Dec), ARCTIC s01 47 to 83 mm with the box's masks (8 Dec)",
+             build=lambda: [[PY, os.path.join(PIPE, "hand_mask_size.py"), "--clip", s6, "--hand_masks", "hand_masks_sam2.npz", "--mano", mano,
+                             "--obj_masks", "obj_masks_meshed.npz", "--obj_poses", "obj_pose_fit.npz", "--out", s6m]]),
+        Step("hands_from_boxes", ["2.1"], "cpu", [s6b + "/clip.npz"], needs=[s6m + "/clip.npz", "hands23.npz"],
              note="observed wrists farther than 0.9 m from the camera are dropped; hands HaWoR gave nothing for are placed from Hands23's hand boxes (direction from the box, distance from the seen frames either side)",
-             build=lambda: [[PY, os.path.join(PIPE, "hands_from_boxes.py"), "--clip", s6, "--boxes", "hands23.npz", "--out", s6b]]),
+             build=lambda: [[PY, os.path.join(PIPE, "hands_from_boxes.py"), "--clip", s6m, "--boxes", "hands23.npz", "--out", s6b]]),
         Step("stage5", ["5.1", "5.2", "5.3", "5.4"], "cpu", ["clip_s5/clip.npz"],
              needs=[s6b + "/clip.npz", "obj_pose_fit.npz", "obj_points_fit.npz"],
              note="constants from %s; they were learned on OakInk2" % os.path.relpath(PARAMS, XR),
