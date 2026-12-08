@@ -1,31 +1,26 @@
-"""The unseen hand starts where the forearm ends, bends within a wrist's range and turns slowly. PROPOSED (the user's
-design, 7 Dec). Runs after free_space.py --arm and before hidden_grasp.py.
+"""The working hand over the whole clip: the hidden hand from the forearm, all of it smooth, every pose possible.
+PROPOSED (the user's design, 7 Dec). Runs after free_space.py --arm and before hidden_grasp.py.
 
-    python pipeline/forearm_hand.py <run folder> --clip clip_fs2 --arm arm_wrist.npz --out clip_fa
+    python pipeline/forearm_hand.py <run folder> --clip clip_fs2 --arm arm_wrist.npz --out clip_fa3
 
-The forearm is tracked (SAM 2 arm masks, arm_wrist.py) on most frames where the hand is not: the hand is in the bag,
-the forearm goes in after it. So on every frame of the working hand that is not a sighting that holds up (stage5
-label 0), where the forearm is tracked and does not run out of the picture:
-
-  line      the forearm's line (arm_wrist.py's end and direction, smoothed over --smooth frames). Where only a short
-            strip of forearm shows, its direction runs along the bag's rim; where skin shows through the container
-            (redder than the container, --skin_red, connected to the arm) at least --min_skin_px past the end, the
-            line is turned toward that skin, keeping its slope in depth.
-  wrist     on that line, past the forearm's end, never back over it (--along): by default as far as the skin seen
-            through the container reaches (the fingertips), less the hand's own wrist-to-fingertip length; where no
-            skin shows, where the motion model puts the wrist along the line; at most --max_along_m.
-  bend      the hand's angle to the forearm is held inside a wrist's range: flexion/extension within
-            +-(--flex_deg) and radial/ulnar deviation within +-(--dev_deg), measured as the forearm's direction in
-            the hand's own frame (wrist -> middle knuckle, palm normal). The roll about the forearm (pronation) is
-            not seen in a 2D outline and is kept from the input.
-  damping   the hand turns at most --max_turn_deg per frame, and a forward-backward smoothing (--damp, the share of
-            the way to the target taken per frame) removes flips; the range is enforced again after smoothing.
-  gaps      frames inside a filled stretch where the forearm is lost are interpolated between the frames on each
-            side that have it (wrist lerp, turn slerp), under the same limits.
-  edges     each stretch is eased onto the input over --blend frames next to a sighting, as free_space.py does.
-
-The fingers keep their shape in the hand's frame. Writes --out (the clip) with stage5_labels.npz (label as input,
-plus fa_key: frames placed from the forearm) and forearm_hand.json.
+Targets (measurements), per frame of the working hand:
+  sightings  the seen hand (stage5 label 0), weight --w_seen.
+  forearm    on filled frames where the forearm is tracked (arm_wrist.py, not running out of the picture): the wrist
+             on the forearm's line, past its end by as much as skin seen through the container says (--along skin;
+             the line itself turned toward that skin where only a short strip of forearm shows), weight --w_arm;
+             the hand's turn with its bend held within +-(--dev_deg) and +-(--flex_deg) of the forearm, roll eased
+             between the sightings at the ends of the stretch.
+  free space elsewhere on filled frames, where free_space.py put the hand (hidden or out of view), weight --w_free.
+Solve: one least-acceleration track over the whole clip for position and for turn (quaternions, one sign), plus a
+  speed penalty between two hidden frames (the hidden hand stays nearly still), with sightings that disagree with the
+  track (a flipped or jumped detection) weighed down step by step (Cauchy, --robust_m / --robust_q). So a handover
+  between a seen and a hidden frame is just another smooth step.
+Fingers: seen frames keep only possible poses (hand_checks.py), the median of the nearest few; hidden frames hold the
+  fingers of the last seen pose before they went out of sight, eased onto the next sighting's over --blend frames;
+  then the same robust smoother over the whole clip, and any frame still awkward takes the nearest possible pose.
+  hidden_grasp.py --grip_frames closes them into the grip only just before the grasp.
+Writes --out (the clip) with stage5_labels.npz (label as input, plus fa_key: frames placed from the forearm) and
+forearm_hand.json.
 """
 import argparse, json, os, sys
 import numpy as np
@@ -78,7 +73,20 @@ def main():
     ap.add_argument("--max_turn_deg", type=float, default=6.0, help="most the hand turns in one frame (6 deg at 30 fps = 180 deg/s) [est]")
     ap.add_argument("--max_arm_turn_deg", type=float, default=4.0, help="most the forearm's measured line may turn in one frame (its noise otherwise turns the hand) [est]")
     ap.add_argument("--damp", type=float, default=0.35, help="share of the way to the forearm-set turn taken per frame, forward and backward")
-    ap.add_argument("--max_move_m", type=float, default=0.04, help="most the wrist moves in one frame")
+    ap.add_argument("--w_seen", type=float, default=10.0, help="weight of a sighting against the forearm's targets (1.0 and 0.3)")
+    ap.add_argument("--w_arm", type=float, default=10.0, help="weight of the forearm's wrist position (a measurement, like a sighting)")
+    ap.add_argument("--w_free", type=float, default=1.0, help="weight of free_space.py's position where the forearm is not tracked (it keeps the hand hidden or out of view)")
+    ap.add_argument("--lam_pos", type=float, default=100.0, help="smoothing on the wrist's acceleration against the measurements")
+    ap.add_argument("--lam_rot", type=float, default=100.0, help="smoothing on the turn's acceleration")
+    ap.add_argument("--robust_m", type=float, default=0.03, help="a sighting this far (m) from the smooth track counts half")
+    ap.add_argument("--robust_q", type=float, default=0.15, help="a sighting this far (quaternion distance, about 17 deg) from the smooth turn counts half")
+    ap.add_argument("--vel_pos", type=float, default=100.0, help="speed penalty on hidden frames, position")
+    ap.add_argument("--vel_rot", type=float, default=100.0, help="speed penalty on hidden frames, turn")
+    ap.add_argument("--lam_fing", type=float, default=100.0, help="smoothing on the fingers' acceleration (hand frame)")
+    ap.add_argument("--vel_fing", type=float, default=100.0, help="speed penalty on hidden frames' fingers")
+    ap.add_argument("--robust_fing", type=float, default=0.03, help="a sighting's fingers this far (m, all joints) from the smooth track count half")
+    ap.add_argument("--max_speed_mps", type=float, default=0.5, help="the hidden wrist's speed limit [est: a hand feeling around in a bag]")
+    ap.add_argument("--max_turn_dps", type=float, default=90.0, help="the hidden hand's turn limit, deg/s [est]")
     ap.add_argument("--smooth", type=int, default=5, help="median window (frames) on the forearm's end")
     ap.add_argument("--along", default="skin", choices=["end", "model", "model+hide", "skin"], help="how far along the forearm's line the wrist goes: at its end; where the motion model puts it along the line; that, but at least far enough that the hand is inside the container's outline; or (default) as far as skin shows through the container past the forearm's end, less the hand's length, else the motion model's")
     ap.add_argument("--frames", default="video/extracted_images"); ap.add_argument("--arm_masks", default="arm_masks.npz")
@@ -186,77 +194,161 @@ def main():
             s_tip = ss[np.argmin(np.abs(px - tip))]
             s_skin[t] = max(0.0, s_tip - ext)
         skin_rep = dict(skin_frames=int(np.isfinite(s_skin).sum()), line_turned_to_skin=int(turned_dir.sum())); skin_rep["skin_wrist_past_end_m"] = [round(float(np.nanmedian(s_skin)), 3), round(float(np.nanpercentile(s_skin, 90)), 3)] if np.isfinite(s_skin).any() else []
-    Fn = F0.copy(); key = np.zeros(T, bool); rep = dict(stretches=0, frames_forearm=0, frames_gap=0, clamped=0)
-    lim = np.radians([a.dev_deg, a.flex_deg]); cap = np.radians(a.max_turn_deg) / np.sqrt(3)
+    from hand_checks import awkward, flex_sign, bone_lengths
+    sgn = flex_sign(J[wk], seen & fin); ref_len = np.nanmedian(bone_lengths(J[wk][seen & fin]), 0)
+    bad, _ = awkward(J[wk], sgn, ref_len)
+    fps = float(meta["fps"]); vmax = a.max_speed_mps / fps; wmax = np.radians(a.max_turn_dps) / fps
+
+    def smooth(X, W, lam, x0, x1):
+        """Least acceleration path through weighted targets X (n, d), with x0 before and x1 after held exactly (None: free)."""
+        n, d = X.shape; xs = [x0] + [None] * n + [x1]
+        m = n + 2; D2 = np.zeros((m - 2, m))
+        for k in range(m - 2):
+            D2[k, k:k + 3] = [1, -2, 1]
+        A = lam * D2.T @ D2; b = np.zeros((m, d)); A[1:-1, 1:-1] += np.diag(W); b[1:-1] = W[:, None] * np.nan_to_num(X)
+        free = [k for k in range(m) if not (k == 0 and x0 is not None) and not (k == m - 1 and x1 is not None)]
+        fixed = [k for k in range(m) if k not in free]
+        xf = np.zeros((m, d))
+        for k in fixed:
+            xf[k] = xs[k]
+        anchor = x0 if x0 is not None else x1                               # a whisper toward the known end where nothing else says
+        A[free, free] += 1e-6; b[free] += 1e-6 * anchor
+        sol = np.linalg.solve(A[np.ix_(free, free)], b[free] - A[np.ix_(free, fixed)] @ xf[fixed]) if fixed else np.linalg.solve(A[np.ix_(free, free)], b[free])
+        xf[free] = sol
+        return xf[1:-1]
+
+    Fn = F0.copy(); Ln = Lc.copy(); key = np.zeros(T, bool)
+    rep = dict(stretches=0, frames_forearm=0, frames_gap=0, clamped=0, lam_used=[], held_fingers_from_awkward=0)
+    lim = np.radians([a.dev_deg, a.flex_deg])
+    good_seen = np.where(seen & fin & ~bad)[0]
+    for t in np.where(seen & fin)[0]:                                      # seen fingers: possible poses only, median of the nearest few
+        nb_ = good_seen[np.abs(good_seen - t) <= 2]
+        if not len(nb_) and len(good_seen):
+            k_ = good_seen[np.argmin(np.abs(good_seen - t))]; nb_ = [k_] if abs(int(k_) - int(t)) <= 10 else []
+        if len(nb_):
+            Ln[t] = np.median(Lc[nb_], 0)
+    TP = np.full((T, 3), np.nan); TR = np.full((T, 4), np.nan); WPg = np.zeros(T); WRg = np.zeros(T)
+    for t in np.where(seen & fin)[0]:                                      # sightings are measurements too, not fixed anchors
+        TP[t] = F0[t, :3, 3]; TR[t] = Rotation.from_matrix(F0[t, :3, :3]).as_quat(); WPg[t] = a.w_seen; WRg[t] = a.w_seen
     for s, e in runs(~seen):                                               # each filled stretch [s, e)
-        idx = [t for t in range(s, e) if ok[t] and fin[t]]
-        if not idx:
-            continue
-        rep["stretches"] += 1; lo, hi = idx[0], idx[-1]; ts = list(range(lo, hi + 1))
-        Dt = np.array([D[t] if ok[t] else np.nan * D[lo] for t in ts]); Et = np.array([E[t] if ok[t] else np.nan * E[lo] for t in ts])
-        for m in range(3):                                                 # forearm lost inside the stretch: interpolate its line
-            g = np.isfinite(Dt[:, m]); Dt[~g, m] = np.interp(np.where(~g)[0], np.where(g)[0], Dt[g, m]); Et[~g, m] = np.interp(np.where(~g)[0], np.where(g)[0], Et[g, m])
-        Dt = capped(ease_mean(Dt, 5), np.sin(np.radians(a.max_arm_turn_deg)) / np.sqrt(3))   # the forearm's line turns slowly too
-        Dt /= np.linalg.norm(Dt, axis=1, keepdims=True); rep["frames_gap"] += int(sum(not ok[t] for t in ts))
-        A_ = np.full((len(ts), 3), np.nan)
-        for i_, t in enumerate(ts):
-            if fin[t]:
-                A_[i_] = to_angles(F0[t, :3, :3], Dt[i_])
-        for m in range(3):
-            g = np.isfinite(A_[:, m]); A_[~g, m] = np.interp(np.where(~g)[0], np.where(g)[0], A_[g, m])
-        bent = np.abs(A_[:, :2]) > lim; rep["clamped"] += int(bent.any(1).sum())
-        A_[:, :2] = np.clip(A_[:, :2], -lim, lim)                          # the wrist's range
-        r = np.unwrap(A_[:, 2]); A_[:, 2] = r[0] + (r[-1] - r[0]) * np.linspace(0, 1, len(ts))   # roll: eased end to end, not per frame
-        A_[:, :2] = ease_mean(A_[:, :2], 5)
-        A_ = capped(A_, cap); A_[:, :2] = np.clip(A_[:, :2], -lim, lim)    # damping, then the range again
-        Rt = [from_angles(A_[i_], Dt[i_]) for i_ in range(len(ts))]
-        # how far along the forearm's line: where the motion model puts the wrist along it (never back over the forearm),
-        # and, where the forearm ends at the bag, at least far enough that the hand is inside the bag's outline
-        sm = np.array([(F0[t, :3, 3] - Et[i_]) @ Dt[i_] if fin[t] else np.nan for i_, t in enumerate(ts)])
-        g = np.isfinite(sm); sm[~g] = np.interp(np.where(~g)[0], np.where(g)[0], sm[g])
-        sh = np.zeros(len(ts)); fl_ = [t for t in ts if np.isfinite(Lc[t]).all()]
-        for i_, t in enumerate(ts):
-            if a.along != "model+hide" or occ is None or not ok[t] or AW["ends_at"][t] != 1:
-                continue
-            Lt = Lc[min(fl_, key=lambda k: abs(k - t))]; Jw = Lt @ Rt[i_].T
-            om = occd(t)
-            for s_ in np.arange(0, a.max_along_m + 1e-9, 0.01):
-                jc = (Jw + Et[i_] + s_ * Dt[i_]) @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
-                z = jc[:, 2]; uv = jc[:, :2] / np.maximum(z, 1e-6)[:, None] * [K[0, 0], K[1, 1]] + [K[0, 2], K[1, 2]]
-                inn = (z > 0) & (uv[:, 0] >= 0) & (uv[:, 0] < om.shape[1]) & (uv[:, 1] >= 0) & (uv[:, 1] < om.shape[0])
-                hid = np.ones(len(jc), bool); hid[inn] = om[uv[inn, 1].astype(int), uv[inn, 0].astype(int)]
-                if hid.mean() >= a.inside:
-                    sh[i_] = s_; break
-            else:
-                sh[i_] = a.max_along_m
-        if a.along == "skin":
-            sk_ = np.array([s_skin[t] for t in ts]); sh = np.where(np.isfinite(sk_), sk_, 0.0)
-            sa = np.where(np.isfinite(sk_), sk_, np.maximum(sm, 0))           # skin where it shows, else the motion model along the line
-            sa = np.clip(sa, 0, a.max_along_m)
-        else:
-            sa = np.clip(np.maximum(sm, sh) if a.along != "end" else np.zeros(len(ts)), 0, a.max_along_m)
-        sa = capped(ease_mean(sa[:, None], 5), a.max_move_m / 2)[:, 0]
-        along_all.extend(sa.tolist()); along_hide.extend(sh[sh > 0].tolist())
-        P = capped(Et + sa[:, None] * Dt, a.max_move_m / np.sqrt(3))
-        for i_, t in enumerate(ts):
-            Fn[t, :3, :3] = Rt[i_]; Fn[t, :3, 3] = P[i_]; Fn[t, 3] = [0, 0, 0, 1]; key[t] = ok[t]
-        rep["frames_forearm"] += int(sum(ok[t] for t in ts))
-        # ease from the last sighting before (and onto the first after) over --blend frames, through the frames between
         st = s - 1 if s > 0 and fin[s - 1] else None; en = e if e < T and fin[e] else None
-        for t in range(s, e):
-            if t in ts:
+        if st is None and en is None:
+            continue
+        rep["stretches"] += 1; n = e - s
+        PX = np.full((n, 3), np.nan); RX = [None] * n; WP = np.zeros(n); WR = np.zeros(n)
+        idx = [t for t in range(s, e) if ok[t] and fin[t]]
+        if idx:                                                            # the forearm's targets: wrist on its line, bend within range
+            lo, hi = idx[0], idx[-1]; ts = list(range(lo, hi + 1))
+            Dt = np.array([D[t] if ok[t] else np.nan * D[lo] for t in ts]); Et = np.array([E[t] if ok[t] else np.nan * E[lo] for t in ts])
+            for m_ in range(3):
+                g = np.isfinite(Dt[:, m_]); Dt[~g, m_] = np.interp(np.where(~g)[0], np.where(g)[0], Dt[g, m_]); Et[~g, m_] = np.interp(np.where(~g)[0], np.where(g)[0], Et[g, m_])
+            Dt = capped(ease_mean(Dt, 5), np.sin(np.radians(a.max_arm_turn_deg)) / np.sqrt(3))   # the line turns slowly too
+            Dt /= np.linalg.norm(Dt, axis=1, keepdims=True); rep["frames_gap"] += int(sum(not ok[t] for t in ts))
+            A_ = np.full((len(ts), 3), np.nan)
+            for i_, t in enumerate(ts):
+                if fin[t]:
+                    A_[i_] = to_angles(F0[t, :3, :3], Dt[i_])
+            for m_ in range(3):
+                g = np.isfinite(A_[:, m_]); A_[~g, m_] = np.interp(np.where(~g)[0], np.where(g)[0], A_[g, m_])
+            rep["clamped"] += int((np.abs(A_[:, :2]) > lim).any(1).sum()); A_[:, :2] = np.clip(A_[:, :2], -lim, lim)
+            r0 = to_angles(F0[st, :3, :3], Dt[0])[2] if st is not None else A_[0, 2]   # roll: from the sightings at the ends, not per frame
+            r1 = to_angles(F0[en, :3, :3], Dt[-1])[2] if en is not None else r0
+            r1 = r0 + np.angle(np.exp(1j * (r1 - r0))); A_[:, 2] = r0 + (r1 - r0) * np.linspace(0, 1, len(ts))
+            sm = np.array([(F0[t, :3, 3] - Et[i_]) @ Dt[i_] if fin[t] else np.nan for i_, t in enumerate(ts)])
+            g = np.isfinite(sm); sm[~g] = np.interp(np.where(~g)[0], np.where(g)[0], sm[g])
+            if a.along == "skin":
+                sk_ = np.array([s_skin[t] for t in ts]); sa = np.where(np.isfinite(sk_), sk_, np.maximum(sm, 0))
+            elif a.along == "end":
+                sa = np.zeros(len(ts))
+            else:
+                sa = np.maximum(sm, 0)
+            sa = np.clip(sa, 0, a.max_along_m); along_all.extend(sa.tolist())
+            for i_, t in enumerate(ts):
+                PX[t - s] = Et[i_] + sa[i_] * Dt[i_]; RX[t - s] = from_angles(A_[i_], Dt[i_])
+                WP[t - s] = a.w_arm if ok[t] else 0.3 * a.w_arm; WR[t - s] = 0.3 if ok[t] else 0.1; key[t] = ok[t]
+            rep["frames_forearm"] += len(idx)
+        for k, t in enumerate(range(s, e)):                                # targets for the whole-track solve below
+            if RX[k] is None and fin[t]:                                   # no forearm: where free space put it (hidden, or out of view)
+                TP[t] = F0[t, :3, 3]; WPg[t] = a.w_free
                 continue
-            ref = lo if t < lo else hi; Fn[t] = Fn[ref]                     # before the forearm is found / after it is lost: hold
-        for t in range(s, e):
-            k = min(abs(t - st) if st is not None else 1e9, abs(en - t) if en is not None else 1e9)
-            if k < a.blend and np.isfinite(Fn[t]).all():
-                src_ = F0[st] if (st is not None and abs(t - st) == k) else F0[en]
-                w = 0.5 - 0.5 * np.cos(np.pi * k / a.blend)
-                r_ = Slerp([0, 1], Rotation.from_matrix(np.stack([src_[:3, :3], Fn[t, :3, :3]])))([w]).as_matrix()[0]
-                Fn[t, :3, :3] = r_; Fn[t, :3, 3] = (1 - w) * src_[:3, 3] + w * Fn[t, :3, 3]
-    ch = np.where(np.isfinite(Fn).all((1, 2)) & ~np.isclose(Fn, F0).all((1, 2)))[0]
+            if RX[k] is not None:
+                TP[t] = PX[k]; TR[t] = Rotation.from_matrix(RX[k]).as_quat(); WPg[t] = WP[k]; WRg[t] = WR[k]
+        # fingers: held as they were just before the hand went out of sight (the nearest seen pose that is possible),
+        # eased onto the next sighting's over the last --blend frames
+        def held(t0, before):
+            cand = good_seen[good_seen <= t0] if before else good_seen[good_seen >= t0]
+            if not len(cand):
+                return None
+            k = cand[-1] if before else cand[0]
+            return Ln[k] if abs(int(k) - int(t0)) <= 30 else None
+        Lh0 = held(st, True) if st is not None else None; Lh1 = held(en, False) if en is not None else None
+        if Lh0 is None and st is not None:
+            Lh0 = Ln[st]; rep["held_fingers_from_awkward"] += 1
+        if Lh1 is None and en is not None:
+            Lh1 = Ln[en]
+        Lh0 = Lh0 if Lh0 is not None else Lh1; Lh1 = Lh1 if Lh1 is not None else Lh0
+        nb = min(a.blend, n)
+        for k, t in enumerate(range(s, e)):
+            w = 0.0 if k < n - nb else 0.5 - 0.5 * np.cos(np.pi * (k - (n - nb) + 1) / (nb + 1))
+            Ln[t] = (1 - w) * Lh0 + w * Lh1
+    # the whole track at once: least acceleration through the measurements, sightings that disagree with the rest
+    # (a flipped or jumped detection) weighed down step by step (Cauchy), so a handover is just another smooth step
+    def track(X, W, lam, c, iters=6, V=None):
+        """V (n-1,): a speed penalty per frame pair (the hidden hand stays nearly still)."""
+        n_, d_ = X.shape; D2 = np.zeros((n_ - 2, n_))
+        for k in range(n_ - 2):
+            D2[k, k:k + 3] = [1, -2, 1]
+        H = lam * D2.T @ D2
+        if V is not None:
+            D1 = np.zeros((n_ - 1, n_)); D1[np.arange(n_ - 1), np.arange(n_ - 1)] = -1; D1[np.arange(n_ - 1), np.arange(1, n_)] = 1
+            H = H + D1.T @ np.diag(V) @ D1
+        H = H; m = np.isfinite(X).all(1) & (W > 0); w = W.copy(); w[~m] = 0
+        Xf = np.nan_to_num(X); x = None
+        anchor = np.nanmedian(X[m], 0)
+        for _ in range(iters):
+            A = H + np.diag(w) + 1e-6 * np.eye(n_); x = np.linalg.solve(A, w[:, None] * Xf + 1e-6 * anchor)
+            r = np.linalg.norm(x - Xf, axis=1); w = np.where(m, W / (1 + (r / c) ** 2), 0)
+        return x, w
+    span = np.where(np.isfinite(TP).all(1))[0]
+    lo_, hi_ = span[0], span[-1] + 1
+    Q = TR.copy()
+    prev = None
+    for t in range(T):                                                     # one sign for the quaternions, frame to frame
+        if np.isfinite(Q[t]).all():
+            if prev is not None and Q[t] @ prev < 0:
+                Q[t] = -Q[t]
+            prev = Q[t]
+    hid = ~seen[lo_:hi_]; Vh = np.where(hid[:-1] & hid[1:], 1.0, 0.0)  # between two hidden frames only: sightings stay put
+    Ps, wp = track(TP[lo_:hi_], WPg[lo_:hi_], a.lam_pos, a.robust_m, V=a.vel_pos * Vh)
+    Qs, wq = track(Q[lo_:hi_], WRg[lo_:hi_], a.lam_rot, a.robust_q, V=a.vel_rot * Vh)
+    Qs /= np.linalg.norm(Qs, axis=1, keepdims=True)
+    rep["seen_downweighted"] = dict(position=int(((wp < 0.5 * a.w_seen) & seen[lo_:hi_]).sum()), turn=int(((wq < 0.5 * a.w_seen) & seen[lo_:hi_]).sum()))
+    for k, t in enumerate(range(lo_, hi_)):
+        Rm = Rotation.from_quat(Qs[k]).as_matrix()                         # the targets were already held to the wrist's range
+        Fn[t, :3, :3] = Rm; Fn[t, :3, 3] = Ps[k]; Fn[t, 3] = [0, 0, 0, 1]
+    for t in range(0, lo_):                                                # before the first measurement and after the last: hold
+        Fn[t] = Fn[lo_]
+    for t in range(hi_, T):
+        Fn[t] = Fn[hi_ - 1]
+    fl0 = np.where(np.isfinite(Ln).all((1, 2)))[0]
+    for t in range(T):
+        if not np.isfinite(Ln[t]).all() and len(fl0):
+            Ln[t] = Ln[fl0[np.argmin(np.abs(fl0 - t))]]
+    # fingers over the whole clip: the same robust smoother (in the hand's frame), awkward sightings weigh little,
+    # and the hidden hand's fingers stay nearly still; then any frame still awkward takes the nearest possible pose
+    Wf = np.where(seen & fin & ~bad, a.w_seen, np.where(seen, 0.05, 1.0)); Vf = np.where(~seen[:-1] & ~seen[1:], a.vel_fing, 0.0)
+    Xs, _ = track(Ln.reshape(T, -1), Wf, a.lam_fing, a.robust_fing, V=Vf); Ln = Xs.reshape(T, 21, 3)
+    Jt = np.einsum("tjk,tlk->tjl", Ln, Fn[:, :3, :3]) + Fn[:, None, :3, 3]
+    bad2, _ = awkward(Jt, sgn, ref_len); okf = np.where(~bad2 & np.isfinite(Jt).all((1, 2)))[0]
+    rep["awkward_after_smoothing_replaced"] = int(bad2.sum())
+    if len(okf):
+        for t in np.where(bad2)[0]:
+            Ln[t] = Ln[okf[np.argmin(np.abs(okf - t))]]
+    ch = np.where(np.isfinite(Fn).all((1, 2)) & np.isfinite(Ln).all((1, 2)))[0]
     for t in ch:
-        J[wk, t] = Lc[t] @ Fn[t, :3, :3].T + Fn[t, :3, 3]
+        J[wk, t] = Ln[t] @ Fn[t, :3, :3].T + Fn[t, :3, 3]
+    rep["lam_used"] = dict(zip(*np.unique(rep["lam_used"], return_counts=True))) if rep["lam_used"] else {}
+    rep["lam_used"] = {str(k): int(v) for k, v in rep["lam_used"].items()}
 
     # report: wrist to the forearm's end, bend range, turn per frame on filled frames
     fl = ~seen & np.isfinite(J[wk]).all((1, 2))

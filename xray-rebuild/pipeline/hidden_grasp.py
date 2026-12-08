@@ -131,6 +131,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run"); ap.add_argument("--clip", default="clip_final"); ap.add_argument("--poses", default="obj_pose_s6.npz")
     ap.add_argument("--gravity", default="gravity_tracks.npz"); ap.add_argument("--container", default="")
+    ap.add_argument("--grip_frames", type=int, default=0, help="with --keep_hand: the fingers close into the grip over this many frames before the grasp (open after a release), and ease into the seen hand's fingers over as many at the handover; 0: over the whole hidden approach")
     ap.add_argument("--rest_in_hand", action="store_true", help="with --keep_hand: the object rests where the kept hand holds it at the grasp, not on the floor below it; the hand is only given the grip's fingers, never moved (for forearm_hand.py's clip)")
     ap.add_argument("--grip_window", type=int, default=0, help="take the grip at the closest hold within this many seen frames of the first one within --near_m (0: the first)")
     ap.add_argument("--points", default="obj_points.npz", help="the object's points; must come from the same mesh as --poses (e.g. obj_points_view0.npz for run_meshes.py --n_views)")
@@ -260,7 +261,15 @@ def main():
                         else:
                             w = ease((t - ea) / max(1, tg - ea)) if t <= tg else 1 - ease((t - tg) / max(1, te - tg)); carried = t <= tg
                         Fh = blend(F[t], D @ F[t], w); L0 = (J[h, t] - F[t, :3, 3]) @ F[t, :3, :3]
-                        L = Lb if carried else (1 - w) * L0 + w * Lb               # holding: the grip's fingers
+                        wf = w
+                        if a.grip_frames > 0:                                  # the fingers close only in the last frames before the grasp
+                            k_ = (t - (tg - a.grip_frames)) / a.grip_frames if fwd else ((tg + a.grip_frames) - t) / a.grip_frames
+                            wf = ease(min(1.0, max(0.0, k_)))
+                        L = Lb if carried else (1 - wf) * L0 + wf * Lb             # holding: the grip's fingers
+                        if carried and a.grip_frames > 0:                      # and ease into the seen hand's fingers at the handover
+                            k2 = (ea - t) if fwd else (t - ea)
+                            if 0 <= k2 < a.grip_frames and np.isfinite(J[h, ea]).all():
+                                La = (J[h, ea] - F[ea, :3, 3]) @ F[ea, :3, :3]; u = ease(1 - k2 / a.grip_frames); L = (1 - u) * Lb + u * La
                         J[h, t] = L @ Fh[:3, :3].T + Fh[:3, 3]; lab[h, t] = 3; moved += 1
                         if carried:
                             Tw[o, t] = Fh @ G; state[o, t] = 1

@@ -4,6 +4,54 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-07 (own clips, part 6): X-Ray rebuild. No impossible hand poses, no jitter, no jump at the handover
+
+**The user** (after watching part 5's overlay): the hand "is still jumping so much, and there's so many awkward hand poses. You need to figure out what's an awkward hand pose and just delete that." On the fingers while hidden: "if it's not grasping it should just remain very similar to what it looked like before it was occluded." And on the handover: "right before it gets to the blue hand, it's already in that rough general area."
+
+**First, a check that says it in numbers** (`pipeline/hand_checks.py`), over the whole clip:
+- **Awkward pose:** a finger joint bent past its range (flexion, or backward), a middle or end finger joint bent sideways (they are hinges), or a bone stretched or shrunk against the clip's own seen lengths. The ranges are anatomical [est] and were checked against the spread on seen frames, so ordinary poses pass.
+- **Motion:** wrist speed, hand turn rate, and finger movement in the hand's own frame, so finger jitter shows apart from the hand moving.
+- **Handover:** the step across every switch between a seen and a hidden frame.
+
+What the user saw (`clip_hg6`, part 5) [bench, bag clip, working hand]:
+- **Awkward:** 374 of 387 hidden frames, and 142 of 239 seen frames.
+- **Turn rate:** 1,126 °/s at the 99th percentile on hidden frames, 3,700 °/s on seen frames.
+- **Fingers:** move 8 mm per frame (median) while hidden, 103 mm at the 99th percentile. Part 5 never touched the fingers.
+
+**What did not work, in order:**
+- **Pinning each hidden stretch to the sightings at its ends.** The sightings themselves flip, by up to 150° between two seen frames, so a short gap had to swing through it: worse, at 2,400 °/s.
+- **One smoother over the whole clip, sightings counted no more than the forearm targets.** The seen hand slid 46 mm (57 px) off where it was seen.
+- **A speed penalty on every frame pair touching a hidden frame.** It dragged the neighbouring sightings with it.
+- **Forearm targets at weight 1.** The hidden hand froze where it went in and sat on the visible forearm, 204 to 258.
+- **No target on hidden frames without a forearm.** The smoother drew a straight line between sightings, through the visible picture, 504 to 534.
+
+**What is built** (`forearm_hand.py`, rewritten; Proposed):
+- **Measurements:** sightings (weight 10); the forearm's wrist position (10); where free space put the hand when no forearm is tracked (1).
+- **Solve:** one least-acceleration track over the whole clip for position and turn, plus a speed penalty between two hidden frames. Sightings that disagree with the track, such as a flipped detection, are weighed down (Cauchy).
+- **Fingers:** seen fingers use possible poses only, as the median of the nearest few. Hidden fingers hold the last seen pose before the hand went in and ease onto the next sighting's. Then they are smoothed the same way, and any frame still awkward takes the nearest possible pose.
+- **Grip:** `hidden_grasp.py --grip_frames 12` closes the fingers into the grip only in the last 12 frames before the grasp, and eases into the seen hand's fingers at the handover.
+
+Result (`clip_hg7`, `outputs/own/bag_7764/overlay_smoothed.mp4`) [bench]:
+
+| | Part 5 (`clip_hg6`) | Now (`clip_hg7`) |
+|---|---|---|
+| awkward frames, seen / hidden | 142 / 374 | 0 / 0 |
+| wrist speed p99, hidden / seen | 3.2 / 3.3 m/s | 0.58 / 0.98 m/s |
+| turn p99, hidden / seen | 1,126 / 3,713 °/s | 295 / 446 °/s |
+| finger move p99, hidden / seen | 103 / 147 mm per frame | 4.8 / 10.9 mm |
+| handover p90, wrist / turn / fingers | 21 mm / 8° / 44 mm | 18 mm / 7° / 4 mm |
+| seen hand moved from where it was seen, median | - | 8 mm (13 px) |
+
+The drawn mesh is fitted to these joints (`fit_mano_joints.py`, no limits of its own). It brings back a backward-bent thumb on 30 hidden and 56 seen frames by this check.
+
+**Watched every 6th frame** (`outputs/own/bag_7764/sheet_120_258.jpg`, `sheet_408_546.jpg`):
+- **120 to 186:** the hand follows the real one into the bag with no jump at the handovers.
+- **192 to 258:** the hand points into the bag but covers part of the visible forearm below the rim.
+- **408 to 424 are wrong.** The hand is clearly visible, with a SAM 2 hand mask of 13,000 to 38,000 px, but part 4's sighting rule demoted these frames because HaWoR's wrist sat more than 60 px off that mask. Free space then pushed the "hidden" hand away, a hand-length above the real one. These frames should keep the sighting and slide HaWoR's hand onto the mask instead.
+- **504 to 536 are wrong.** The real hand is out of the picture, but the drawn hand is in view on the bag: free space's out-of-view positions (weight 1) lose to the smoothing.
+
+---
+
 ## 2026-12-07 (own clips, part 5): X-Ray rebuild. The hidden hand drawn from the forearm's end, with wrist limits and damping
 
 **The user's design** (their words, on frame 150 where the drawn hand lay on the forearm and the eraser floated above the bag): "once you you first get the outline of the forearm and then you draw the hand on top of that. And then in between frames, you need to add a stronger damping term because the wrist cannot flex like that ... you set up your floor and ceiling limits for how much the wrist can rotate ... you still have to add a damping term to make sure it doesn't ... flip the wrist super fast."
