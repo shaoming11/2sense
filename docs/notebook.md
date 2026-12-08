@@ -4,6 +4,28 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-08: X-Ray rebuild. Why HaWoR's demo looks clean and the user's clips do not
+
+**The user:** "why is hawors demo so clean but so bad on the videos ive run it on", then "run hawor's demo video on the box".
+
+**Run.** HaWoR (commit 66c7d41, with its infiller, unchanged) on its three example clips (`video_0`, already run on 2 Dec, plus `segment_018` and `segment_037`; 120 frames each), converted with `to_clip.py` and scored with the same checks as the bag clip (`hand_checks.py` functions; seen = HaWoR detected the hand on that frame) [bench]:
+
+| | Seen frames, turn p99 | Wrist speed p99, seen / filled | Seen/filled handover, median / max |
+|---|---|---|---|
+| HaWoR's 3 demo clips (6 hands) | 164 to 811 °/s | 0.9 to 2.8 / 1.4 to 3.2 m/s | 21 to 53 / up to 108 mm |
+| The user's bag clip, raw HaWoR | 626 to 1,831 °/s | 7.0 to 14.2 / 7.7 to 11.4 m/s | 48 to 65 / up to 411 mm |
+
+The awkward-pose share is left out: on raw HaWoR it flags 42 to 100% of frames even on the demos, mostly the thumb, so `hand_checks.py`'s thumb limits do not fit HaWoR's joint layout and need checking before that number means anything.
+
+**Side by side** (HaWoR's own render, `outputs/own/bag_7764/hawor_demo_vs_bag.jpg`):
+- **The demos are easy footage.** A head-mounted wide-angle camera, both hands at arm's length and in view nearly all the time, and no hand hidden inside anything.
+- **On the bag clip HaWoR gives up while the hand is in the bag.** Nothing is drawn: the working hand has an estimate on only 370 of 626 frames, so the infiller does not cover those gaps. It also swaps left and right (around frame 250 it draws a right hand floating beside the bag), and misses the hand when it comes out (around 290).
+- **Its own render draws only frames where it has a hand, in the camera's view.** The demo never shows a hidden hand, and a 2D overlay hides orientation flips. Even on the demos, the hand turns at 164 to 811 °/s at the 99th percentile and jumps up to 108 mm at a handover.
+
+**So:** our HaWoR install reproduces the demo. The gap is the footage: a handheld phone (one hand is the camera hand), the working hand 0.12 to 0.41 m from the lens, seconds fully inside a bag, and a second hand on the monitor. Dyn-HaMR and HMP (WACV 2024) start from the same kind of per-frame tracker and add a motion prior; they would help the jitter, not the seconds inside the bag.
+
+---
+
 ## 2026-12-07 (own clips, part 8): X-Ray rebuild. The hidden hand off the visible forearm
 
 **The user:** "Yes, fix it" (192 to 258, where the hidden hand covered part of the visible forearm below the bag's rim).
