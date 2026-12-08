@@ -11,10 +11,9 @@ export default function Page() {
           and keeps tracking the hands when they are hidden.
         </p>
         <div className="byline">
-          <span>shao</span>
-          <span>december 2026</span>
+          <span>Shaoming Wu</span>
+          <span>8 Dec 2026</span>
         </div>
-        <span className="status">v1 draft · pipeline still changing · numbers as of 7 dec 2026</span>
       </header>
       <Toc />
       <article className="prose">
