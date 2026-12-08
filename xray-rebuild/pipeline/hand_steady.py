@@ -102,6 +102,147 @@ def arm_line(m, wrist_uv, min_px, elong, min_len=60.0, min_cross_deg=30.0):
     return np.arctan2(e1[1], e1[0]), end
 
 
+def centre_axis(m, ang, end, step=8.0, widen=1.5, iters=2):
+    """Re-centre a rough forearm line on the arm (the user's point, 8 Dec: the axis must run down the middle of the forearm
+    even when the arm enters at a corner or the mask holds part of the hand). Cut the mask across the rough direction every
+    --step px from where it starts, take the midpoint of each cut (the run of mask pixels nearest the rough line), stop where
+    the cut gets --widen times wider than the forearm's median (the hand starts), and fit a line through the midpoints
+    (least squares, then again without the worst fifth). The end stays the furthest midpoint. -> (angle, end) or None."""
+    vv, uu = np.nonzero(m)
+    if len(uu) < 50:
+        return None
+    P = np.stack([uu, vv], 1).astype(float)
+    for _ in range(iters):
+        u = np.array([np.cos(ang), np.sin(ang)]); nn_ = np.array([-u[1], u[0]])
+        al = (P - end) @ u; pe = (P - end) @ nn_
+        lo = al.min(); mids, widths = [], []
+        for c in np.arange(lo + step / 2, 0 + 1e-6, step):
+            sel = np.abs(al - c) < step / 2
+            if sel.sum() < 4:
+                continue
+            x = np.sort(pe[sel]); gaps = np.where(np.diff(x) > 3)[0]          # runs of mask across the cut; keep the one nearest the line
+            runs_ = np.split(x, gaps + 1); r_ = min(runs_, key=lambda r: abs(r.mean()))
+            mids.append(end + c * u + 0.5 * (r_[0] + r_[-1]) * nn_); widths.append(r_[-1] - r_[0])
+        if len(mids) < 4:
+            return None
+        mids = np.array(mids); widths = np.array(widths)
+        wmed = np.median(widths[: max(3, len(widths) * 2 // 3)])
+        keep = np.ones(len(mids), bool)
+        big = np.where(widths > widen * wmed)[0]
+        big = big[big > len(mids) // 3]
+        if len(big):
+            keep[big[0]:] = False                                          # the hand starts: the forearm ends here
+        M = mids[keep]
+        if len(M) < 4:
+            return None
+        for _k in range(2):
+            c0 = M.mean(0); _, _, Vt = np.linalg.svd(M - c0); d = Vt[0]
+            if d @ u < 0:
+                d = -d
+            res = np.abs((M - c0) @ np.array([-d[1], d[0]]))
+            if _k == 0 and len(M) >= 8:
+                M = M[res <= np.percentile(res, 80)]
+        ang = float(np.arctan2(d[1], d[0])); far_ = M[np.argmax((M - c0) @ d)]
+        end = c0 + ((far_ - c0) @ d) * d
+    return ang, end
+
+
+def thin(m):
+    """Zhang-Suen thinning (the skeleton of a binary mask), vectorised."""
+    I = np.pad(m.astype(np.uint8), 1)
+    while True:
+        changed = False
+        for step in (0, 1):
+            P2, P3, P4, P5 = I[:-2, 1:-1], I[:-2, 2:], I[1:-1, 2:], I[2:, 2:]
+            P6, P7, P8, P9 = I[2:, 1:-1], I[2:, :-2], I[1:-1, :-2], I[:-2, :-2]
+            nb = [P2, P3, P4, P5, P6, P7, P8, P9]
+            B = sum(x.astype(int) for x in nb)
+            A = sum(((nb[k] == 0) & (nb[(k + 1) % 8] == 1)).astype(int) for k in range(8))
+            c = (P2 * P4 * P6 == 0) & (P4 * P6 * P8 == 0) if step == 0 else (P2 * P4 * P8 == 0) & (P2 * P6 * P8 == 0)
+            rm = (I[1:-1, 1:-1] == 1) & (B >= 2) & (B <= 6) & (A == 1) & c
+            if rm.any():
+                I[1:-1, 1:-1][rm] = 0; changed = True
+        if not changed:
+            return I[1:-1, 1:-1] > 0
+
+
+def skeleton_axis(m, edge_px=6, min_elong=2.5, min_cross_deg=30.0):
+    """The forearm's axis down its middle (the user's point, 8 Dec), with no starting direction needed: the skeleton of the
+    arm mask (its medial line), the path along it from where the arm enters the picture (else its widest point) to the
+    furthest tip, and on that path the half-width (distance to the outline). The forearm is the stretch before the path
+    narrows to the wrist (half-width under 0.7 of the forearm's median, past the first third); the axis is the line fitted
+    through those path points (the first tenth, bent by the picture's edge, left out); the end is the wrist, the
+    narrowest point there. -> (angle, end, width_px) or None."""
+    import cv2 as _cv, heapq
+    if m.sum() < 200:
+        return None
+    f = 2                                                                  # on a half-size mask (speed), back to full pixels after
+    ms = _cv.resize(m.astype(np.uint8), (m.shape[1] // f, m.shape[0] // f), interpolation=_cv.INTER_NEAREST)
+    sk = thin(ms); D = _cv.distanceTransform(ms * 255, _cv.DIST_L2, 5)
+    m = ms
+    ys, xs = np.nonzero(sk)
+    if len(xs) < 10:
+        return None
+    H, W = m.shape; idx = {(y, x): i for i, (y, x) in enumerate(zip(ys, xs))}
+    bd = np.minimum.reduce([xs, W - 1 - xs, ys, H - 1 - ys]).astype(float)
+    start = int(np.argmin(bd)) if bd.min() <= edge_px + D[ys, xs].max() else int(np.argmax(D[ys, xs]))
+    dist = np.full(len(xs), np.inf); prev = np.full(len(xs), -1); dist[start] = 0; pq = [(0.0, start)]
+    while pq:                                                              # shortest paths along the skeleton from the entry
+        d0, i = heapq.heappop(pq)
+        if d0 > dist[i]:
+            continue
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                j = idx.get((ys[i] + dy, xs[i] + dx))
+                if j is not None and j != i:
+                    nd = d0 + (1.414 if dy and dx else 1.0)
+                    if nd < dist[j]:
+                        dist[j] = nd; prev[j] = i; heapq.heappush(pq, (nd, j))
+    fin = np.isfinite(dist)
+    tip = int(np.argmax(np.where(fin, dist, -1)))
+    path = []; i = tip
+    while i >= 0:
+        path.append(i); i = prev[i]
+    path = path[::-1]
+    if len(path) < 15:
+        return None
+    Pp = np.stack([xs[path], ys[path]], 1).astype(float); r = D[ys[path], xs[path]]
+    n = len(path); s0 = max(1, n // 10)
+    rmed = np.median(r[s0: max(s0 + 3, n // 2)])
+    if n < min_elong * 2 * rmed:                                           # a scrap of hand or a strip, not a forearm: no axis
+        return None
+    narrow = [k for k in range(n // 3, n) if r[k] < 0.7 * rmed]
+    stop = narrow[0] if narrow else n
+    seg = Pp[s0:stop]
+    if len(seg) < 8:
+        seg = Pp[:stop] if stop >= 8 else Pp
+    c0 = seg.mean(0); _, _, Vt = np.linalg.svd(seg - c0); d = Vt[0]
+    if (Pp[-1] - Pp[0]) @ d < 0:
+        d = -d
+    lo_, hi_ = int(0.35 * n), max(int(0.35 * n) + 1, int(0.95 * n))       # the wrist: the narrowest point in the middle stretch (a visible
+    k = lo_ + int(np.argmin(r[lo_:hi_]))                                   # hand widens after it, so the end never runs into the fingers)
+    end = c0 + ((Pp[k] - c0) @ d) * d
+    st_ = Pp[0]; Hs, Ws = m.shape                                          # running along the picture's edge it enters through: not a forearm
+    if min(st_[0], Ws - 1 - st_[0], st_[1], Hs - 1 - st_[1]) <= edge_px:
+        side = int(np.argmin([st_[0], Ws - 1 - st_[0], st_[1], Hs - 1 - st_[1]]))
+        nrm = [np.array([1.0, 0]), np.array([-1.0, 0]), np.array([0, 1.0]), np.array([0, -1.0])][side]
+        if d @ nrm < np.sin(np.radians(min_cross_deg)):
+            return None
+    return float(np.arctan2(d[1], d[0])), end * f, float(2 * r[min(k, n - 1)]) * f
+
+
+def arm_width(m, ang, end, near=10.0, far=70.0):
+    """The forearm's diameter on screen at its visible end: the spread of its mask across the axis, between --near and
+    --far px back from the end (5th to 95th percentile). The wrist is about this wide."""
+    vv, uu = np.nonzero(m[::2, ::2]); P = np.stack([uu, vv], 1).astype(float) * 2
+    u = np.array([np.cos(ang), np.sin(ang)]); nn_ = np.array([-u[1], u[0]]); rel = P - end
+    al = rel @ u; sel = (al <= -near) & (al >= -far)
+    if sel.sum() < 30:
+        return np.nan
+    pe = rel[sel] @ nn_
+    return float(np.percentile(pe, 95) - np.percentile(pe, 5))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("run"); ap.add_argument("--clip", default="clip_dynhamr"); ap.add_argument("--out", default="clip_dynhamr_st")
@@ -122,6 +263,28 @@ def main():
                     "on ARCTIC s01 lie 13 deg from the line at the median, 16 at p75; anatomical radial/ulnar range roughly 20 to 30]")
     ap.add_argument("--w_arm", type=float, default=10.0, help="weight of the forearm's line on hidden frames (turn and wrist)")
     ap.add_argument("--arm_min_px", type=int, default=1500); ap.add_argument("--arm_elong", type=float, default=2.0, help="the forearm's pixels at least this much longer than wide")
+    ap.add_argument("--float_back_len", type=float, default=0.6, help="a floating wrist goes at most this many hand lengths short of where the forearm disappears [bench, s01 truth: about 0.6]")
+    ap.add_argument("--h23", default="", help="hands23.npz: contact (held or used) per hand; bridged across hidden gaps of up to --bridge frames")
+    ap.add_argument("--bridge", type=int, default=45)
+    ap.add_argument("--axis", default="skeleton", choices=["skeleton", "slices", "edge"], help="the forearm's axis: down the mask's skeleton (default; ARCTIC truth: true wrist "
+                    "14.7 px off it at the median, 27 at p75), slice midpoints, or edge entry to far point (18.7, 45)")
+    ap.add_argument("--pieces", type=int, default=1, help="1: each separate piece of the arm mask (forearm stub, a thumb past an object's edge) is a candidate forearm; "
+                    "the one whose hand is a plausible size and stays with the hand's last sighting (strongly when it is holding) wins (the user's rule)")
+    ap.add_argument("--piece_min_px", type=int, default=300)
+    ap.add_argument("--hand_masks", default="", help="hand_masks_sam2.npz: the hand's own mask is cut out of its arm's mask (the arm mask is prompted on the hand too), so the "
+                    "forearm test and the axis see the forearm alone")
+    ap.add_argument("--forearm_reach", type=float, default=60.0, help="a piece is a forearm only if, with the hand cut out, it reaches this far into the picture from the nearest "
+                    "edge (px at 840 wide, scaled to the picture). Thinner than that it is a strip of hand or wrist at the edge and gets no axis "
+                    "[bench, 3 ARCTIC clips against the true elbow-to-wrist line: see analysis/forearm_axis_truth.py]")
+    ap.add_argument("--wrist_in_px", type=float, default=0.0, help="and only if Dyn-HaMR's wrist is at least this far inside the picture: a wrist outside it has no forearm in view")
+    ap.add_argument("--cut_hand", type=int, default=1, help="1: fit the axis to the arm mask with the hand cut out; 0: to the whole piece")
+    ap.add_argument("--place_from_outline", type=int, default=0, help="1: a hidden hand drawn off its forearm or across it is redrawn from the forearm's outline (the user's rule). Off: on 3 ARCTIC clips the frames it fired on were mostly visible hands MediaPipe missed (77 of 124), and error there went 177 to 463 mm")
+    ap.add_argument("--place_deg", type=float, default=30.0, help="a hidden hand pointing this far off the outline's axis on screen counts as drawn across it")
+    ap.add_argument("--wrist_share", type=float, default=0.75, help="wrist width as a share of the palm's knuckle width (index to little finger) [est]")
+    ap.add_argument("--hard_snap", type=int, default=1, help="1: after all smoothing, a hidden wrist still off its arm is moved onto the forearm (the user's rule)")
+    ap.add_argument("--lam_snap", type=float, default=3.0, help="smoothing of that move over time (0: each frame on its own, which jitters: acceleration error 9.7 to 13.0 "
+                    "mm/frame^2 on 3 ARCTIC clips [bench])")
+    ap.add_argument("--w_float", type=float, default=10.0, help="weight of a floating wrist's place on the forearm (300 left 20 floating hand-frames on s01 instead of 26 but cost 2.5 mm of world error on seen hands)")
     ap.add_argument("--float_px", type=float, default=50, help="the hidden wrist is moved onto the forearm only when drawn at least this far from its arm's mask")
     ap.add_argument("--off_line_px", type=float, default=25, help="hidden wrist at most this far across the forearm's line [bench, ARCTIC s01 truth: 16 px median]")
     ap.add_argument("--back_len", type=float, default=1.2, help="hidden wrist at most this many hand lengths short of the arm mask's far end (the mask often holds part of the hand) [bench, s01 truth: about 0.6]")
@@ -143,6 +306,7 @@ def main():
         AM = np.load(os.path.join(R, a.arm_masks), allow_pickle=True)["masks"]
         if AM.ndim == 3:
             raise SystemExit("--arm_masks needs both arms (arm_masks.py --hand both)")
+    HM = np.load(os.path.join(R, a.hand_masks))["masks"] if a.hand_masks and os.path.exists(os.path.join(R, a.hand_masks)) else None
     on_arm = np.full((2, T), np.nan); wuv = np.full((2, T, 2), np.nan)
     for h in range(2):
         for t in range(min(T, len(dk))):
@@ -166,18 +330,90 @@ def main():
     if a.on_arm_max <= 1:
         hidden &= np.isfinite(on_arm) & (on_arm < a.on_arm_max)
     LA = np.full((2, T), np.nan); LE = np.full((2, T, 2), np.nan)            # forearm line per hidden frame: angle, end (px)
-    if AM is not None:
+    LX = np.zeros((2, T), bool); LW = np.full((2, T), np.nan)              # LW: the forearm's width at its end, px                                            # the line runs along the picture's edge (may be a hand lying there)
+    held = np.zeros((2, T), bool)                                          # contact: Hands23 held/used, bridged across gaps where it saw no hand
+    if a.h23:
+        from contact_segments import h23_tracks
+        con, _ = h23_tracks(os.path.join(R, a.h23), T, kinds={"held", "used"})
         for h in range(2):
+            held[h] = con[h] == 1
+            for s0, e0 in runs(con[h] == -1):
+                if e0 - s0 <= a.bridge and s0 > 0 and e0 < T and con[h, s0 - 1] == 1 and con[h, e0] == 1:
+                    held[h, s0:e0] = True
+    PIECE = {}                                                             # (h, t) -> the chosen piece's mask
+    piece_rep = dict(frames_with_pieces=0, chose_not_largest=0, wrist_outside_picture=0, no_forearm_in_picture=0)
+    wrist_in = np.full((2, T), -np.inf)                                    # Dyn-HaMR's wrist: px inside the picture (negative: outside)
+    ok_ = np.isfinite(wuv).all(2)
+    wrist_in[ok_] = np.minimum.reduce([wuv[..., 0], W_ - 1 - wuv[..., 0], wuv[..., 1], H_ - 1 - wuv[..., 1]])[ok_]
+    if AM is not None:
+        import cv2 as _cv
+        yy_, xx_ = np.mgrid[0:AM.shape[2], 0:AM.shape[3]]
+        bdist = np.minimum.reduce([xx_, AM.shape[3] - 1 - xx_, yy_, AM.shape[2] - 1 - yy_])   # each pixel's distance from the picture's nearest edge
+        reach_min = a.forearm_reach * max(AM.shape[2:]) / 840.0
+        for h in range(2):
+            seen_t = np.where(shown[h])[0]
             for t in np.where(hidden[h])[0]:
-                r = arm_line(AM[h, t], wuv[h, t], a.arm_min_px, a.arm_elong)
-                if r is not None:
-                    LA[h, t], LE[h, t] = r
+                if t >= AM.shape[1]:
+                    continue
+                if wrist_in[h, t] < a.wrist_in_px:                         # the wrist is outside the picture: no forearm is in view, so no axis
+                    piece_rep["wrist_outside_picture"] += 1                # (3 ARCTIC clips: with an arm mask alone, 559 of 596 hand-frames with no
+                    continue                                               # true forearm in view got an axis; the mask there is the hand itself)
+                hm_ = _cv.dilate(HM[h, t].astype(np.uint8), np.ones((9, 9), np.uint8)) > 0 if HM is not None and t < HM.shape[1] else None
+                masks = [AM[h, t]]
+                if a.pieces:
+                    nlab, lab_, st_, _ = _cv.connectedComponentsWithStats(AM[h, t].astype(np.uint8), 8)
+                    comps = [k for k in range(1, nlab) if st_[k, 4] >= a.piece_min_px]
+                    if len(comps) > 1:
+                        masks = [lab_ == k for k in sorted(comps, key=lambda k: -st_[k, 4])]
+                        piece_rep["frames_with_pieces"] += 1
+                best = None; any_piece = False
+                for j, m in enumerate(masks):
+                    fore = m
+                    if hm_ is not None and (m & hm_).any():                # the forearm alone: this piece with the hand's own mask cut out,
+                        nl2, lab2, st2, _ = _cv.connectedComponentsWithStats((m & ~hm_).astype(np.uint8), 8)   # its largest part
+                        fore = lab2 == 1 + int(np.argmax(st2[1:, 4])) if nl2 > 1 else np.zeros_like(m)
+                    if fore.sum() < a.piece_min_px or bdist[fore].max() < reach_min:   # a strip at the picture's edge, or only hand: not a forearm
+                        continue
+                    any_piece = True
+                    fit = fore if a.cut_hand else m
+                    r = arm_line(fit, wuv[h, t], min(a.arm_min_px, a.piece_min_px) if len(masks) > 1 else a.arm_min_px, a.arm_elong, min_cross_deg=-90.0)
+                    if r is None:
+                        continue
+                    wpx = None
+                    if a.axis == "skeleton":                               # down the middle of the forearm: the mask's skeleton
+                        rs = skeleton_axis(fit)
+                        if rs is not None:
+                            r = rs[:2]; wpx = rs[2]
+                    elif a.axis == "slices":
+                        rc = centre_axis(fit, r[0], r[1]); r = rc if rc is not None else r
+                    if wpx is None:
+                        wpx = arm_width(fit, r[0], r[1])
+                    score = 0.0
+                    q_ = J[h, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
+                    if np.isfinite(wpx) and wpx > 3 and q_[0, 2] > 0.02:       # size: the hand this piece implies against Dyn-HaMR's distance
+                        zw = K[0, 0] * a.wrist_share * np.linalg.norm(q_[5] - q_[17]) / wpx
+                        score += abs(np.log(zw / q_[0, 2]))
+                    else:
+                        score += 2.0
+                    if len(seen_t):                                        # continuity: the piece's end near the hand's nearest sighting
+                        k = seen_t[np.argmin(np.abs(seen_t - t))]
+                        if abs(int(k) - int(t)) <= 60 and np.isfinite(wuv[h, k]).all():
+                            score += (1.0 if held[h, t] else 0.3) * np.linalg.norm(r[1] - wuv[h, k]) / 200.0
+                    if best is None or score < best[0]:
+                        best = (score, j, r, m, wpx)
+                if best is not None:
+                    _, j, r, m, wpx = best
+                    LA[h, t], LE[h, t] = r; LW[h, t] = wpx; PIECE[(h, t)] = m
+                    LX[h, t] = arm_line(m, wuv[h, t], a.arm_min_px, a.arm_elong) is None
+                    piece_rep["chose_not_largest"] += int(j > 0)
+                elif not any_piece:
+                    piece_rep["no_forearm_in_picture"] += 1
     Kinv = np.linalg.inv(K)
-    rep = dict(hands={})
+    rep = dict(hands={}, pieces=piece_rep, held_frames=[int(x) for x in held.sum(1)])
     for h in range(2):
         have = np.isfinite(J[h]).all((1, 2)); F = hand_frame(J[h])
         L = np.einsum("tjk,tkl->tjl", J[h] - F[:, None, :3, 3], F[:, :3, :3])
-        moved_f, moved_r = [], []; clamped = 0; attached_all = 0
+        moved_f, moved_r = [], []; clamped = 0; attached_all = 0; snapped = 0; placed = 0
         for s, e in runs(have):
             n = e - s; sh = shown[h, s:e]
             W = np.where(sh, a.w_shown, a.w_hidden); V = np.where(~sh[:-1] & ~sh[1:], a.vel, 0.0)
@@ -197,7 +433,7 @@ def main():
                     ang = np.unwrap(LA[h, s + s2:s + e2]); end = LE[h, s + s2:s + e2]
                     ang = track(ang[:, None], np.ones(e2 - s2), a.lam_line, 0.2)[:, 0]; end = track(end, np.ones(e2 - s2), a.lam_line, 30.0)
                     LA[h, s + s2:s + e2], LE[h, s + s2:s + e2] = ang, end
-                QT = Qs.copy(); PT = P.copy(); attached = 0
+                QT = Qs.copy(); PT = P.copy(); attached = 0; flo = np.zeros(n, bool)
                 def pj(x):
                     return (K @ x)[:2] / x[2]
                 for i in np.where(hl)[0]:
@@ -208,10 +444,12 @@ def main():
                     al2 = np.clip(al, -a.back_len * Lpx, a.fwd_len * Lpx); pe2 = np.clip(pe, -a.off_line_px, a.off_line_px)
                     floating = True
                     if AM is not None and t < AM.shape[1]:                  # only a hand drawn off its own arm is moved (the user's frame: the left hand
-                        vv_, uu_ = np.nonzero(AM[h, t][::4, ::4])          # floating on the box, s01 544 to 581); moving every not-shown wrist cost
+                        vv_, uu_ = np.nonzero(PIECE.get((h, t), AM[h, t])[::4, ::4])          # floating on the box, s01 544 to 581); moving every not-shown wrist cost
                         floating = (not len(uu_)) or np.hypot(uu_ * 4 - w2[0], vv_ * 4 - w2[1]).min() > a.float_px   # 10 mm world error on ARCTIC
+                    if floating:                                           # off its arm: back onto the forearm, near where it disappears
+                        al2 = np.clip(al, -a.float_back_len * Lpx, a.fwd_len * Lpx)
                     if floating and (al2 != al or pe2 != pe):
-                        pc = pc[2] * (Kinv @ np.r_[e_ + al2 * u + pe2 * nn_, 1]); PT[i] = Rcw.T @ (pc - tcw); attached += 1
+                        pc = pc[2] * (Kinv @ np.r_[e_ + al2 * u + pe2 * nn_, 1]); PT[i] = Rcw.T @ (pc - tcw); attached += 1; flo[i] = True
                     r1 = Kinv @ np.r_[e_, 1]; r2 = Kinv @ np.r_[e_ + 50 * u, 1]; nrm = np.cross(r1, r2); nrm /= np.linalg.norm(nrm)
                     xc = Rc[:, 0]; d = xc - (xc @ nrm) * nrm
                     if np.linalg.norm(d) < 0.2:
@@ -220,7 +458,8 @@ def main():
                     if (pj(pc + 0.05 * d) - pj(pc)) @ u < 0:
                         d = -d
                     phi = np.arccos(np.clip(xc @ d, -1, 1)); lim = np.radians(a.dev_deg)
-                    if phi > lim:                                          # turn toward the line until within the wrist's deviation
+                    if phi > lim and (floating or not LX[h, t]):          # a line along the edge turns only a hand that floats off its arm
+                                                                           # (OakInk2 A004: a visible hand lying at the edge; ARCTIC s01: forearms coming in at a corner)                                          # turn toward the line until within the wrist's deviation
                         ax = np.cross(xc, d); ax /= np.linalg.norm(ax) + 1e-12
                         Rc2 = Rotation.from_rotvec(ax * (phi - lim)).as_matrix() @ Rc
                         QT[i] = Rotation.from_matrix(Rcw.T @ Rc2).as_quat(); clamped += 1
@@ -229,9 +468,63 @@ def main():
                         QT[i] = -QT[i]
                 W2 = np.where(hl, a.w_arm, W); V2 = np.where(hl[:-1] | hl[1:], 0.0, V)   # along the forearm the hand moves with the arm
                 Qs = track(QT, W2, a.lam_rot, a.robust_q, V2); Qs /= np.linalg.norm(Qs, axis=1, keepdims=True); Rs = Rotation.from_quat(Qs).as_matrix()
-                WP2 = np.where(hl, a.w_arm, 1e4)                           # the wrist moves only where it is hidden; seen frames stay put
+                WP2 = np.where(flo, a.w_float, np.where(hl, a.w_arm, 1e4))                          # the wrist moves only where it is hidden; seen frames stay put
                 P = track(PT, WP2, a.lam_pos, 1e3, V2); attached_all += attached   # (smoothing them too cost 20 mm in the camera frame on ARCTIC)
             Jn = np.einsum("tjk,tlk->tjl", Ls, Rs) + P[:, None]
+            if AM is not None and a.place_from_outline:                    # the user's rule (8 Dec): where a hidden hand is drawn off its forearm or
+                for i in range(n):                                         # across it, redraw it from the forearm's outline: wrist at the outline's end,
+                    t = s + i                                              # long axis along the outline's axis, size (so depth) from the forearm's width
+                    if not hidden[h, t] or not np.isfinite(LA[h, t]) or not np.isfinite(LW[h, t]) or LW[h, t] < 8:
+                        continue
+                    Rcw, tcw = Tcw[t, :3, :3], Tcw[t, :3, 3]; q = Jn[i] @ Rcw.T + tcw
+                    if (q[:, 2] <= 0.02).any():
+                        continue
+                    uvq = q[:, :2] / q[:, 2:] * [K[0, 0], K[1, 1]] + K[:2, 2]
+                    u = np.array([np.cos(LA[h, t]), np.sin(LA[h, t])]); e_ = LE[h, t]
+                    dh = uvq[9] - uvq[0]; off_axis = np.degrees(np.arccos(np.clip((dh / (np.linalg.norm(dh) + 1e-9)) @ u, -1, 1)))
+                    vv_, uu_ = np.nonzero(PIECE.get((h, t), AM[h, t])[::2, ::2])
+                    off_arm = (not len(uu_)) or np.hypot(uu_ * 2 - uvq[0, 0], vv_ * 2 - uvq[0, 1]).min() > a.float_px
+                    if not (off_arm or off_axis > a.place_deg):
+                        continue
+                    Fq = hand_frame(q[None])[0]; Lq = (q - Fq[:3, 3]) @ Fq[:3, :3]          # the hand in its own frame (fingers as they are)
+                    wrist_m = a.wrist_share * np.linalg.norm(q[5] - q[17])                    # the hand's wrist width from its own palm
+                    z = float(np.clip(K[0, 0] * wrist_m / LW[h, t], 0.12, 1.5))               # as wide on screen as the forearm's end
+                    p_new = z * (Kinv @ np.r_[e_, 1])
+                    d = z * (Kinv @ np.r_[e_ + 50 * u, 1]) - p_new; d /= np.linalg.norm(d)   # along the axis, parallel to the picture
+                    R_new = rot_to(Fq[:3, 0], d) @ Fq[:3, :3]
+                    qn = Lq @ R_new.T + p_new
+                    Jn[i] = (qn - tcw) @ Rcw; placed += 1
+            if AM is not None and a.hard_snap:                             # the user's rule (8 Dec): a hidden hand never floats off its arm. After every
+                shc = np.zeros((n, 3)); on_ = np.zeros(n, bool)
+                for i in range(n):                                         # smoothing step, a hidden wrist still more than --float_px off its own arm's
+                    t = s + i                                              # mask is moved, with the whole hand at its own depth, onto the forearm
+                    if not hidden[h, t] or t >= AM.shape[1] or wrist_in[h, t] < a.wrist_in_px:   # a wrist outside the picture is not floating
+                        continue
+                    Rcw, tcw = Tcw[t, :3, :3], Tcw[t, :3, 3]; q = Jn[i] @ Rcw.T + tcw
+                    if q[0, 2] <= 0.02:
+                        continue
+                    w = q[0, :2] / q[0, 2] * [K[0, 0], K[1, 1]] + K[:2, 2]
+                    vv_, uu_ = np.nonzero(PIECE.get((h, t), AM[h, t])[::2, ::2])
+                    if not len(uu_):
+                        continue
+                    dd_ = np.hypot(uu_ * 2 - w[0], vv_ * 2 - w[1]); k_ = int(np.argmin(dd_))
+                    if dd_[k_] <= a.float_px:
+                        continue
+                    tgt = np.array([uu_[k_] * 2.0, vv_[k_] * 2.0])              # no line: the nearest arm pixel
+                    if np.isfinite(LA[h, t]):                              # a line: on it, near where the forearm disappears
+                        u = np.array([np.cos(LA[h, t]), np.sin(LA[h, t])]); nn_ = np.array([-u[1], u[0]]); e_ = LE[h, t]
+                        Lpx = np.linalg.norm(q[9, :2] / q[9, 2] * [K[0, 0], K[1, 1]] + K[:2, 2] - w) / 0.5 if q[9, 2] > 0.02 else 150.0
+                        al = float((w - e_) @ u); pe = float((w - e_) @ nn_)
+                        t2 = e_ + np.clip(al, -a.float_back_len * Lpx, a.fwd_len * Lpx) * u + np.clip(pe, -a.off_line_px, a.off_line_px) * nn_
+                        if np.hypot(uu_ * 2 - t2[0], vv_ * 2 - t2[1]).min() <= a.float_px:   # else the line's point is off the arm too: nearest arm pixel
+                            tgt = t2
+                    pc2 = q[0, 2] * (Kinv @ np.r_[tgt, 1])
+                    shc[i] = pc2 - q[0]; on_[i] = True; snapped += 1
+                if on_.any():                                              # the moves, in the camera's frame, smoothed over time so the snap does not
+                    if a.lam_snap > 0:                                     # jitter: shown frames stay put, hidden frames next to a snap ease into it
+                        shc = track(shc, np.where(on_, 1.0, np.where(sh, 1e3, 0.05)), a.lam_snap, 1e3)
+                    for i in np.where(hidden[h, s:e])[0]:
+                        Jn[i] = Jn[i] + Tcw[s + i, :3, :3].T @ shc[i]
             moved_f.append(np.linalg.norm(Jn - J[h, s:e], axis=2).mean(1)); J[h, s:e] = Jn
             moved_r.append(np.degrees([np.linalg.norm((Rotation.from_matrix(F[s + i, :3, :3]).inv() * Rotation.from_matrix(Rs[i])).as_rotvec()) for i in range(n)]))
         mf = np.concatenate(moved_f) if moved_f else np.zeros(0); mr = np.concatenate(moved_r) if moved_r else np.zeros(0)
@@ -240,7 +533,7 @@ def main():
                                                   joints_moved_mm=dict(shown=[round(float(np.median(mf[sh_])) * 1000, 1), round(float(np.percentile(mf[sh_], 90)) * 1000, 1)] if sh_.any() else [],
                                                                        not_shown=[round(float(np.median(mf[~sh_])) * 1000, 1), round(float(np.percentile(mf[~sh_], 90)) * 1000, 1)] if (~sh_).any() else []),
                                                   turn_moved_deg_p90=round(float(np.percentile(mr, 90)), 1) if len(mr) else None,
-                                                  hidden=int(hidden[h].sum()), forearm_line=int(np.isfinite(LA[h]).sum()), turned_to_forearm=clamped, wrist_moved_onto_forearm=attached_all)
+                                                  hidden=int(hidden[h].sum()), forearm_line=int(np.isfinite(LA[h]).sum()), turned_to_forearm=clamped, wrist_moved_onto_forearm=attached_all, hard_snapped=snapped, placed_from_outline=placed)
     # no forearm in the picture and no detector shows the hand: the hand is out of the picture (the user's rule, 8 Dec:
     # "when the forearm is out of frame then you know the hand is out of frame"). Slide it sideways at its own depth,
     # in the camera's frame, past the picture's nearest edge; the shift is held over +-3 frames so it does not flicker.
@@ -269,6 +562,21 @@ def main():
                 J[h, t] = J[h, t] + Rcw.T @ sh_c[k_]
                 src[h, t] = min(int(src[h, t]), clipdata.SOURCE_INFILLED)
             rep["hands"][["left", "right"][h]]["out_of_picture"] = int(outv[h].sum())
+    if AM is not None:                                                     # what is left floating: hidden wrists in the picture, more than --float_px off their arm
+        for h in range(2):
+            fl = 0
+            for t in np.where(hidden[h])[0]:
+                if t >= AM.shape[1] or not np.isfinite(J[h, t]).all():
+                    continue
+                q = J[h, t, 0] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]
+                if q[2] <= 0.02:
+                    continue
+                w = q[:2] / q[2] * [K[0, 0], K[1, 1]] + K[:2, 2]
+                if min(w[0], W_ - 1 - w[0], w[1], H_ - 1 - w[1]) < 0:
+                    continue
+                vv_, uu_ = np.nonzero(AM[h, t][::2, ::2])
+                fl += int(len(uu_) > 0 and np.hypot(uu_ * 2 - w[0], vv_ * 2 - w[1]).min() > a.float_px)
+            rep["hands"][["left", "right"][h]]["still_floating"] = fl
     oc = dict(c); oc["hand_joints"] = J; oc["hand_source"] = src.astype(np.asarray(c["hand_source"]).dtype) if "hand_source" in c else src
     if "hand_observed" in c:
         oc["hand_observed"] = src >= clipdata.OBSERVED_FROM
@@ -281,7 +589,7 @@ def main():
     for f in ("stage5_labels.npz", "check_det_boxes.npz"):
         if os.path.exists(os.path.join(R, a.clip, f)):
             import shutil; shutil.copy(os.path.join(R, a.clip, f), os.path.join(out, f))
-    np.savez_compressed(os.path.join(out, "hand_steady.npz"), shown=shown, mp_px=mpd, hidden=hidden, on_arm=on_arm, line_angle=LA, line_end=LE, out_of_picture=outv)
+    np.savez_compressed(os.path.join(out, "hand_steady.npz"), shown=shown, mp_px=mpd, hidden=hidden, on_arm=on_arm, line_angle=LA, line_end=LE, line_width=LW, held=held, out_of_picture=outv, wrist_uv=wuv)
     json.dump(dict(rep, args=vars(a)), open(os.path.join(out, "hand_steady.json"), "w"), indent=1)
     print(json.dumps(rep))
 
