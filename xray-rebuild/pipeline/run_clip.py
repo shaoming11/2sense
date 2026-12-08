@@ -188,9 +188,10 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
              build=lambda: [[PY, os.path.join(PIPE, "contact_labels.py"), "--clip", "clip_final", "--poses", "obj_pose_s6.npz",
                              "--points", "obj_points.npz", "--out", "contact_labels.npz"]]),
         Step("contact_segments", ["L.1"], "cpu", ["contact_segments.json"], needs=["contact_labels.npz", "hands23.npz"],
-             note="Hands23's contact state where it saw the hand, else the fingertip distance of 5.5; runs under 15 frames merged. "
-                  "Tuning clip: frame F1 0.80 against 0.28 for the distance alone",
-             build=lambda: [[PY, os.path.join(PIPE, "contact_segments.py"), clip, "--source", "h23_else_geom", "--min_len", "15"]]),
+             note="Hands23's contact where it saw the hand, counting only 'held' and 'used' touches (8 Dec: 'touched' was right less than half "
+                  "the time), else the fingertip distance of 5.5; runs under 15 frames merged. 24 clips: grasp / release off 30 / 22 frames "
+                  "(was 64 / 71), precision 0.79 (0.58), frame F1 0.70 (0.70)",
+             build=lambda: [[PY, os.path.join(PIPE, "contact_segments.py"), clip, "--source", "h23_else_geom", "--min_len", "15", "--h23_kinds", "held,used"]]),
         Step("action_segments", ["L.2"], "box: vlm env", ["action_segments.json"], needs=["video.mp4", "hands23.npz"],
              note="Qwen3-VL-32B in 4 bits over bare frames at 2 fps, 448 px, each with its time; open vocabulary. 16 sweep 3 clips: names judged right "
                   "on a median 0.78 of true action frames (8B: 0.33), boundaries F1@0.25 0.53 (bar 0.6). About 2.5 min a clip on the A100",

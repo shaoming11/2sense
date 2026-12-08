@@ -61,3 +61,22 @@ def boundary_error(pred, true):
     if not tb or not len(pb):
         return None
     return float(np.median([np.abs(pb - x).min() for x in tb]))
+
+
+def close_gaps(x, gap):
+    """Fill runs of False shorter than gap that lie between two runs of True. Outer edges are not moved."""
+    x = np.asarray(x, bool).copy()
+    r = runs(x)
+    for (s0, e0), (s1, e1) in zip(r[:-1], r[1:]):
+        if s1 - e0 - 1 < gap:
+            x[e0 + 1:s1] = True
+    return x
+
+
+def drop_short(x, n):
+    """Remove runs of True shorter than n frames."""
+    x = np.asarray(x, bool).copy()
+    for s, e in runs(x):
+        if e - s + 1 < n:
+            x[s:e + 1] = False
+    return x
