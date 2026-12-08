@@ -25,9 +25,10 @@ outline (from where the arm comes into the picture to its far end; the main axis
 (robust least acceleration of its angle and end), and becomes a target of the same solve, weight --w_arm:
   turn      the hand's long axis (wrist to middle knuckle) turned the least that brings it within --dev_deg of the plane
             through the camera and that line, pointing on along the arm; its roll stays.
-  wrist     kept attached to the forearm: at most --off_line_px across the line and between --back_len hand lengths
-            short of the mask's far end and --fwd_len past it, at its own depth; inside those bounds it stays where
-            Dyn-HaMR put it. (Pushing every hidden wrist to the mask's end was tried and was wrong: the true wrist lies about
+  wrist     where Dyn-HaMR draws it more than --float_px from its own arm's mask (floating off the arm), it is put back
+            on the forearm: at most --off_line_px across the line and between --back_len hand lengths short of the mask's
+            far end and --fwd_len past it, at its own depth. Elsewhere it stays where Dyn-HaMR put it (moving every
+            not-shown wrist cost 10 mm of world error on ARCTIC), and seen frames never move. (Pushing every hidden wrist to the mask's end was tried and was wrong: the true wrist lies about
             110 px short of it on ARCTIC s01, hidden-frame error 34 to 39 mm. Leaving the wrist free let a hidden hand
             float a hand-length off its forearm, s01 469 to 484, which the user caught.)
 Out of the picture (with --arm_masks): a hand-frame whose arm mask is at most --out_px and that no detector shows is
@@ -70,7 +71,7 @@ def rot_to(a, b):
     return Rotation.from_rotvec(v / s * np.arctan2(s, c)).as_matrix()
 
 
-def arm_line(m, wrist_uv, min_px, elong, min_len=60.0):
+def arm_line(m, wrist_uv, min_px, elong, min_len=60.0, min_cross_deg=30.0):
     """The forearm's line from its mask: (angle, end_uv) or None. Where the arm comes into the picture (its pixels on the
     picture's edge): from there to its far end (the pixels at the 97th percentile of distance from the entry), as
     arm_wrist.py does; this holds on a short stub of forearm, as wide as it is long (ARCTIC s01, left hand, 544 to 581,
@@ -87,6 +88,11 @@ def arm_line(m, wrist_uv, min_px, elong, min_len=60.0):
         if np.linalg.norm(v) < min_len:
             return None
         v /= np.linalg.norm(v); end = ent + np.percentile((P - ent) @ v, 97) * v
+        Pe = P[edge]                                                       # the edge the arm comes in through: its inward normal
+        sides = [(Pe[:, 0] < 6).sum(), (Pe[:, 0] > W - 7).sum(), (Pe[:, 1] < 6).sum(), (Pe[:, 1] > H - 7).sum()]
+        nrm = [np.array([1.0, 0]), np.array([-1.0, 0]), np.array([0, 1.0]), np.array([0, -1.0])][int(np.argmax(sides))]
+        if v @ nrm < np.sin(np.radians(min_cross_deg)):                    # running along the edge: a hand lying at the edge, not a forearm
+            return None                                                    # (OakInk2 A004, right hand at the bottom, 497 to 542)
         return np.arctan2(v[1], v[0]), end
     cen = P.mean(0); C = np.cov((P - cen).T); w, V = np.linalg.eigh(C)
     if w[0] <= 0 or np.sqrt(w[1] / w[0]) < elong or wrist_uv is None or not np.isfinite(wrist_uv).all():
@@ -116,6 +122,7 @@ def main():
                     "on ARCTIC s01 lie 13 deg from the line at the median, 16 at p75; anatomical radial/ulnar range roughly 20 to 30]")
     ap.add_argument("--w_arm", type=float, default=10.0, help="weight of the forearm's line on hidden frames (turn and wrist)")
     ap.add_argument("--arm_min_px", type=int, default=1500); ap.add_argument("--arm_elong", type=float, default=2.0, help="the forearm's pixels at least this much longer than wide")
+    ap.add_argument("--float_px", type=float, default=50, help="the hidden wrist is moved onto the forearm only when drawn at least this far from its arm's mask")
     ap.add_argument("--off_line_px", type=float, default=25, help="hidden wrist at most this far across the forearm's line [bench, ARCTIC s01 truth: 16 px median]")
     ap.add_argument("--back_len", type=float, default=1.2, help="hidden wrist at most this many hand lengths short of the arm mask's far end (the mask often holds part of the hand) [bench, s01 truth: about 0.6]")
     ap.add_argument("--fwd_len", type=float, default=0.0, help="and at most this many hand lengths past it (0: never past where the forearm disappears; 0 and 0.3 scored the same on ARCTIC)")
@@ -199,7 +206,11 @@ def main():
                     nn_ = np.array([-u[1], u[0]]); Lpx = np.linalg.norm(pj(Rcw @ (F[t, :3, 3] + 0.18 * F[t, :3, 0]) + tcw) - pj(Rcw @ F[t, :3, 3] + tcw)) if np.isfinite(F[t]).all() else 150.0
                     w2 = pj(pc); al = float((w2 - e_) @ u); pe = float((w2 - e_) @ nn_)      # the wrist kept on the forearm: near the line, near its end
                     al2 = np.clip(al, -a.back_len * Lpx, a.fwd_len * Lpx); pe2 = np.clip(pe, -a.off_line_px, a.off_line_px)
-                    if al2 != al or pe2 != pe:
+                    floating = True
+                    if AM is not None and t < AM.shape[1]:                  # only a hand drawn off its own arm is moved (the user's frame: the left hand
+                        vv_, uu_ = np.nonzero(AM[h, t][::4, ::4])          # floating on the box, s01 544 to 581); moving every not-shown wrist cost
+                        floating = (not len(uu_)) or np.hypot(uu_ * 4 - w2[0], vv_ * 4 - w2[1]).min() > a.float_px   # 10 mm world error on ARCTIC
+                    if floating and (al2 != al or pe2 != pe):
                         pc = pc[2] * (Kinv @ np.r_[e_ + al2 * u + pe2 * nn_, 1]); PT[i] = Rcw.T @ (pc - tcw); attached += 1
                     r1 = Kinv @ np.r_[e_, 1]; r2 = Kinv @ np.r_[e_ + 50 * u, 1]; nrm = np.cross(r1, r2); nrm /= np.linalg.norm(nrm)
                     xc = Rc[:, 0]; d = xc - (xc @ nrm) * nrm
@@ -218,7 +229,8 @@ def main():
                         QT[i] = -QT[i]
                 W2 = np.where(hl, a.w_arm, W); V2 = np.where(hl[:-1] | hl[1:], 0.0, V)   # along the forearm the hand moves with the arm
                 Qs = track(QT, W2, a.lam_rot, a.robust_q, V2); Qs /= np.linalg.norm(Qs, axis=1, keepdims=True); Rs = Rotation.from_quat(Qs).as_matrix()
-                P = track(PT, W2, a.lam_pos, a.robust_m, V2); attached_all += attached
+                WP2 = np.where(hl, a.w_arm, 1e4)                           # the wrist moves only where it is hidden; seen frames stay put
+                P = track(PT, WP2, a.lam_pos, 1e3, V2); attached_all += attached   # (smoothing them too cost 20 mm in the camera frame on ARCTIC)
             Jn = np.einsum("tjk,tlk->tjl", Ls, Rs) + P[:, None]
             moved_f.append(np.linalg.norm(Jn - J[h, s:e], axis=2).mean(1)); J[h, s:e] = Jn
             moved_r.append(np.degrees([np.linalg.norm((Rotation.from_matrix(F[s + i, :3, :3]).inv() * Rotation.from_matrix(Rs[i])).as_rotvec()) for i in range(n)]))

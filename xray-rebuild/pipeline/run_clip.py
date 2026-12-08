@@ -159,7 +159,7 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
              note="the user's rules (8 Dec), applied after Dyn-HaMR has run on the whole clip (hand_steady.py): where MediaPipe shows no hand the "
                   "fingers are held and the hand's long axis is kept within 10 deg of the forearm's line from its mask, inside one smoothing "
                   "solve; where the arm's mask is (nearly) empty too, the hand is out of the picture and is slid past its edge. 3 ARCTIC clips, "
-                  "truly hidden hand-frames: joint error 40 to 30 mm (s01 48 to 32; s05 and s08 unchanged); hands truly out of the picture "
+                  "truly hidden hand-frames: joint error 40 to 31 mm (s01 48 to 32; s05 and s08 unchanged); hands truly out of the picture "
                   "still drawn in it 157 to 108, none in view pushed out. Then fit_mano_joints.py gives every frame MANO parameters for stage 6",
              build=lambda: [[PY, os.path.join(PIPE, "hand_steady.py"), ".", "--clip", "clip_dynhamr_raw", "--kp2d", "kp2d_mediapipe.npz",
                              "--arm_masks", "arm_masks_both.npz", "--dev_deg", "10", "--out", "clip_dynhamr_st"],

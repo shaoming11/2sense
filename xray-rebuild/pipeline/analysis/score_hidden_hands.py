@@ -32,9 +32,15 @@ for sq in seqs:
                 if np.isfinite(tc[t]): r["turnch_" + cls].append(tc[t])
 print("%-28s | %-34s | %-34s" % ("", "behind the object (truth)", "visible (truth)"))
 print("%-28s | %5s %5s %6s %6s %5s | %5s %5s %6s %6s %5s" % ("clip", "n", "fing", "fingp90", "tchp90", "WA/PA", "n", "fing", "fingp90", "tchp90", "WA/PA"))
+def _p(x, q):
+    return np.percentile(x, q) if len(x) else np.nan
+def _m(x):
+    return np.median(x) if len(x) else np.nan
+def _a(x):
+    return np.mean(x) if len(x) else np.nan
 for cl, r in rows.items():
-    print("%-28s | %5d %5.1f %6.1f %6.2f %3.0f/%2.0f | %5d %5.1f %6.1f %6.2f %3.0f/%2.0f" % (cl, len(r["ra_h"]), np.median(r["fing_h"]), np.percentile(r["fing_h"], 90), np.percentile(r["turnch_h"], 90), np.mean(r["ra_h"]), np.mean(r["pa_h"]),
-          len(r["ra_v"]), np.median(r["fing_v"]), np.percentile(r["fing_v"], 90), np.percentile(r["turnch_v"], 90), np.mean(r["ra_v"]), np.mean(r["pa_v"])))
+    print("%-28s | %5d %5.1f %6.1f %6.2f %3.0f/%2.0f | %5d %5.1f %6.1f %6.2f %3.0f/%2.0f" % (cl, len(r["ra_h"]), _m(r["fing_h"]), _p(r["fing_h"], 90), _p(r["turnch_h"], 90), _a(r["ra_h"]), _a(r["pa_h"]),
+          len(r["ra_v"]), _m(r["fing_v"]), _p(r["fing_v"], 90), _p(r["turnch_v"], 90), _a(r["ra_v"]), _a(r["pa_v"])))
 print("fing: fingers' motion in the hand's frame, mm/frame (median, p90); tchp90: change of turn rate, deg/frame^2 p90; WA: wrist-aligned joint error in the camera frame, mm; PA: Procrustes-aligned, mm")
 # the hidden-hand test itself against the truth, where a clip has hand_steady.npz
 for cl in clips:

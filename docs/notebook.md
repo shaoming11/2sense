@@ -23,7 +23,7 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 2. Each arm is tracked by SAM 2 (`arm_masks.py --hand both`, prompted on frames MediaPipe confirms).
 3. On not-shown frames the forearm's line is read from the mask (from where the arm enters the picture to its far end), smoothed, and made a target of the same solve:
    - the hand's long axis is kept within 10° of the line;
-   - the wrist is kept within 25 px across the line, and between 1.2 hand lengths short of the arm's visible end and the end itself.
+   - a wrist drawn more than 50 px off its own arm is put back within 25 px across the line, between 1.2 hand lengths short of the arm's visible end and the end itself; seen frames never move.
 4. Where the arm mask is 1,500 px or less too, the hand is out of the picture and is slid past the nearest edge.
 
 **Dead ends on the way** [bench, s01]:
@@ -31,18 +31,23 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - **Main axis of the arm pixels as the line:** refused on a short forearm stub (as wide as long), so the left hand at 544 to 581 got no line and floated on the box face. The user caught it. The edge-entry line (`arm_wrist.py`'s method) replaced it.
 - **Frames Dyn-HaMR itself marks infilled were skipped.** The same 544 to 581 stretch was among them; they are now included.
 - **Limits on the hand's angle to the line:** 0, 5, 10, 20 and 30° tried. 0° puts the hand exactly on the line but 12° from the true hand; 10° was best on s01.
+- **Moving every not-shown wrist onto the forearm** (and re-smoothing seen frames with it): the hidden number held, but over all seen frames camera error went 86 to 106 mm and world 75 to 86 (found with the full scorer, which the wrist-aligned number cannot see). Now only a wrist drawn off its own arm moves, and seen frames never move: camera 86, world 77.
+- **A forearm line along the picture's edge** (OakInk2 A004, a right hand lying at the bottom edge with MediaPipe missing it): the hand was moved 160 mm out of the picture on 22 in-view frames. Lines within 30° of the edge they enter through are now refused: 22 to 0.
 
 **Result** [bench, 3 ARCTIC clips; "hidden" and "out" from truth]:
 
 | | HaWoR | Dyn-HaMR + prior | + fix |
 |---|---|---|---|
-| hidden: wrist-aligned joint error | 57 mm | 40 | 30 |
+| hidden: wrist-aligned joint error | 57 mm | 40 | 31 |
 | hidden: finger flicker p90 | 8.5 mm/frame | 4.4 | 1.7 |
 | hidden, s01: hand direction off the true hand | 27° | 15° | 5° |
 | out of the picture but drawn in it | 377 | 157 | 108 |
 | visible: wrist-aligned joint error | 22 mm | 20 | 21 |
+| seen frames: world error (full scorer) | 69 mm | 75 | 77 |
+| hands slid out of the picture: error | n/a | 302 mm | 350 |
 
 - **Where the gain is:** almost all on s01 (48 to 32 mm). On s05 and s08 hidden hands stay at 29 mm.
+- **On OakInk2** (3 clips, no hand truly behind an object): out-of-picture hands Dyn-HaMR drew 325 to 1, none in view pushed out.
 - **The 10° limit** was picked on s01.
 
 **Full pipeline** (`run_clip.py --hands dynhamr`, now the default). Steps: `dynhamr` (Dyn-HaMR, windowed prior, MediaPipe check), `hand_masks`, `arm_masks`, `hidden_hands` (`hand_steady.py`, then `fit_mano_joints.py` for stage 6).
