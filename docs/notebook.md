@@ -61,7 +61,30 @@ By eye on the overlay (`outputs/own/bag_7764/overlay_arm.mp4`):
 - **Better:** frames 150, 175, 200, 225, 470 and 480 now show the hand at the forearm's end in the bag. Frame 500's false hand on the monitor stand is gone.
 - **Still wrong:** around frame 250, where the arm track is lost, the hand floats above the bag.
 
-**The eraser.** EERASER_PLACEHOLDER
+**The eraser, two changes the user asked for.** The score is the outline overlap (IoU) between the drawn eraser and its SAM 2 mask on the 190 frames where it is seen, with the turn per frame as a check on jumps. All runs use the new hands (`clip_fs2`); the baseline is the single-frame mesh refit on them (`obj_pose_fit_C2`) [bench, bag clip]:
+
+| Eraser track | Overlap median | 10th pct | Share > 0.5 | Frames turning > 20° |
+|---|---|---|---|---|
+| single-frame mesh, mask fit (baseline) | 0.61 | 0.37 | 0.75 | 5 |
+| particle filter, raw | 0.67 | 0.31 | 0.77 | 24 to 28 |
+| particle filter, then mask fit | 0.64 | 0.39 | 0.77 | 10 to 11 |
+| particle filter keeping the fit's path, picking only the turn | 0.65 | 0.40 | 0.78 | 12 |
+| the same, then mask fit | 0.64 | 0.37 | 0.73 | 15 |
+| **mesh from view 0 (frame 303), mask fit** | **0.67** | **0.40** | **0.83** | **2** |
+| mesh from view 1 (frame 403) | 0.66 | 0.40 | 0.84 | 1 |
+| mesh from view 2 (frame 296) | 0.66 | 0.40 | 0.82 | 1 |
+| mesh from view 3 (frame 297) | 0.63 | 0.39 | 0.75 | 3 |
+| mesh from view 4 (frame 304) | 0.64 | 0.38 | 0.82 | 0 |
+
+- **Particle filter** (`obj_pose_pf.py`; proposed instead of an unscented Kalman filter, because a box-like object's pose has several near-equal answers, flips about its axes, and a Kalman filter keeps one): 300 particles over the 24 box turns, moved with the carrying hand when a joint is within 6 cm, weighted by outline overlap and depth, then a forward-backward (Viterbi) pass. It raises the median, but it jumps between turns, up to 158° in a frame. Refining with the mask fit or keeping the fit's path and choosing only the turn cuts the jumps without beating the plain fit on the best mesh. **Tried, not adopted.**
+- **Several meshes, keep the best** (`run_meshes.py --n_views 5`): SAM 3D on five frames, each tracked by MegaPose and the mask fit. The frames picked bunch together: four of five are within 8 frames of each other, since the rule takes large, hand-free masks and those come at one moment. View 0 wins and is adopted (Proposed).
+- **What the win is, honestly.** View 0 is the same frame and scale as the baseline mesh. SAM 3D is not deterministic, so the same input gave a different mesh, and that alone moved the score 0.61 → 0.67, as much as the whole spread across frames (0.63 to 0.67). So "keep the best of five" works here as best-of-five sampling of SAM 3D, not because one viewpoint is better. It is also picked by the same score it is judged on.
+- **A check that does not use the outline:** on seen frames where the hand holds the eraser (279 to 330), the nearest fingertip is 31 mm from view 0's eraser against 50 to 53 mm for the baseline [bench, 31 frames]. On 430 to 458 they are equal (8 mm).
+- **Downstream it broke one thing and that was fixed.** The hidden grasp takes its grip from the first seen frame where the hand is within 6 cm of the eraser. With view 0 that frame had the hand 31 mm off, so the eraser rode 3 cm from the fingers and fingertip contact during the hidden carry fell from 42 to 2 hand-frames. `hidden_grasp.py --grip_window 10` takes the closest hold within 10 frames instead: put-back contact 11 → 54 (it was 22 before the mesh change). The pull-out carry stays at 2, because no seen frame after the pull-out has the hand closer than 28 mm to this eraser. Snapping the grip onto the fingertips would fix that and is not built.
+- **Hands unchanged by this:** edge step median 16 mm, max 123 mm, the same as before the mesh change [bench].
+- **Overlay** (`outputs/own/bag_7764/overlay_eraser_v0.mp4`): at 440 to 457 the seen eraser sits in the fingers, and at 465 to 475 the hidden hand holds it inside the bag. Around 250 the hand still floats above the bag, unchanged.
+
+**Box note.** MegaPose's `run_clip.py` writes its output and then hangs at exit. Leftover runs held about 12 GB of GPU memory for up to 7 hours, which is what kept the other session's 8B model off the GPU, and three of the five view runs then ran out of memory. The runs were killed, and the rerun script kills each run once its output file exists.
 
 ---
 

@@ -26,6 +26,7 @@ ap = argparse.ArgumentParser(); ap.add_argument("run"); ap.add_argument("--out",
 ap.add_argument("--mano", default="", help="MANO folder; default: mano_dir in the run's inputs.json. With it and clip_final_mano (fit_mano_joints.py), hands are drawn as meshes")
 ap.add_argument("--clip", default="", help="the clip to draw (default: clip_hg, else clip_fs, else clip_final)"); ap.add_argument("--poses", default="", help="object poses (default: obj_pose_hg, else obj_pose_fit, else obj_pose_s6)")
 ap.add_argument("--contacts", default="contact_labels.npz")
+ap.add_argument("--points", default="obj_points.npz", help="the object's points; must come from the same mesh as --poses")
 a = ap.parse_args()
 R = a.run.rstrip("/"); out = a.out or R + "/overlay.mp4"
 CL = R + "/" + (a.clip or next((k for k in ("clip_hg", "clip_fs") if os.path.exists(R + "/" + k + "/clip.npz")), "clip_final"))     # hidden_grasp.py's, else free_space.py's clip when they ran
@@ -34,7 +35,7 @@ lab = np.load(CL + "/stage5_labels.npz")["label"] if os.path.exists(CL + "/stage
 pf = R + "/" + a.poses if a.poses else next((R + "/" + f for f in ("obj_pose_hg.npz", "obj_pose_fit.npz", "obj_pose_s6.npz") if os.path.exists(R + "/" + f)), "")    # the mask-fitted poses when they exist
 P = np.load(pf)["T_cam_obj"] if pf else np.zeros((0, T, 4, 4))
 OST = np.load(pf)["state"] if pf and "state" in np.load(pf).files else np.zeros(P.shape[:2], int)    # hidden_grasp.py: 1 carried hidden, 2 resting hidden
-pts = np.load(R + "/obj_points.npz")["obj_points"][:, ::8] if os.path.exists(R + "/obj_points.npz") else []
+pts = np.load(R + "/" + a.points)["obj_points"][:, ::8] if os.path.exists(R + "/" + a.points) else []
 JA = None
 if pf and len(pts):
     zp = np.load(pf); pts = pts * zp["mesh_scale"][:len(pts), None, None]
@@ -58,7 +59,7 @@ SEEN = [(235, 160, 60), (60, 150, 245)]; PLACED = (90, 200, 90); LOCK = (0, 220,
 # release; the current action label. Sources: contact_segments.json (L.1), hidden_grasp.py's object state and events,
 # action_segments.json (L.2), object names from inputs.json ("object_names", "container_name"; else the track id).
 inp = json.load(open(R + "/inputs.json")) if os.path.exists(R + "/inputs.json") else {}
-ids = [str(x) for x in np.load(R + "/obj_points.npz")["obj_ids"]] if os.path.exists(R + "/obj_points.npz") else []
+ids = [str(x) for x in np.load(R + "/" + a.points)["obj_ids"]] if os.path.exists(R + "/" + a.points) else []
 oname = lambda o: (inp.get("object_names", {}).get(ids[o], ids[o]) if 0 <= o < len(ids) else ("the " + inp["container_name"]) if inp.get("container_name") else "an untracked thing")
 LSEG = json.load(open(R + "/contact_segments.json")) if os.path.exists(R + "/contact_segments.json") else {"contacts": [], "events": []}
 acts = json.load(open(R + "/action_segments.json"))["actions"] if os.path.exists(R + "/action_segments.json") else []

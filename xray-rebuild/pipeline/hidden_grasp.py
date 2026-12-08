@@ -131,6 +131,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run"); ap.add_argument("--clip", default="clip_final"); ap.add_argument("--poses", default="obj_pose_s6.npz")
     ap.add_argument("--gravity", default="gravity_tracks.npz"); ap.add_argument("--container", default="")
+    ap.add_argument("--grip_window", type=int, default=0, help="take the grip at the closest hold within this many seen frames of the first one within --near_m (0: the first)")
+    ap.add_argument("--points", default="obj_points.npz", help="the object's points; must come from the same mesh as --poses (e.g. obj_points_view0.npz for run_meshes.py --n_views)")
     ap.add_argument("--out_poses", default="obj_pose_hg.npz"); ap.add_argument("--out_clip", default="clip_hg")
     ap.add_argument("--min_px", type=int, default=150); ap.add_argument("--near_m", type=float, default=0.06)
     ap.add_argument("--min_gap", type=int, default=6, help="unseen stretches shorter than this (frames) are left to 6.6's gap fill")
@@ -148,7 +150,7 @@ def main():
     lab = np.load(os.path.join(R, a.clip, "stage5_labels.npz"))["label"].copy()
     observed = (c["hand_source"] >= clipdata.OBSERVED_FROM) & np.isfinite(J).all((2, 3))
     po = np.load(os.path.join(R, a.poses)); Tw = po["T_world_obj"].copy(); N = len(Tw)
-    pts = np.load(os.path.join(R, "obj_points.npz"))["obj_points"] * po["mesh_scale"][:, None, None]
+    pts = np.load(os.path.join(R, a.points))["obj_points"] * po["mesh_scale"][:, None, None]
     M = np.load(os.path.join(R, "obj_masks_meshed.npz"))["masks"]
     g = np.load(os.path.join(R, a.gravity)); up = np.asarray(g["up_world_fused"], float); up /= np.linalg.norm(up); dpl = float(g["plane_d_world"])
     height = lambda X: X @ up + dpl                                     # height above the table plane, metres
@@ -197,11 +199,16 @@ def main():
                         break
                     Pb = pts[o] @ Tw[o, t, :3, :3].T + Tw[o, t, :3, 3]
                     dist = [np.linalg.norm(J[h, t][:, None] - Pb[None, ::4], axis=2).min() if reliable[h, t] else np.inf for h in (0, 1)]
-                    h = int(np.argmin(dist))
-                    if dist[h] <= a.near_m:
-                        tb = t; break
+                    hh = int(np.argmin(dist))
+                    if tb is None and dist[hh] <= a.near_m:
+                        tb, h, best = t, hh, dist[hh]; t_end = t + (a.grip_window if kind == "pull-out" else -a.grip_window)
+                    elif tb is not None and dist[h] < best:            # --grip_window: the closest hold within k frames of the first, so the
+                        tb, best = t, dist[h]                          # carried object sits in the fingers rather than at --near_m from them
+                    if tb is not None and (t >= t_end if kind == "pull-out" else t <= t_end):
+                        break
                 if tb is None:
                     continue
+                dist = [np.inf, np.inf]; dist[h] = best
                 F = hand_frame(J[h]); G = np.linalg.inv(F[tb]) @ Tw[o, tb]
                 fwd = kind == "pull-out"
                 run_seen = next((r for r in runs(seen) if r[0] <= tb < r[1]), (tb, tb + 1))
