@@ -64,6 +64,22 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Built** (`--fit_wrist`, on by default): the hand moves along its wrist's ray, so its place in the picture stays. **Result** [bench, 3 ARCTIC clips, all frames, against Dyn-HaMR + prior]: camera-frame error 98 to 87 mm, world 90 to 77 mm, seen frames world 75 to 68, acceleration error 10.5 to 9.6 mm/frame², pixels 23 to 24. Truly hidden wrist depth against the truth 24% to 12% (shown frames: 12%). Hands slid out of the picture are a median 126 mm from the truth (Dyn-HaMR's in-picture guess 302; before the scale fix 350). Hidden joint error wrist-aligned is unchanged (31 mm): it does not see depth. s08's 13 hidden hand-frames are not helped.
 
+**Held out: 8 OakInk2 clips** (the user: "run dynhamr with the full pipeline. objects, action and contact labels"; nothing above was tuned on them, and none has a hand truly behind an object, so the repair can only hurt) [bench]:
+
+| hands only, all frames | camera frame | world | acceleration error |
+|---|---|---|---|
+| HaWoR | 364 mm | 244 mm | 28.6 mm/frame² |
+| Dyn-HaMR + prior | 180 | 96 | 6.5 |
+| + repair, no size step | 180 | 106 | 8.0 |
+| + repair with the size step | 143 | 89 | 7.2 |
+
+- **Without the size step the repair is worse than Dyn-HaMR alone** on OakInk2 (106 against 96). The size step is what makes it a net gain there.
+- **Out-of-picture hands drawn:** 1,498 to 468 (HaWoR 1,959); 3 in-view hand-frames pushed out. Visible hands wrist-aligned 19 to 20 mm.
+- **Whole pipeline, HaWoR chain against Dyn-HaMR chain** (same upstream objects, depth and camera): final mean joint error per clip 144/123/74/147/55/123/47/170 to 84/105/65/157/58/115/48/137, median 123 to 95; better on 5, worse on 3 by 1 to 10 mm. In view 93 to 67. Stage 6 on observed frames 77 to 61 (better on 7). Dyn-HaMR alone on observed frames is worse than HaWoR in the camera frame (87 to 101), mostly depth (62 to 96): stage 6 takes that back.
+- **Labels:** contact and action scores identical on 7 clips. scene_03 A007 differs in contact segments (5 against 7 estimated for 4 true, F1@0.5 0.44 to 0.36).
+- **At the end of the pipeline** the Dyn-HaMR chain draws 938 out-of-picture hand-frames, the HaWoR chain 829: stage 5's fill puts hands back that stage 2 took out. Not looked into.
+- One odd number: scene_03 A001 right hand, 563 hand-frames rescaled by a median 0.52 in depth. That clip still improved (world 137 to 123, camera 374 to 226), but a factor of two wants a look.
+
 **Principle.** Two measurements that fail differently are worth more than tuning one: the outline's width is right on average and wild on a quarter of frames; the depth carried from the seen frames is smooth and drifts on long stretches. Using the width only where the two agree took the p75 from 57% to 11%.
 
 **Principle.** Build the truth for the thing being argued about. Three rounds of "the axis is wrong" were judged by eye and by hand error, which barely moves with the axis. One table against the real elbow showed where the axes were wrong and what kind of wrong each was.
