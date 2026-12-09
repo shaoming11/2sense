@@ -42,6 +42,51 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-08 (late night): X-Ray rebuild. The object mesh matched to its mask in every run
+
+**The user**, on the full-pipeline video of OakInk2 scene_04 A005: "the object mesh is still fried." Then "ur not using the method i outlined", "the method was to match the mesh to the mask", "also fix it to make sure future runners always call it!!!", "show me the mesh vs mask when its done", and "wire everything ive mentioned in this entire chat and all the deicions in the pipeline so next time the runer runs it runs everything".
+
+**What had happened.** The runner meshed each object from one frame (SAM 3D), took MegaPose's pose, smoothed it, and drew that. `object_mask_fit.py`, the fit of the mesh to its mask that the user asked for on 7 Dec, existed and was marked Proposed; `run_clip.py` never called it.
+
+**A picture and a number for it.** `pipeline/analysis/mesh_vs_mask.py`: the mesh's surface points drawn at each poses file's pose, closed into an outline, against the SAM 2 mask, hand pixels left out; overlap as intersection over union, and a sheet of six frames.
+
+**scene_04 A005, one mug** [bench]:
+
+| object track | overlap median | worst tenth | note |
+|---|---|---|---|
+| the runner before (`obj_pose_s6.npz`) | 0.66 | 0.37 | too small, low; at frame 266 the mesh is on the hand |
+| mask fit, `--one_turn`, 4 or 12 turns about the vertical | 0.60 | 0.56 | covers the mug, but the handle stands upright and the mesh is 15% too big |
+| mask fit from the estimator's rotation | 0.58 | 0.54 | handle on the right side; the outline covers 70% more picture than the mask |
+| + one size factor per main axis | 0.58 | 0.55 | stretched the mug taller |
+| + the mesh cut to the mask (adopted) | 0.64 | 0.58 | body inside the mask on all six frames; handle partly uncovered |
+
+- **The mesh is the wrong shape.** SAM 3D's mug is 182 x 139 x 97 mm; the true one is 127 x 111 x 101. No pose and no single size makes that outline fit from several sides.
+- **`--one_turn` chose wrong.** Of 13 start rotations the fit's own cost preferred the mug on its base with the handle up (21.2) to the rotation the pose estimates agree on (27.6). More turns changed nothing.
+- **Per-axis size went the wrong way** (139 to 189 mm): the mask holds the toothbrush on some frames and the outline term chased it; the mesh's main axes are also not the mug's.
+- **Cutting works because it cannot be fooled that way:** a surface point that lands outside the mask (grown 3 px) on over 30% of 120 frames, not counting frames where it is under a hand, is not the object. 982 of 4,000 points went in the first round, 216 in the second; the longest side 167 to 149 mm. A stricter cut (15%, three rounds) scored the same.
+
+**scene_03 A007 847b, five tracks** [bench]: centre against the nearest true object, median: the runner before 320 / 167 / 278 / 295 / 1,944 mm; mask fit 143 / 113 / 333 / 143 / 601. Overlap median 0.00 / 0.41 / 0.25 / 0.70 / 0.03 to 0.47 / 0.67 / 0.39 / 0.60 / 0.26. Two tracks keep a worst tenth of 0. **The point tracker as the fit's start** (`obj_track.py`, 78 s for the clip): worst-tenth overlap 0.22 / 0.54 / 0.37 to 0.27 / 0.57 / 0.47 on three objects, centre error 143 / 113 / 143 to 157 / 130 / 167 on the same three. No clear gain once the mask fit follows, so it is not in the default path. `obj_drop_arms.py` on the fitted poses: one track dropped as a duplicate of another, 462 object-frames with no mask nearby emptied.
+
+**Wired into `run_clip.py`** (each run on a clip through the runner itself):
+- `classify_objects` (7 Dec: rigid or deformable; the user's labels decide, unlabelled is rigid; discovery now keeps large tracks);
+- `mask_fit` with `--carve_rounds 2`, writing `obj_pose_fit_all.npz` and `obj_points_fit.npz` (the mesh at its fitted size and shape; the poses file carries mesh_scale 1 so every reader draws the same mesh);
+- `obj_drop`, writing `obj_pose_fit.npz`;
+- the hand sizing, stage 5, the prior and the contact labels read those two files;
+- `overlay`: `overlay.mp4` (final hands as meshes, objects, labels) and `mesh_vs_mask.jpg`.
+
+**Asked for at some point and still not in the runner, with the reason:**
+- **Best of several meshes** (7 Dec): `run_meshes.py --n_views 5` exists, but choosing between views needs a pose run and a fit per view. Not wired; it is the likeliest fix for the misplaced handle.
+- **The bag and towel chain** (`free_space.py`, `arm_wrist.py`, `hidden_grasp.py`, 7 Dec): built on the HaWoR chain with its file names, overlaps `hand_steady.py` and `hand_reach.py`, and its test clips are the ones the user set aside on 8 Dec.
+- **`fuse_object.py`** (the object from all frames): never measured against the single-frame mesh.
+- **`clean_tracks.py`**, **`obj_shape_match.py`**: one clip each.
+- **Stage 7 (MuJoCo)**: another session is working in `stage7_scene.py`.
+
+**Limits.** Two clips, one chain. Overlap 0.26 to 0.67 is still a poor match; the mesh from one picture is the weak link. The hands' scores through the new object chain (the lock and the contact labels now read different object poses) are not measured yet.
+
+**Principle.** A tool the runner does not call is not part of the pipeline. The full-pipeline numbers and video shown on 8 Dec were of a chain without the one object step the user had asked for.
+
+---
+
 ## 2026-12-08 (night): X-Ray rebuild. The forearm axis checked against the true forearm; an axis only where a forearm is in view
 
 **The user**, in a side chat on ARCTIC s01, in order: "it should align with forearm", "make it a hard snap so it never floats", draw the hand from the outline scaled to the wrist's width, "the thumb is taken for the forearm; use contact/action labels to choose", "the axis is off, centre it on the forearm", and last "the new axis is still wrong". The side chat's code (hard snap, pieces of the arm mask scored with Hands23 contact, a skeleton axis, a redraw from the outline that is off by default) was handed over uncommitted. This entry is what was done with it.

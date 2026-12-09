@@ -133,7 +133,7 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
              note="Hands23 on every third frame; its touched-object masks prompt SAM 2, one track per object",
              build=lambda: [["bash", "-c", "[ -f %s/hands23.npz ] || (cd %s && %s %s %s --stride 3)" % (shlex.quote(clip), shlex.quote(os.path.join(XRAY_HOME, "src", "hands23_detector")), h23,
                                                                           os.path.join(comp, "hands23", "run_seq.py"), shlex.quote(clip))],
-                            [sam2, os.path.join(comp, "sam2", "discover_objects.py"), clip]]),
+                            [sam2, os.path.join(comp, "sam2", "discover_objects.py"), clip, "--keep_big"]]),
         Step("masks_to_slam", ["0b.3"], "box: HaWoR container", ["clip_hawor_m/clip.npz"],
              needs=["clip_hawor/clip.npz", "obj_masks_found.npz"] if masked_slam else [], keys=["K"],
              note="hands, a forearm band and the found objects are hidden from SLAM; only with --masked-slam",
@@ -186,6 +186,12 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                  ["sudo", "chown", "%d:%d" % (os.getuid(), os.getgid()), "depth_metric3d.npz"],
                  [PY, os.path.join(PIPE, "depth_rescale.py"), ".", "--clip", s6, "--tracks", "gravity_tracks.npz"]]),
         absent("left_right", ["2.5"], "not scored: HaWoR's own assignment is kept"),
+        Step("classify_objects", ["4.2b"], "cpu", ["object_classes.json"], needs=["obj_masks_found.npz", "depth_metric3d_rs.npz", s6 + "/clip.npz"],
+             note="rigid or deformable (agreed with the user 7 Dec): inputs.json \"object_labels\" {track id: rigid | deformable | hinged} decides; an "
+                  "unlabelled track is rigid. A deformable track (a towel, a bag) gets no mesh and no pose: it stays mask + depth and is written to "
+                  "container_masks.npz. The shape check only reports (it did not separate the classes on the user's clips). The mesh step reads "
+                  "object_classes.json; discovery keeps large tracks (--keep_big) so a towel or bag can be labelled",
+             build=lambda: [[PY, os.path.join(PIPE, "classify_objects.py"), ".", "--clip", s6]]),
         Step("mesh", ["4.3"], "box: sam3d env", ["objects_found.json", "obj_masks_meshed.npz", "obj_points.npz"],
              needs=["obj_masks_found.npz", "depth_metric3d_rs.npz"],
              note="SAM 3D Objects on one frame per object, sized by the rescaled depth",
@@ -200,7 +206,7 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "The contact push on the hands (6.5) is computed but not applied: it made hands worse on the first full pass",
              build=lambda: [[PY, os.path.join(PIPE, "stage6_objects.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz",
                              "--meshes", "objects_found.json", "--out_poses", "obj_pose_s6.npz", "--out_clip", "clip_s6_objects"]]),
-        Step("mask_fit", ["6.6"], "cpu (torch)", ["obj_pose_fit.npz", "obj_points_fit.npz"],
+        Step("mask_fit", ["6.6"], "cpu (torch)", ["obj_pose_fit_all.npz", "obj_points_fit.npz"],
              needs=[s6 + "/clip.npz", "obj_pose_megapose_rgb.npz", "obj_points.npz", "obj_masks_meshed.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", "gravity_tracks.npz"],
              note="the user's rule (7 and 8 Dec: \"the method was to match the mesh to the mask\"). One solve per object over the clip "
                   "(object_mask_fit.py): its size and path are fitted to its SAM 2 mask, pixels under a hand left out, nothing below the table; "
@@ -209,9 +215,16 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "obj_points_fit.npz, never the pose estimator's own track. OakInk2 scene_04 A005: the mesh's outline against its mask, worst "
                   "tenth of frames 0.37 to 0.58 (median 0.66 to 0.64); the mesh no longer leaves the mug for the hand",
              build=lambda: [[PY, os.path.join(PIPE, "object_mask_fit.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz", "--points", "obj_points.npz",
-                             "--masks", "obj_masks_meshed.npz", "--out", "obj_pose_fit.npz", "--out_points", "obj_points_fit.npz",
+                             "--masks", "obj_masks_meshed.npz", "--out", "obj_pose_fit_all.npz", "--out_points", "obj_points_fit.npz",
                              "--hand_masks", "hand_masks_sam2.npz", "--depth", "depth_metric3d_rs.npz", "--support", "gravity_tracks.npz",
                              "--follow_hands", "--hands_clip", s6, "--carve_rounds", "2"]]),
+        Step("obj_drop", ["4.1b"], "cpu", ["obj_pose_fit.npz"], needs=["obj_pose_fit_all.npz", "obj_masks_meshed.npz", "hand_masks_sam2.npz"],
+             note="found tracks that are not objects are dropped after the fit (obj_drop_arms.py; the user's 5 Dec faults: points sprayed on the hand): "
+                  "a sleeve or forearm (its mask touches a hand and the picture's edge together on 40% of frames), a thing nobody handles (touches "
+                  "a hand on under 5%), a second track of the same thing; and a kept object has no pose where no mask is within 15 frames. "
+                  "OakInk2 scene_03 A007: 1 of 5 tracks dropped as a duplicate, 462 object-frames without a mask emptied",
+             build=lambda: [[PY, os.path.join(PIPE, "obj_drop_arms.py"), "--masks", "obj_masks_meshed.npz", "--hand_masks", "hand_masks_sam2.npz",
+                             "--poses", "obj_pose_fit_all.npz", "--out", "obj_pose_fit.npz"]]),
         Step("hand_mask_size", ["6.2b"], "cpu", [s6m + "/clip.npz"],
              needs=[s6 + "/clip.npz", "hand_masks_sam2.npz", "obj_masks_meshed.npz", "obj_pose_fit.npz"], keys=["mano_dir"],
              note="the user's rule (5 Dec, again 8 Dec: \"make sure run clip runs hand mask size\"): each hand mesh is sized to its SAM 2 mask, cut at the "
