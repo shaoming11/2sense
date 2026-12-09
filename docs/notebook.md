@@ -4,6 +4,35 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-09 (night): X-Ray rebuild. The runner checked against everything asked for in the chat; two end steps added
+
+**The user:** "can u wire the entire pipeline together first", "make sure it includes EVERYthing we talked about".
+
+**How it was checked.** Every message the user typed in the chat was pulled from the transcript and each decision in it matched to a step or a flag of `run_clip.py`; and every script under `pipeline/` and `box/components/` that the runner never reaches was listed with what it does (50 of 138), to see whether any of them is a decision left out.
+
+| Asked for (date) | Where it is in the runner |
+|---|---|
+| A third-person view of the scene with the camera's path, a gravity arrow, the overlay under the source frame (6 Dec) | **new step `scene3d`** (`render_scene3d.py` -> `scene3d.mp4`); it had only ever been run by hand |
+| A held object does not spin; its start pose matches the depth map and the mask (6 Dec) | `mask_fit_first`, `mask_fit` (`--follow_hands`, `--depth`, `--support`), `shape_match`, `obj_rest_drop` |
+| Towel and bag are deformable: only solid objects get a mesh (7 Dec) | `classify_objects` (with `rigid_by_contact.py`) |
+| The eraser in the bag inferred from the hand; "goes in, grasps, comes out holding it" (7 Dec) | step `hidden_in_containers`, in the working tree, the side chat's, not committed yet |
+| Several meshes per object, keep the best (7 Dec) | `mesh --n_views 5` and step `pick_mesh`, same: the side chat's, not committed yet |
+| The object's points must match its mesh (7 Dec, 8 Dec) | one size convention; every step after `mask_fit` reads `obj_points_fit.npz` |
+| The motion model fills hidden hands (7 Dec) | `motion_prior` |
+| Hidden hand along the forearm's line, damped, no jump when it reappears; then "swap it for a known research paper" (8 Dec) | `dynhamr` (Dyn-HaMR with its prior, the default), `arm_masks`, `hidden_hands` |
+| No forearm in the picture, no hand drawn; snap off; hand sized to the forearm; no backwards axis (8 and 9 Dec) | `hidden_hands`, as flags since this afternoon |
+| Action and contact labels over time (7 and 8 Dec) | `contact_labels`, `contact_segments`, `action_segments`, `action_cleanup` |
+| The mesh matched to its mask; tracks cleaned first (8 Dec) | `clean_tracks`, `mask_fit` (`--carve_rounds 2`), `overlay` writes `mesh_vs_mask.jpg` |
+| The 5 and 6 Dec rack fixes: clear tube, rest poses, clamp hinge (9 Dec) | `see_through`, `shape_match`, `obj_rest_drop`, `obj_glass_hinge` |
+| Retarget in sim; body fixed, collarbones, joint limits, body boxes (7 and 9 Dec) | `sim`, as flags |
+| Scores against truth, to pick between candidates | **new step `score`** (`eval_chain.py`, `eval_labels.py`), only when `inputs.json` names `"truth"` |
+
+**Also fixed:** the `body` step kept an old body when rerun, because `run_body.sh` skips a folder that already has `joints.npz`; the runner now clears it first. `render_scene3d.py` takes `--clip` and `--points`, matches objects by id and skips a track with no pose (it read `clip_final` and `obj_points.npz` by row).
+
+**Not in the runner, and why.** Rows decided against: left/right check, unseen wrists from the body, masked SLAM (a flag, off: measured worse). Tried and not adopted: `fuse_object.py`, `obj_pose_pf.py`, `obj_track.py`, `action_snap.py`, the same-object merge, `name_segments.py`, `merge_steps.py`. Tools, not steps: the `eval_*` scorers other than the two above, `render_depth.py`, `render_rigid_check.py`, `hand_unflip.py` (a one-off patch). `render_labels.py` (label video in the site's style) needs the site's fonts and runs on the Mac. Not built at all: deformable objects in the sim.
+
+**Checked so far [bench: 1 clip]:** `--only scene3d,score --force` on the rack clip (OakInk2 scene_03 A007 847b): 33 steps done, 0 failed; `scene3d.mp4` drawn with the true camera and objects in grey (gravity 1.5 deg from the true one). **Running:** one run of the whole runner from an empty folder with no `--only` (`scratch/chain/full/` on the box), queued behind the side chat's run on the bag clip; result to be added here.
+
 ## 2026-12-09 (evening): X-Ray rebuild. The sim's arms: collarbones move, hard joint limits, boxes around the body
 
 **The user**, after the fixed-body sim: "yes move them [the collarbones] and also there should be clear bounding boxes on the body cuz the arm is intersecting with the body. and there should be elbow and shoulder joint limits that prevent unrealistic movements. and include all of this in the main runner code so future runs include this as well."

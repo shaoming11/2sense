@@ -40,6 +40,9 @@ ap.add_argument("--elev", type=float, default=35, help="viewpoint height angle (
 ap.add_argument("--fuse_stride", type=int, default=4); ap.add_argument("--voxel", type=float, default=0.008)
 ap.add_argument("--max_depth", type=float, default=2.0)
 ap.add_argument("--poses", default="", help="object poses file in the run folder; default obj_pose_fit.npz, else obj_pose_s6.npz")
+ap.add_argument("--clip", default="clip_final", help="the hands to draw: a clip folder in the run (the runner passes its last one, clip_reach)")
+ap.add_argument("--points", default="", help="object points file; default: obj_points_fit.npz with obj_pose_fit.npz or obj_pose_final.npz (the mask fit's own "
+                                             "points), else obj_points.npz")
 ap.add_argument("--from_camera", action="store_true", help="look through the estimated camera instead of orbiting (should match the overlay)")
 ap.add_argument("--stills", nargs="*", type=int, default=None, help="only these frames, as PNGs beside --out (to check the view)")
 ap.add_argument("--overlay", default="", help="overlay video shown under the source inset; default: the run's "
@@ -50,7 +53,7 @@ gtdir = a.gt or (R_ + "/gt" if os.path.exists(R_ + "/gt/gt.npz") else "")
 OW, OH = a.size
 
 # ---------- load, in the gravity frame ----------
-_, c = clipdata.load(R_ + "/clip_final"); Tw = c["cam_T_world_cam"]; T = len(Tw)
+_, c = clipdata.load(R_ + "/" + a.clip); Tw = c["cam_T_world_cam"]; T = len(Tw)
 dz = np.load(R_ + "/depth_metric3d_rs.npz"); D = dz["depth"].astype(np.float32); Kh = dz["K_half"]; _, H, W = D.shape
 src = dz["scale_source"] if "scale_source" in dz.files else None
 g = np.load(R_ + "/gravity_tracks.npz")
@@ -63,10 +66,15 @@ for f in ("hand_masks_sam2.npz", "obj_masks_found.npz"):
         moving = m if moving is None else moving | m
 objs = []
 pf = R_ + "/" + a.poses if a.poses else next((R_ + "/" + f for f in ("obj_pose_fit.npz", "obj_pose_s6.npz") if os.path.exists(R_ + "/" + f)), "")
-if pf and os.path.exists(R_ + "/obj_points.npz"):
-    zp = np.load(pf); pts = np.load(R_ + "/obj_points.npz")["obj_points"][:, ::4]
-    sc = zp["mesh_scale"] if "mesh_scale" in zp.files else np.ones(len(pts))
-    objs = [(pts[i] * sc[i], A[None] @ zp["T_world_obj"][i]) for i in range(len(pts))]
+qf = R_ + "/" + (a.points or ("obj_points_fit.npz" if os.path.basename(pf) in ("obj_pose_fit.npz", "obj_pose_final.npz")
+                                 and os.path.exists(R_ + "/obj_points_fit.npz") else "obj_points.npz"))
+if pf and os.path.exists(pf) and os.path.exists(qf):
+    zp = np.load(pf, allow_pickle=True); zq = np.load(qf, allow_pickle=True); qid = [str(x) for x in zq["obj_ids"]]
+    sc = zp["mesh_scale"] if "mesh_scale" in zp.files else np.ones(len(zp["obj_ids"]))
+    for i, oid in enumerate(zp["obj_ids"]):                       # by id, not by row: a track dropped upstream has no pose at all
+        if str(oid) not in qid or not np.isfinite(zp["T_world_obj"][i]).all((1, 2)).any():
+            continue
+        objs.append((zq["obj_points"][qid.index(str(oid))][::4] * sc[i], A[None] @ zp["T_world_obj"][i]))
 frames = []
 cap = cv2.VideoCapture(R_ + "/video.mp4")
 for t in range(T):

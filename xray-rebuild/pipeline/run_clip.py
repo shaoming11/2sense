@@ -13,6 +13,8 @@ The clip folder holds video.mp4 and inputs.json:
       ],                                        row 4.1 (find handled objects) and 4.3 (mesh from video) are not built
       "cam_to_head": "cam_to_head.npy",         optional; body steps need it (measured once per mount)
       "camera_height_m": 1.55                   optional; body steps need it: row 1.6 (floor height) is not built
+      "sim_leave_out": ["found_3"],             optional; object ids kept out of the sim scene
+      "truth": "/path/to/dataset/sequence"      optional; the last step (score) reads it, nothing else does
     }
 
 Every step is a row (or rows) of xray-rebuild/pipeline-spec.md and runs that row's current default.
@@ -325,6 +327,8 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
         Step("body", ["3.1", "3.2"], "box: OmniEgoCap container", [os.path.join(body_dir, "joints.npz")],
              needs=[os.path.join(body_dir, "traj.npz")],
              build=lambda: [["mkdir", "-p", box_body], ["cp", "-R", body_dir + "/.", box_body],
+                            # run_body.sh skips a folder that already has joints.npz: without this a rerun (--force, new hands) kept the old body
+                            ["rm", "-f", os.path.join(box_body, "joints.npz"), os.path.join(box_body, "smplh.npz"), os.path.join(box_body, "seq_input.npz")],
                             [os.path.join(XR, "box", "components", "omniegocap", "run_body.sh")],
                             ["cp", os.path.join(box_body, "joints.npz"), os.path.join(box_body, "smplh.npz"), body_dir + "/"]]),
         Step("elbows_2d", ["3.3 input"], "box: rtmw env", ["elbows2d.npz"], needs=[FRAMES, "clip_final/clip.npz"] if image_elbows else [],
@@ -371,6 +375,28 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                             [PY, os.path.join(PIPE, "render_chain.py"), ".", "--stride", "1", "--clip", "clip_reach", "--mano", mano, "--out", "overlay.mp4"],
                             [PY, os.path.join(PIPE, "analysis", "mesh_vs_mask.py"), ".", "mesh_vs_mask.jpg", "--masks=obj_masks_glass_cut.npz",
                              "obj_pose_s6.npz", "obj_pose_fit.npz:obj_points_fit.npz"]]),
+        Step("scene3d", ["E view"], "cpu", ["scene3d.mp4"],
+             needs=["clip_reach/clip.npz", "depth_metric3d_rs.npz", "gravity_tracks.npz", "overlay.mp4", "video.mp4"],
+             note="the whole clip from outside (the user, 6 Dec: \"a third person view of the entire scene and u can also see the cameras "
+                  "trajectory\", \"add a 3d arrow showing the direction of gravity\", \"right below the top right video ... another video with "
+                  "all the overlays\"; render_scene3d.py): the depth maps lifted into the world, the camera and its path, the final hands, the "
+                  "objects at their fitted poses, gravity as an arrow, the source frame in the corner with overlay.mp4 under it. With inputs.json "
+                  "\"truth\" the true camera, hands and objects are drawn in grey",
+             build=lambda: [[PY, os.path.join(PIPE, "render_scene3d.py"), ".", "--clip", "clip_reach", "--overlay", "overlay.mp4", "--out", "scene3d.mp4"]
+                            + (["--poses", next(f for f in ("obj_pose_final.npz", "obj_pose_fit.npz") if os.path.exists(os.path.join(clip, f)))]
+                               if any(os.path.exists(os.path.join(clip, f)) for f in ("obj_pose_final.npz", "obj_pose_fit.npz")) else [])
+                            + (["--gt", str(inp["truth"])] if inp.get("truth") else [])]),
+        Step("score", ["E"], "cpu, scoring only", ["scores.json", "eval_chain.txt", "eval_labels.txt"], needs=["clip_final/clip.npz"], keys=["truth"],
+             note="only when inputs.json names \"truth\": a dataset sequence folder with gt.npz, obj_gt.npz, obj_prompts.npz, body_gt.npz and "
+                  "labels_gt.json. Scoring only, last, so nothing the pipeline makes depends on it (scene3d only draws the truth in grey): every stage's row against the truth "
+                  "(eval_chain.py -> scores.json, eval_chain.txt) and the contact and action labels against the dataset's (eval_labels.py -> "
+                  "eval_labels.txt). A clip with no truth is blocked here, which is not a failure",
+             build=lambda: [["bash", "-c", "%s -W ignore %s . %s --json scores.json > eval_chain.txt 2>&1; rc=$?; tail -40 eval_chain.txt; exit $rc"
+                             % (PY, os.path.join(PIPE, "eval_chain.py"), inp["truth"])],
+                            ["bash", "-c", "if [ -f %s/labels_gt.json ]; then %s -W ignore %s --clip . --gt %s --contacts contact_segments.json "
+                                           "--actions action_segments_clean.json > eval_labels.txt 2>&1; rc=$?; tail -25 eval_labels.txt; exit $rc; "
+                                           "else echo 'no labels_gt.json in the truth folder: labels not scored' | tee eval_labels.txt; fi"
+                             % (inp["truth"], PY, os.path.join(PIPE, "eval_labels.py"), inp["truth"])]]),
     ]
 
 
