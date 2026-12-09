@@ -4,6 +4,28 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-09 (late night): X-Ray rebuild. The left/right check, built and scored
+
+**The user:** "include left/right check, and add it to the writeup if its not already there". Row 2.5 of the spec had never been built: the runner carried it as "not scored: HaWoR's own assignment is kept", on the strength of one test from 5 Dec (both hands swapped for a whole clip is worse on all 8 clips). That test cannot see a short swap, and it was run on HaWoR's hands, before Dyn-HaMR became the default.
+
+**Scored first, against truth** (the spec's measure: seen hand-frames where the estimated hand is nearer the true other hand than its own, camera frame, mean over 21 joints; `left_right.py --gt`):
+
+| Stage 2 hands | OakInk2, 8 clips | ARCTIC, 3 clips |
+|---|---|---|
+| Dyn-HaMR (the default) | 57 of 7,324 (0.78%); on 4 clips, runs up to 15; both hands at once on 18 frames; **bar missed on 4 of 8** | 29 of 4,060 (0.71%); run 9 on s05; bar missed on 1 of 3 |
+| HaWoR | 177 of 7,307, of which 159 on scene_03 A001 (run 20); 18 of 6,154 (0.29%) on the other seven | 9 of 3,666 (0.25%) |
+
+The bar is under 0.5% and no run over 5 frames **[bench]**. On the rack clip the swap is frames 57 to 67, where the hands cross for the dataset's calibration gesture. On scene_03 A001 no independent source disputes HaWoR's label on any of the 159 frames: there the hand is placed nearer the other hand, not mislabelled, so the spec's measure counts misplaced hands as well.
+
+**The check (`pipeline/left_right.py`, no truth).** For every hand-frame the chain says it saw, three sources that never saw the chain's label: Hands23's side for the detection on that hand (box overlap 0.3 or more), MediaPipe's handedness for the detection whose keypoints lie on the drawn joints, and the other estimator's label for the hand it drew in the same place. Disputed when more say the other side than the hand's own; runs of 6 frames or more are listed as flags. The arm masks are not used: they are seeded from the same hands.
+- MediaPipe's label is mirrored. As given it named the true side on 0 to 7% of matched hand-frames on the 8 clips, flipped on 93 to 100% (`--mp_flip 1`).
+- Sources against truth (OakInk2, Dyn-HaMR's hands): Hands23 98.2 to 100%, flipped MediaPipe 93.0 to 100%, HaWoR's label 99.5 to 100%.
+- Disputes against truth, Dyn-HaMR: OakInk2 48 of the 57 swaps, 9 of 7,267 correct hand-frames; ARCTIC 18 of 29, 13 of 4,031 (Hands23 was missing on two of the three). With MediaPipe alone it is noisy: HaWoR's hands on ARCTIC s05, 83 false disputes of 1,332.
+
+**In the runner.** Step `left_right` (in place of the absent row) on the stage 2 hands, `left_right_final` on the last hands; `score` prints the truth rows through `eval_chain.py`. Run on the rack clip through the runner: 35 steps done, 0 failed; stage 2 disputed 9 of 1,202 (0.8%), one flag, right hand, frames 58 to 65; truth 1.08%, run 10, bar missed. It reports only.
+
+**Proposed, not built:** act on a dispute (treat the frame as not seen, or swap the two hands where both are disputed), then score the final hands again.
+
 ## 2026-12-09 (night): X-Ray rebuild. The runner checked against everything asked for in the chat; two end steps added
 
 **The user:** "can u wire the entire pipeline together first", "make sure it includes EVERYthing we talked about".
@@ -29,7 +51,7 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Also fixed:** the `body` step kept an old body when rerun, because `run_body.sh` skips a folder that already has `joints.npz`; the runner now clears it first. `render_scene3d.py` takes `--clip` and `--points`, matches objects by id and skips a track with no pose (it read `clip_final` and `obj_points.npz` by row).
 
-**Not in the runner, and why.** Rows decided against: left/right check, unseen wrists from the body, masked SLAM (a flag, off: measured worse). Tried and not adopted: `fuse_object.py`, `obj_pose_pf.py`, `obj_track.py`, `action_snap.py`, the same-object merge, `name_segments.py`, `merge_steps.py`. Tools, not steps: the `eval_*` scorers other than the two above, `render_depth.py`, `render_rigid_check.py`, `hand_unflip.py` (a one-off patch). `render_labels.py` (label video in the site's style) needs the site's fonts and runs on the Mac. Not built at all: deformable objects in the sim.
+**Not in the runner, and why.** Rows decided against: unseen wrists from the body, masked SLAM (a flag, off: measured worse). (The left/right check was listed here too; the user asked for it the same night and it was built, see the entry above.) Tried and not adopted: `fuse_object.py`, `obj_pose_pf.py`, `obj_track.py`, `action_snap.py`, the same-object merge, `name_segments.py`, `merge_steps.py`. Tools, not steps: the `eval_*` scorers other than the two above, `render_depth.py`, `render_rigid_check.py`, `hand_unflip.py` (a one-off patch). `render_labels.py` (label video in the site's style) needs the site's fonts and runs on the Mac. Not built at all: deformable objects in the sim.
 
 **Checked so far [bench: 1 clip]:** `--only scene3d,score --force` on the rack clip (OakInk2 scene_03 A007 847b): 33 steps done, 0 failed; `scene3d.mp4` drawn with the true camera and objects in grey (gravity 1.5 deg from the true one). **Running:** one run of the whole runner from an empty folder with no `--only` (`scratch/chain/full/` on the box), queued behind the side chat's run on the bag clip; result to be added here.
 

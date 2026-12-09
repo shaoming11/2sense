@@ -195,7 +195,16 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                  ["bash", "-c", "[ -f depth_metric3d.npz ] || " + " ".join(shlex.quote(x) for x in [hw, "python", "/xray/hawor/save_depth.py", "--frames", wp + "/" + FRAMES, "--K"] + [str(k) for k in K] + ["--out", wp + "/depth_metric3d.npz"])],
                  ["sudo", "chown", "%d:%d" % (os.getuid(), os.getgid()), "depth_metric3d.npz"],
                  [PY, os.path.join(PIPE, "depth_rescale.py"), ".", "--clip", s6, "--tracks", "gravity_tracks.npz"]]),
-        absent("left_right", ["2.5"], "not scored: HaWoR's own assignment is kept"),
+        Step("left_right", ["2.5"], "cpu", ["left_right.json"], needs=[hc + "/clip.npz", "kp2d_mediapipe.npz", "hands23.npz"],
+             note="the left/right check (the user, 9 Dec: \"include left/right check\"; left_right.py): on every hand-frame stage 2 says it saw, is "
+                  "the label the true side? Asked of three sources that never saw that label: Hands23's own left/right for the box on that "
+                  "hand, MediaPipe's handedness (turned round: it assumes a mirrored picture) and, with --hands dynhamr, HaWoR's label for the "
+                  "hand it drew in the same place. A hand-frame is disputed when more of them say the other side; runs of 6 frames or more are "
+                  "listed as flags. A check: nothing is relabelled. 8 OakInk2 clips, Dyn-HaMR hands: truly swapped on 57 of 7,324 seen "
+                  "hand-frames (4 clips, runs up to 15); the check disputes 48 of the 57 and 9 of the 7,267 correct ones",
+             build=lambda: [[PY, os.path.join(PIPE, "left_right.py"), ".", "--clip", hc, "--kp2d", "kp2d_mediapipe.npz", "--h23", "hands23.npz",
+                             "--mp_flip", "1", "--min_run", "6", "--out", "left_right.json"]
+                            + (["--other", hcam] if hc != hcam else [])]),
         Step("classify_objects", ["4.2b"], "cpu", ["object_classes.json"], needs=["obj_masks_found.npz", "depth_metric3d_rs.npz", s6 + "/clip.npz"],
              note="rigid or deformable (agreed with the user 7 Dec): inputs.json \"object_labels\" {track id: rigid | deformable | hinged} decides; an "
                   "unlabelled track is rigid. A deformable track (a towel, a bag) gets no mesh and no pose: it stays mask + depth and is written to "
@@ -348,6 +357,11 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
              build=lambda: [[PY, os.path.join(PIPE, "wrist_body_tie.py"), "--clip", "clip_reach", "--body", os.path.join(body_dir, "joints.npz"),
                              "--frame", os.path.join(body_dir, "frame.npz"), "--out", "body_tied.npz"] + (["--elbows2d", "elbows2d.npz"] if image_elbows else [])]),
         absent("unseen_wrists_from_body", ["3.4"], "decided: not used"),
+        Step("left_right_final", ["2.5"], "cpu", ["left_right_final.json"], needs=["clip_reach/clip.npz", "kp2d_mediapipe.npz", "hands23.npz"],
+             note="the same left/right check on the final hands: later steps place hands from Hands23's boxes and its left/right, so a label can "
+                  "also go wrong after stage 2",
+             build=lambda: [[PY, os.path.join(PIPE, "left_right.py"), ".", "--clip", "clip_reach", "--kp2d", "kp2d_mediapipe.npz", "--h23", "hands23.npz",
+                             "--mp_flip", "1", "--min_run", "6", "--other", hcam, "--out", "left_right_final.json"]]),
         Step("sim", ["7"], "cpu (torch, mujoco)", ["sim/scene.xml", "sim/reference.npz", "sim/playback.mp4"],
              needs=["clip_reach/clip.npz", "body_tied.npz", "gravity_tracks.npz", "obj_pose_fit.npz", "obj_points_fit.npz"], keys=["mano_dir"],
              note="retargeted in simulation (the user: \"use my mujoco retargeting stuff\", \"retarget in sim\"; stage7_scene.py, version 0): the final "

@@ -69,6 +69,21 @@ for f, name in (("depth_metric3d.npz", "Metric3D as is"), ("depth_metric3d_rs.np
                     e.append(float(D[t, v, u]) - X[2])
         e = 1000 * np.array(e); row("1.3", "depth at the wrist, %s: median error mm" % name, "%+.0f" % np.median(e), "(object pose bar)")
 
+# row 2.5: left and right. Frames where an estimated hand is nearer the true OTHER hand than its own (left_right.truth_swaps)
+import left_right  # noqa: E402
+for clip, what in (("clip_dynhamr", "stage 2, Dyn-HaMR"), ("clip_hawor", "stage 2, HaWoR"), ("clip_reach", "final hands")):
+    if have(clip + "/clip.npz"):
+        try:
+            near, valid, _ = left_right.truth_swaps(clipdata.load(R + "/" + clip)[1], gt)
+            lr = max([e_ - s_ + 1 for h_ in (0, 1) for s_, e_ in left_right.runs(near[h_])] or [0]); sh = near.sum() / max(int(valid.sum()), 1)
+            row("2.5", "left/right, %s: seen hand-frames nearer the other true hand, %% / longest run" % what, "%.2f / %d" % (100 * sh, lr),
+                "< 0.5%, no run over 5", bool(sh < 0.005 and lr <= 5))
+        except Exception as e:  # noqa: BLE001
+            row("2.5", "left/right, %s" % what, "scorer failed: %r" % e, "")
+if have("left_right.json"):
+    lrj = json.load(open(R + "/left_right.json"))
+    row("2.5", "left/right check (no truth): disputed share of seen hand-frames, % / flags", "%.2f / %d" % (100 * lrj["disputed_share_of_seen"], len(lrj["flags"])), "")
+
 # stages 2 and 6: hands on observed frames; final clip on all frames
 def hand_err(clip, sel=None):
     _, c = clipdata.load(R + "/" + clip); Tcw = np.linalg.inv(c["cam_T_world_cam"]); n = min(T, len(Tcw))
