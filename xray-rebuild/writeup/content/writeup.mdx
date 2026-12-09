@@ -561,7 +561,18 @@ To replay a clip in simulation, everything the pipeline estimated has to become 
 
 #### A smoother picked by truth
 
-Where a seen stretch meets a filled one, the clip's hands can jump up to 914 mm in one frame. A robust smoother bridges those jumps; its strength was picked by error against truth (better up to a point, flat, then worse), not by how calm the video looked.
+Where a seen stretch meets a filled one, the clip's hands can jump up to 914 mm in one frame. So before anything is built, every track goes through the same smoother, a Whittaker smoother. It finds the curve that stays close to what was measured while keeping its second difference (how much the velocity changes from one frame to the next) small:
+
+$$
+\min_x \; \sum_t w_t \lVert x_t - y_t \rVert^2 + \lambda \sum_t \lVert x_{t+1} - 2x_t + x_{t-1} \rVert^2
+$$
+
+$y$ is what the pipeline measured, $x$ is the smoothed track, and $\lambda$ sets how stiff the curve is. Two things keep it from smoothing the wrong way:
+
+- **Seen frames count more.** The weight $w_t$ is 1 for a frame seen in the image and 0.1 for a filled one.
+- **A jump is bridged, not followed.** After each solve, a frame that sits far from the curve (more than 20 mm, for a position) has its weight cut in proportion to how far, and the solve runs again, six times in all. A single wild frame ends up with almost no say.
+
+It runs on each wrist's position, the hand's turn and every finger joint's turn (as quaternions), the body's joints, and each object's pose. The strength, $\lambda = 200$, was picked by error against truth, not by how calm the video looked: error on seen hands fell at 200, was flat up to 500 and got worse at 1,500.
 
 #### Hands first
 
@@ -569,11 +580,13 @@ A body tree per hand with a ball joint at each MANO joint. MANO's joint frames s
 
 #### Then a human fitted to the hands
 
-SMPL-X, with its shape fitted to the clip's bone lengths, moved by inverse kinematics so its wrists land on the hands. The hands are never moved to meet the arms. That took five rounds, each driven by something that looked wrong and then measured against the body truth (see the notebook below). Where it ended up: the person stands straight in one pose for the whole clip, and only the arms move. A head camera says nothing about the legs or the torso, so the solver doesn't get to move them. The first version of that rule still let the neck and head move and let the solver pick a spine bend; on the test-tube clip it picked a 40° hunch and swung the head up to 180°. Now those joints aren't in the solve at all.
+The human is SMPL-X. Its bones take the clip's lengths, and inverse kinematics moves it so its wrists land on the hands. The hands are never moved to meet the arms.
 
-The arms then needed the same treatment. With limits written as weighted terms, the elbows bent backwards as often as forwards and the arm passed through the body on over half the frames, because a weight can always be outbid by the wrist reaching its hand. So the limits became the parameters themselves: the elbow is one hinge angle between 0° and 150° plus a forearm twist, the collarbone turns at most 30°, and there is no value the solver can pick that breaks them. Boxes around the body's parts keep the arm and the hand out. On that clip the arm went from inside the body on 595 frames to none.
+A head camera can't see what the torso and legs do, so the solver doesn't get to guess: the body stands straight in one pose for the whole clip, and only the arms move.
 
-The cost is reach. A straight body in one place can't serve a hand held at the belly and a hand stretched across the table, so the arm stops short of its hand by more than 50 mm on about an eighth of the frames. The hand stays where the video put it.
+The arms have joint limits the solver can't break, because each limited joint is a bounded parameter, not a penalty that reaching for the hand can outbid. The elbow is a hinge from 0° to 150° with a forearm twist of up to 90°, the upper arm twists up to 90°, and the collarbone turns up to 30°. Boxes around the body's parts keep the arms out of it.
+
+In the code this is all in `pipeline/stage7_scene.py`: the limits are the constants `COLLAR_MAX`, `ELBOW_FLEX_MAX`, `ELBOW_TWIST_MAX` and `SHOULDER_TWIST_MAX`, the boxes come from `body_boxes()`, and both are applied in `solve_ik()`. `human_xml()` writes the same ranges into the MuJoCo model.
 
 #### Objects
 
