@@ -235,6 +235,39 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0,
     return Tw, s, fi, fc
 
 
+def carve_to_mask(Tw, s, pts, K, Tcw, Mo, HM, log, share=0.3, grow_px=3, max_frames=120, min_px=150):
+    """The mesh matched to its mask by cutting (the user, 8 Dec: "the method was to match the mesh to the mask"). A mesh from
+    one picture guesses the sides it did not see: on OakInk2 scene_04 A005 SAM 3D's mug was 182 x 139 x 97 mm for a true
+    127 x 111 x 101, and its drawn outline covered 70% more picture than the mask whatever the pose. With the fitted poses
+    held, each surface point is drawn on up to --max_frames frames that have a mask; a point that lands outside the mask
+    (grown by --grow_px) on more than --share of the frames where it is in the picture and not under a hand is not the
+    object and is dropped. The points kept are repeated to the same count, so the file's layout does not change.
+    (One size factor per main axis was tried first and dropped: the mask holds the toothbrush on some frames and the fit
+    stretched the mug 139 to 189 mm towards it.) -> the points, same shape as pts"""
+    T = len(Tw); ts = [t for t in range(T) if Mo[t].sum() >= min_px and np.isfinite(Tw[t]).all()]
+    if len(ts) < 10:
+        return pts
+    ts = [ts[i] for i in np.linspace(0, len(ts) - 1, min(len(ts), max_frames)).astype(int)]
+    H, W = Mo.shape[1:]; out = np.zeros(len(pts)); cnt = np.zeros(len(pts)); ker = np.ones((2 * grow_px + 1, 2 * grow_px + 1), np.uint8)
+    for t in ts:
+        Xc = (s * np.asarray(pts, float)) @ (Tcw[t, :3, :3] @ Tw[t, :3, :3]).T + Tcw[t, :3, :3] @ Tw[t, :3, 3] + Tcw[t, :3, 3]
+        uv = Xc @ np.asarray(K, float).T; z = uv[:, 2]; u = np.round(uv[:, 0] / np.maximum(z, 1e-6)).astype(int); v = np.round(uv[:, 1] / np.maximum(z, 1e-6)).astype(int)
+        ok = (z > 0.05) & (u >= 0) & (u < W) & (v >= 0) & (v < H)
+        m = cv2.dilate(Mo[t].astype(np.uint8), ker) > 0
+        hand = np.zeros((H, W), bool)
+        if HM is not None and t < HM.shape[1]:
+            hand = cv2.dilate(HM[:, t].any(0).astype(np.uint8), ker) > 0
+        k = np.where(ok)[0]; free = ~hand[v[k], u[k]]; k = k[free]
+        cnt[k] += 1; out[k] += ~m[v[k], u[k]]
+    vote = out / np.maximum(cnt, 1); keep = (vote <= share) | (cnt < 5)
+    if keep.sum() < 0.2 * len(pts):
+        log("  carve: only %d of %d points would be left; nothing cut (the pose is what is wrong)" % (keep.sum(), len(pts))); return pts
+    kept = np.asarray(pts, float)[keep]; e0 = np.sort(np.ptp(np.asarray(pts, float), 0))[::-1] * s; e1 = np.sort(np.ptp(kept, 0))[::-1] * s
+    log("  carve: %d of %d surface points fall outside the mask on over %d%% of %d frames and are cut; box %s mm -> %s mm" % (
+        (~keep).sum(), len(pts), round(100 * share), len(ts), np.round(e0 * 1000).astype(int).tolist(), np.round(e1 * 1000).astype(int).tolist()))
+    return kept[np.linspace(0, len(kept) - 1, len(pts)).astype(int)].astype(np.asarray(pts).dtype)
+
+
 def object_depth(depth, Mo, HM, T):
     """(T, h, w) float32: the depth map where it reads this object (inside its mask, not under a hand), else 0."""
     dd = depth[:T].astype(np.float32); dh, dw = dd.shape[1:]; st = Mo.shape[1] // dh
@@ -308,7 +341,7 @@ def _fib(n):
     return np.stack([np.cos(th) * np.sin(ph), np.sin(th) * np.sin(ph), np.cos(ph)], 1)
 
 
-def rotation_candidates(Tw0, pts, up, log):
+def rotation_candidates(Tw0, pts, up, log, turns=4):
     """Rotations for the whole clip to start the fit from (--one_turn); the fit's own cost decides between them.
     Always: the start rotation the per-frame estimates agree on most. With a table plane (up given): the mesh resting on
     each face that has area, at 4 turns about the vertical. A face: the surface points within 3 mm of a plane at the
@@ -332,7 +365,7 @@ def rotation_candidates(Tw0, pts, up, log):
             faces.append(N[k])
     for fi, n in enumerate(faces):
         ax = np.cross(n, up); sn = np.linalg.norm(ax); Ra = Rotation.from_rotvec(ax / sn * np.arctan2(sn, n @ up)).as_matrix() if sn > 1e-9 else np.eye(3)
-        cands += [("resting on face %d of %d, turned %d deg" % (fi, len(faces), 90 * y), Rotation.from_rotvec(up * np.radians(90 * y)).as_matrix() @ Ra) for y in range(4)]
+        cands += [("resting on face %d of %d, turned %d deg" % (fi, len(faces), round(360 * y / turns)), Rotation.from_rotvec(up * np.radians(360.0 * y / turns)).as_matrix() @ Ra) for y in range(turns)]
     log("  one rotation: %d faces with area; %d candidates" % (len(faces), len(cands)))
     return cands
 
@@ -357,6 +390,8 @@ def slide_to_table(Tw, s, pts, Twc, cfg, log):
 
 
 def run(a):
+    if a.carve_rounds and not a.out_points:
+        raise SystemExit("--carve_rounds changes the mesh's points: give --out_points")
     meta, c = clipdata.load(a.clip); Twc = c["cam_T_world_cam"]; Tcw = np.linalg.inv(Twc); T = len(Twc); K = c["cam_K"]; W, H = meta["image_size"]
     po = np.load(a.poses); N = po["T_cam_obj"].shape[0]; P = np.full((N, T, 4, 4), np.nan); n = min(T, po["T_cam_obj"].shape[1]); P[:, :n] = po["T_cam_obj"][:, :n]
     pts = np.load(a.points, allow_pickle=True)["obj_points"]; mz = np.load(a.masks, allow_pickle=True); M = mz["masks"]; see = mz["see_through"] if "see_through" in mz.files else np.zeros(0, bool); HM = np.load(a.hand_masks)["masks"] if a.hand_masks and os.path.exists(a.hand_masks) else None
@@ -414,7 +449,7 @@ def run(a):
             Tw0 = Tw0.copy(); Tw0[:, :3, 3] += np.einsum("tij,tj->ti", Twc[:, :3, :3], (f - 1)[:, None] * cc)
         Dobj = object_depth(D["depth"], Mo, HM_in, T) if a.depth_points and D is not None and not glass else None
         if a.one_turn:                                         # one rotation for the clip; a short fit from each candidate, the lowest cost wins
-            cand = rotation_candidates(Tw0, pts[o], cfg["support"][0] if cfg["support"] is not None else None, print)
+            cand = rotation_candidates(Tw0, pts[o], cfg["support"][0] if cfg["support"] is not None else None, print, a.yaw_turns)
             Darb = Dobj
             if Darb is None and D is not None and not glass:   # the arbiter sees the visible surface's depth even when the main fit does not: the centre alone cannot see an opening
                 Darb = object_depth(D["depth"], Mo, HM_in, T)
@@ -447,6 +482,13 @@ def run(a):
             if abs(np.log(f)) < 0.05 or rnd == a.size_rounds:
                 break
             Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg_o, sigma_logsize=0.03), print, scale[o] * f, Dobj=Dobj)
+        for rnd in range(0 if glass else a.carve_rounds):       # the mesh cut to its mask, then the pose again with what is left
+            new_pts = carve_to_mask(Tw[o], scale[o], pts[o], K, Tcw, Mo, HM_in, print, a.carve_share)
+            if new_pts is pts[o]:
+                break
+            pts[o] = new_pts
+            Tst = Tw[o].copy(); Tst[:, :3, 3] -= np.einsum("tij,j->ti", Tst[:, :3, :3], (1 - scale[o]) * pts[o].mean(0))   # the fitted pose, in the fit's own convention
+            Tw[o], scale[o], FI[o], FC[o] = fit_object(Tst, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg_o, sigma_logsize=0.03), print, scale[o], Dobj=Dobj)
         cen = np.einsum("tij,j->ti", Tw[o][:, :3, :3], scale[o] * pts[o].mean(0)) + Tw[o][:, :3, 3]
         held[o] = np.linalg.norm(cen[np.clip(np.arange(T) + 5, 0, T - 1)] - cen[np.clip(np.arange(T) - 5, 0, T - 1)], axis=1) > a.rest_m
         t = 0
@@ -461,9 +503,17 @@ def run(a):
                 Tm[:3, 3] = np.median(cen[t:e], 0) - Tm[:3, :3] @ (scale[o] * pts[o].mean(0)); Tw[o, t:e] = Tm
             t = e
     Pc = np.einsum("tij,otjk->otik", Tcw, Tw)
-    np.savez_compressed(a.out, T_cam_obj=Pc, T_world_obj=Tw, held=held, obj_ids=po["obj_ids"], registered=np.isfinite(P).all((2, 3)), mesh_scale=scale,
+    # With --out_points the fitted size (and shape) live in that points file and mesh_scale is written as 1, so pose @ point
+    # draws the fitted mesh for every reader, whether or not it applies mesh_scale (stage5_fill.py, prior_fill.py and
+    # contact_labels.py do not; render_chain.py does). Without it, the size is mesh_scale and the points file is untouched.
+    np.savez_compressed(a.out, T_cam_obj=Pc, T_world_obj=Tw, held=held, obj_ids=po["obj_ids"], registered=np.isfinite(P).all((2, 3)),
+                        mesh_scale=np.ones(N) if a.out_points else scale, fit_size=scale,
                         vis_px=po["vis_px"] if "vis_px" in po.files else np.zeros((N, T)), fit_inside_px=FI, fit_cover_px=FC)
     print("wrote %s; size factors %s" % (a.out, np.round(scale, 3).tolist()))
+    if a.out_points:
+        pz = np.load(a.points, allow_pickle=True)
+        np.savez_compressed(a.out_points, **{k: (np.asarray(pts, float) * scale[:, None, None] if k == "obj_points" else pz[k]) for k in pz.files})
+        print("wrote %s: obj_points at the fitted size and shape (the points to use with %s)" % (a.out_points, a.out))
     if a.gt:
         import json
         gt = np.load(a.gt + "/gt.npz"); og = np.load(a.gt + "/obj_gt.npz", allow_pickle=True); pr = np.load(a.gt + "/obj_prompts.npz"); G = gt["cam_T_cam_world"]; n = min(T, len(G))
@@ -499,6 +549,12 @@ if __name__ == "__main__":
     ap.add_argument("--size_rounds", type=int, default=2, help="after the fit, how many times to re-measure the drawn mesh against its mask on whole-object frames, resize and fit again with the size held there")
     ap.add_argument("--depth_points", action="store_true", help="with --depth: the visible drawn points at the depth map's reading, in place of the centre-only depth term")
     ap.add_argument("--sigma_surface_m", type=float, default=0.025, help="depth map error on objects (sweep 2 scene_01 O001 6713 container: 10th to 90th pct -34 to +18 mm against the true surface)")
+    ap.add_argument("--out_points", default="", help="also write the surface points at the fitted size (and shape) here; the poses file then carries mesh_scale 1")
+    ap.add_argument("--carve_rounds", type=int, default=0, help="after the fit, this many rounds of: cut the surface points that fall outside the mask (carve_to_mask), "
+                    "then the pose fit again. Needs --out_points, since the points change")
+    ap.add_argument("--carve_share", type=float, default=0.3, help="a point outside the mask on more than this share of frames is cut")
+    ap.add_argument("--yaw_turns", type=int, default=4, help="with --one_turn and --support: how many turns about the vertical are tried for each resting face (4: quarter turns, "
+                    "enough for a box; a mug's handle needs finer)")
     ap.add_argument("--one_turn", action="store_true", help="one start rotation for the whole clip, chosen by short fits from each candidate: the object turns only where its outline shows it")
     ap.add_argument("--support", default="", help="gravity_tracks.npz: its table plane; no surface point below it, and a still object touching it stands on a face")
     ap.add_argument("--support_flagged", action="store_true", help="use the plane even when gravity_tracks flags it (flag_bad_fit)")

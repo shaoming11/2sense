@@ -35,6 +35,8 @@ lab = np.load(CL + "/stage5_labels.npz")["label"] if os.path.exists(CL + "/stage
 pf = R + "/" + a.poses if a.poses else next((R + "/" + f for f in ("obj_pose_hg.npz", "obj_pose_fit.npz", "obj_pose_s6.npz") if os.path.exists(R + "/" + f)), "")    # the mask-fitted poses when they exist
 P = np.load(pf)["T_cam_obj"] if pf else np.zeros((0, T, 4, 4))
 OST = np.load(pf)["state"] if pf and "state" in np.load(pf).files else np.zeros(P.shape[:2], int)    # hidden_grasp.py: 1 carried hidden, 2 resting hidden
+if a.points == "obj_points.npz" and os.path.basename(pf) == "obj_pose_fit.npz" and os.path.exists(R + "/obj_points_fit.npz"):
+    a.points = "obj_points_fit.npz"                           # the mask fit's own points: the mesh at its fitted size and shape (object_mask_fit.py --out_points)
 pts = np.load(R + "/" + a.points)["obj_points"][:, ::8] if os.path.exists(R + "/" + a.points) else []
 JA = None
 if pf and len(pts):

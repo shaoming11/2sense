@@ -42,7 +42,6 @@ XRAY_HOME = os.path.expanduser(os.environ.get("XRAY_HOME", "~/xray"))
 SCRATCH = os.path.join(XRAY_HOME, "scratch")
 PY = os.environ.get("XRAY_PY", sys.executable)
 PARAMS = os.path.join(PIPE, "params", "stage5_oakink2.json")
-YAW_TURNS = 12  # object_mask_fit.py --yaw_turns: turns about the vertical tried per resting face (4 left a mug's handle on the wrong side)
 
 FRAMES = "video/extracted_images"          # where HaWoR's demo writes the frames
 
@@ -203,14 +202,16 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                              "--meshes", "objects_found.json", "--out_poses", "obj_pose_s6.npz", "--out_clip", "clip_s6_objects"]]),
         Step("mask_fit", ["6.6"], "cpu (torch)", ["obj_pose_fit.npz", "obj_points_fit.npz"],
              needs=[s6 + "/clip.npz", "obj_pose_megapose_rgb.npz", "obj_points.npz", "obj_masks_meshed.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", "gravity_tracks.npz"],
-             note="the user's rule (7 and 8 Dec): the mesh is matched to its mask. One solve per object over the clip (object_mask_fit.py): its size and "
-                  "path are fitted to its SAM 2 mask, pixels under a hand left out, nothing below the table, one rotation for the clip chosen from "
-                  "%d turns about the vertical per resting face. ALWAYS run: every later step (stage 5, the prior, contact labels, the overlay) "
-                  "reads obj_pose_fit.npz and obj_points_fit.npz, never the pose estimator's own track" % YAW_TURNS,
+             note="the user's rule (7 and 8 Dec: \"the method was to match the mesh to the mask\"). One solve per object over the clip "
+                  "(object_mask_fit.py): its size and path are fitted to its SAM 2 mask, pixels under a hand left out, nothing below the table; "
+                  "then twice: the surface points that fall outside the mask on over 30% of frames are cut and the pose is fitted again. "
+                  "ALWAYS run: every later step (the hand sizing, stage 5, the prior, contact labels, the overlay) reads obj_pose_fit.npz and "
+                  "obj_points_fit.npz, never the pose estimator's own track. OakInk2 scene_04 A005: the mesh's outline against its mask, worst "
+                  "tenth of frames 0.37 to 0.58 (median 0.66 to 0.64); the mesh no longer leaves the mug for the hand",
              build=lambda: [[PY, os.path.join(PIPE, "object_mask_fit.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz", "--points", "obj_points.npz",
                              "--masks", "obj_masks_meshed.npz", "--out", "obj_pose_fit.npz", "--out_points", "obj_points_fit.npz",
                              "--hand_masks", "hand_masks_sam2.npz", "--depth", "depth_metric3d_rs.npz", "--support", "gravity_tracks.npz",
-                             "--one_turn", "--yaw_turns", str(YAW_TURNS), "--follow_hands", "--hands_clip", s6]]),
+                             "--follow_hands", "--hands_clip", s6, "--carve_rounds", "2"]]),
         Step("hand_mask_size", ["6.2b"], "cpu", [s6m + "/clip.npz"],
              needs=[s6 + "/clip.npz", "hand_masks_sam2.npz", "obj_masks_meshed.npz", "obj_pose_fit.npz"], keys=["mano_dir"],
              note="the user's rule (5 Dec, again 8 Dec: \"make sure run clip runs hand mask size\"): each hand mesh is sized to its SAM 2 mask, cut at the "
@@ -275,6 +276,15 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
              build=lambda: [[PY, os.path.join(PIPE, "wrist_body_tie.py"), "--clip", "clip_reach", "--body", os.path.join(body_dir, "joints.npz"),
                              "--frame", os.path.join(body_dir, "frame.npz"), "--out", "body_tied.npz"] + (["--elbows2d", "elbows2d.npz"] if image_elbows else [])]),
         absent("unseen_wrists_from_body", ["3.4"], "decided: not used"),
+        Step("overlay", ["E view"], "cpu", ["overlay.mp4", "mesh_vs_mask.jpg"], needs=["clip_reach/clip.npz", "obj_pose_fit.npz", "obj_points_fit.npz", "obj_masks_meshed.npz"],
+             keys=["mano_dir"],
+             note="what the run made, to look at (the user asks to see it after every run): overlay.mp4, the final hands as meshes, the objects at the "
+                  "mask-fitted pose and the contact and action labels over the video (render_chain.py); mesh_vs_mask.jpg, each object's mesh drawn "
+                  "against its mask on six frames with the overlap (analysis/mesh_vs_mask.py)",
+             build=lambda: [[PY, os.path.join(PIPE, "fit_mano_joints.py"), "--clip", "clip_reach", "--params_clip", hcam, "--mano", mano, "--out", "clip_reach_mano"],
+                            [PY, os.path.join(PIPE, "render_chain.py"), ".", "--stride", "1", "--clip", "clip_reach", "--mano", mano, "--out", "overlay.mp4"],
+                            [PY, os.path.join(PIPE, "analysis", "mesh_vs_mask.py"), ".", "mesh_vs_mask.jpg", "obj_pose_megapose_rgb.npz", "obj_pose_s6.npz",
+                             "obj_pose_fit.npz:obj_points_fit.npz"]]),
     ]
 
 
