@@ -42,6 +42,43 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-08 (late night, side chat): X-Ray rebuild. Rigid or deformable from what happens while a hand is on it
+
+**The user:** "its based on the contact labels. when ur manipulating an object and the object changes shape, then that means that its deformable. and that is detectable." Then "build it and test on my iphone clips, and remmeber to add it to the main runner".
+
+**Why the first check failed (7 Dec).** It compared depth points on frame pairs all over the clip: a towel lying untouched aligns with itself, a bottle turned in the hand shows another side, and the depth is 3 to 8 cm off.
+
+**Built** (`pipeline/rigid_by_contact.py`): only frames where the object's mask touches a hand mask; corners on the object followed in the picture with Lucas-Kanade both ways over 20 frames; one essential matrix fitted with RANSAC; the score is the share of points it does not explain; pairs where the points only slide in the picture are left out.
+
+**Result** [bench, median score per track]:
+
+| clip | track | truth | score | pairs |
+|---|---|---|---|---|
+| towel (iPhone) | towel | deformable | 0.087 | 48 |
+| bag (iPhone) | bag | deformable | 0.029 | 46 |
+| towel (iPhone) | laptop | rigid | 0.006 | 44 |
+| bag (iPhone) | eraser | rigid | no evidence | 4 |
+| bottle (iPhone) | bottle | rigid | no evidence | 4 |
+| OakInk2, 5 clips | 6 tracks | rigid | 0.000 | 10 to 30 |
+| OakInk2 | 2 tracks | rigid | 0.021, 0.023 | 26, 61 |
+| OakInk2 scene_04 A005 | mug | rigid | 0.033 | 67 |
+| OakInk2 scene_03 A007 | black box | rigid | 0.053 | 48 |
+| OakInk2 scene_04 A004 | found_2 | rigid | 0.053 | 31 |
+
+- **It does not separate the classes.** The towel is highest, but a rigid mug and box score at or above the bag. No threshold puts both deformables on one side.
+- **With an 8-frame gap** everything scored under 0.1 and the eraser came out highest; 20 frames is what separates the laptop from the towel.
+- **Why rigid things score:** a mask track often holds a second thing that moves on its own (the toothbrush in the mug); points at the hand's edge and on shadows slide.
+- **Why the bag scores low:** it crinkles on a small part of its area, and a rigid motion fitted to the rest calls that a few outliers.
+- **Small held objects give nothing:** the hand covers the eraser and the bottle, 4 usable pairs each.
+
+**In the runner:** `classify_objects.py` (step `classify_objects`) now runs it and writes `handled_check` per track into `object_classes.json`. It reports; the label still decides. Letting it decide would have stopped the mug and the box being meshed. Run through `run_clip.py` on scene_04 A004.
+
+**Not tried:** a learned point tracker in place of Lucas-Kanade; a test for part of the object moving against the rest (which is what a bag does) in place of one rigid motion; asking the VLM what the thing is.
+
+**Principle.** A hypothesis that sounds detectable still has to beat the false alarms. Testing only on the three clips with deformables would have shown towel 0.087 against laptop 0.006 and looked like a result; the rigid objects from another dataset are what showed it was not.
+
+---
+
 ## 2026-12-08 (late night): X-Ray rebuild. The object mesh matched to its mask in every run
 
 **The user**, on the full-pipeline video of OakInk2 scene_04 A005: "the object mesh is still fried." Then "ur not using the method i outlined", "the method was to match the mesh to the mask", "also fix it to make sure future runners always call it!!!", "show me the mesh vs mask when its done", and "wire everything ive mentioned in this entire chat and all the deicions in the pipeline so next time the runer runs it runs everything".

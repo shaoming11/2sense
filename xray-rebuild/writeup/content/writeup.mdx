@@ -387,6 +387,18 @@ So a deformable object gets no mesh and no pose. It keeps its mask and the depth
 
 I tried classifying automatically from how the masked depth changes shape over time. It failed, and the failure is interesting: rigid objects turned in the hand show the camera different sides through noisy depth, which looks exactly like a change in shape. From one camera, "seen from another side" and "changed shape" can't be told apart unless the full shape is known. For now the label decides.
 
+A second try came from a simpler idea: an object that changes shape while a hand is on it is deformable. So I only look at the frames where a hand touches the object, follow points on its surface in the picture across 20 frames (no depth this time), and ask how many of them one rigid motion can't explain. On my towel clip that works. The laptop scores 0.005 and the towel 0.088:
+
+<Figure wide video="/media/rigid-check-towel-laptop.mp4" poster="/media/rigid-check-towel-laptop.jpg" caption={<><b>Towel and laptop, same clip.</b> Blue points move together as one rigid body; red points don't. The strip under each shows the share of red over the clip. The towel goes red when it's lifted and folded; the laptop never does.</>} />
+
+It still doesn't decide anything, because of what happened when I ran it on rigid objects from OakInk2. Seven of twelve score about zero, but a mug scores about 0.035 and a box 0.053, level with or above my plastic bag (0.029). No threshold puts the towel and the bag on one side and every rigid object on the other.
+
+<Figure video="/media/rigid-check-mug.mp4" poster="/media/rigid-check-mug.jpg" caption={<><b>The false alarm.</b> A rigid mug with a toothbrush standing in it. The mask covers both, the toothbrush moves on its own, and the check reads that as the object changing shape.</>} />
+
+<Callout label="limit">
+Three things break it. An object's mask often holds a second thing that moves separately (the toothbrush). A bag crinkles on a small part of its area, so a rigid motion fitted to the rest calls that a few stray points. And a small object in the hand, like the eraser or the bottle, is mostly covered: 4 usable frame pairs each, which is no evidence. Had I tested only on my own three clips I'd have reported towel 0.088 against laptop 0.005 as a result. The pipeline runs the check on every clip and writes the score next to each object, but the label still decides. Asking the video-language model what the thing is hasn't been tried.
+</Callout>
+
 <Figure video="/media/towel-overlay.mp4" poster="/media/towel-overlay.jpg" caption={<><b>Clip 3, towel.</b> The towel is deformable, so only the hand is tracked; the towel is an occluder the hand can hide under.</>} />
 
 #### shape: SAM 3D Objects

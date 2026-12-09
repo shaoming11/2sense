@@ -153,6 +153,17 @@ def main():
         print("%-8s class %-10s label %-10s check %-10s residual %.3f full %.3f extent change %.2f (%d frames) change %.3f pairs %d%s" % (tid, cls, lab, check, rs, fs, grow, len(ext), cs, n, "  FLAG: label and check disagree" if flag else ""))
         if cls == "deformable":
             mm = m[:T].astype(bool); cont = mm if cont is None else cont | mm
+    # A second opinion, reported and not used (8 Dec, the user's idea: an object that changes shape while a hand is on it is
+    # deformable): rigid_by_contact.py follows picture points on the object through the frames where it is handled and
+    # scores how many one rigid motion fails to explain. It does not decide: see that module's result.
+    try:
+        import rigid_by_contact as rbc
+        ap2 = argparse.ArgumentParser(); rbc.add_args(ap2); hc = rbc.run_check(R_, ap2.parse_args([]), print)
+        for tid, r in hc.items():
+            if tid in out:
+                out[tid]["handled_check"] = dict(verdict=r["verdict"], score=r["score_median"], score_p90=r["score_p90"], pairs=r["pairs"], handled_frames=r["handled_frames"])
+    except Exception as e:                                              # a report only: it must never stop the classes being written
+        print("rigid_by_contact: skipped (%s)" % e)
     json.dump(dict(tracks=out, thresholds=dict(rigid_below=a.rigid_below, deform_above=a.deform_above, evidence=a.evidence, gap=a.gap),
                    source="classify_objects.py (Proposed); thresholds set on the user's three iPhone clips"), open(os.path.join(R_, a.out), "w"), indent=1)
     if cont is not None:
