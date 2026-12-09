@@ -586,8 +586,6 @@ A head camera can't see what the torso and legs do, so the solver doesn't get to
 
 The arms have joint limits the solver can't break, because each limited joint is a bounded parameter, not a penalty that reaching for the hand can outbid. The elbow is a hinge from 0° to 150° with a forearm twist of up to 90°, the upper arm twists up to 90°, and the collarbone turns up to 30°. Boxes around the body's parts keep the arms out of it.
 
-In the code this is all in `pipeline/stage7_scene.py`: the limits are the constants `COLLAR_MAX`, `ELBOW_FLEX_MAX`, `ELBOW_TWIST_MAX` and `SHOULDER_TWIST_MAX`, the boxes come from `body_boxes()`, and both are applied in `solve_ik()`. `human_xml()` writes the same ranges into the MuJoCo model.
-
 #### Objects
 
 Objects become a box if their points lie on the smallest box around them, otherwise a closed mesh with convex pieces for collision.
