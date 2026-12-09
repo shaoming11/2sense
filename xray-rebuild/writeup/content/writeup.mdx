@@ -539,7 +539,7 @@ To replay a clip in simulation, everything the pipeline estimated has to become 
   <Retarget />
 </Figure>
 
-<Figure wide video="/media/rack-sim.mp4" poster="/media/rack-sim.jpg" caption={<><b>The test-tube clip, start to finish from one command</b> (OakInk2). Left: the source video. Middle: the simulation through the head camera. Right: from outside. The clamp, the rack and the clear tube are the pipeline's own meshes at its own poses; the tube stands in the rack at both ends of the clip and rides in the clamp in between.</>} />
+<Figure wide video="/media/rack-sim.mp4" poster="/media/rack-sim.jpg" caption={<><b>The test-tube clip, start to finish from one command</b> (OakInk2). Left: the source video. Middle: the simulation through the head camera. Right: from outside. The clamp, the rack and the clear tube are the pipeline's own meshes at its own poses; the tube stands in the rack at both ends of the clip and rides in the clamp in between. The body is one fixed standing pose; only the arms move. The black box is left out.</>} />
 
 #### a smoother picked by truth
 
@@ -551,7 +551,7 @@ A body tree per hand with a ball joint at each MANO joint. MANO's joint frames s
 
 #### then a human fitted to the hands
 
-SMPL-X, with its shape fitted to the clip's bone lengths, moved by inverse kinematics so its wrists land on the hands. The hands are never moved to meet the arms. That took five rounds, each driven by something that looked wrong and then measured against the body truth (see the notebook below). Where it ended up: the person stands still, legs straight, and only the neck, head and arms move. A head camera says nothing about legs, so the solver shouldn't move them. Fewer free joints fitted the true body better: knees 186 → 128 mm, pelvis 138 → 106 mm.
+SMPL-X, with its shape fitted to the clip's bone lengths, moved by inverse kinematics so its wrists land on the hands. The hands are never moved to meet the arms. That took five rounds, each driven by something that looked wrong and then measured against the body truth (see the notebook below). Where it ended up: the person stands straight in one pose for the whole clip, and only the shoulders, elbows and wrists move. A head camera says nothing about the legs or the torso, so the solver doesn't get to move them. The first version of that rule still let the neck, head and collarbones move and let the solver pick a spine bend; on the test-tube clip it picked a 40° hunch and swung the head up to 180°. Now those joints aren't in the solve at all. The cost is reach: a straight body can't lean over the table, so on that clip the right arm stops short of its hand by 114 mm on a tenth of the frames (21 mm before). The hand stays where the video put it.
 
 #### objects
 

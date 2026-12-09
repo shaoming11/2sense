@@ -343,12 +343,16 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
              needs=["clip_reach/clip.npz", "body_tied.npz", "gravity_tracks.npz", "obj_pose_fit.npz", "obj_points_fit.npz"], keys=["mano_dir"],
              note="retargeted in simulation (the user: \"use my mujoco retargeting stuff\", \"retarget in sim\"; stage7_scene.py, version 0): the final "
                   "hands as MANO hands on a MuJoCo human fitted to the clip's body, the table, the objects at their fitted poses, and a head "
-                  "camera; kinematic playback written as sim/playback.mp4 (source | the sim through the head camera | from outside). SMPL-X: "
+                  "camera; kinematic playback written as sim/playback.mp4 (source | the sim through the head camera | from outside). The body "
+                  "is fixed (the user, 7 and 9 Dec: \"assume human stands still\", \"keep the human pose fixed, and only move the arms\"): "
+                  "--stance still, one standing pose for the clip, only shoulders, elbows and wrists move, and the sim step stops if any other "
+                  "joint moves. inputs.json \"sim_leave_out\": object ids kept out of the scene. SMPL-X: "
                   "inputs.json \"smplx\", else %s" % os.path.join(XRAY_HOME, "licensed_local", "models", "smplx", "SMPLX_NEUTRAL.npz"),
              build=lambda: [[PY, os.path.join(PIPE, "fit_mano_joints.py"), "--clip", "clip_reach", "--params_clip", hcam, "--mano", mano, "--out", "clip_reach_mano"],
                             ["env", "MUJOCO_GL=egl", PY, os.path.join(PIPE, "stage7_scene.py"), ".", "--mano", mano,
                              "--smplx", str(inp.get("smplx") or os.path.join(XRAY_HOME, "licensed_local", "models", "smplx", "SMPLX_NEUTRAL.npz")),
-                             "--clip", "clip_reach_mano", "--out", "sim", "--video"]]),
+                             "--clip", "clip_reach_mano", "--out", "sim", "--video", "--stance", "still"]
+                            + (["--leave_out", ",".join(inp["sim_leave_out"])] if inp.get("sim_leave_out") else [])]),
         Step("overlay", ["E view"], "cpu", ["overlay.mp4", "mesh_vs_mask.jpg"], needs=["clip_reach/clip.npz", "obj_pose_fit.npz", "obj_points_fit.npz", "obj_masks_glass_cut.npz"],
              keys=["mano_dir"],
              note="what the run made, to look at (the user asks to see it after every run): overlay.mp4, the final hands as meshes, the objects at the "

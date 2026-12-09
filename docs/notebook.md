@@ -4,6 +4,41 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-09 (later): X-Ray rebuild. The sim's human held in one standing pose; only the arms move
+
+**The user**, on the rack clip's sim playback: "the human urdf looks corrupted. i told u many times to keep the human pose fixed, and only move the arms", then "INCLUDE IT IN THE RUNNER.PY TO FIX THE BODY", and "get rid of the black box in sim". The rule was first given on 7 Dec: "it should be standing straight ... only control the motion of the arms. assume human stands still."
+
+**What was wrong.** `stage7_scene.py --stance still` (7 Dec, the default) was looser than the rule. Measured on the rack clip's sim (OakInk2 scene_03 A007 847b, 1,031 frames) **[bench: 1 clip]**:
+- pelvis, legs and spine did not move, but the spine was held in a hunch the solver chose: 3°, 11° and 40° at the three spine joints;
+- the neck and head turned every frame to follow the head camera, up to 180° from their median;
+- the collarbones turned up to 48° and 55°;
+- six bones were re-learnt per clip: the neck moved 76 mm, the right collarbone 52 mm against 21 mm for the left, which sheared the skin at the collar;
+- the head camera follows the real head, so it looked at the human's own head from outside: the large skin-coloured balls in the middle panel;
+- the outside camera circled 60° over the clip, so a body that was still looked as if it turned.
+
+**Changed (`stage7_scene.py`).**
+- `--stance still` now means: one pelvis place and heading for the clip, feet on the floor where stage 1.6 found one, legs, spine, neck, head and collarbones at rest, no bone learnt. Only shoulders, elbows and wrists are solved per frame. The other joints are not parameters, and the build stops if one of them changes over the clip. The old behaviour is `--stance loose`.
+- The head and hair are their own skin group, left out of the head camera's view.
+- The outside camera stays put (`--orbit 0`; `--orbit 60` is the old circle).
+- `--leave_out <ids>` keeps objects out of the scene. `report.json` gains `stance` (moving joints, joints at rest, lean) and the deepest body-against-table-top contact.
+- `run_clip.py` step `sim` passes `--stance still` itself and reads `inputs.json` `"sim_leave_out"`.
+
+**What it costs: reach** (human wrist to the hand it carries, frames where the hand was seen, p50 / p90 / max mm) **[bench: 1 clip]**:
+
+| | left | right | frames over 20 mm (L / R) |
+|---|---|---|---|
+| before (loose) | 0.1 / 6 / 68 | 0.2 / 21 / 41 | not kept |
+| **still, straight (now)** | 0.1 / 47 / 111 | 0.1 / 114 / 133 | 120 / 222 |
+| + collarbones move | 0.1 / 10 / 70 | 0.1 / 73 / 92 | 31 / 175 |
+| + one lean held for the clip | 0.2 / 22 / 88 | 0.1 / 65 / 87 | 74 / 170 |
+| + both | 0.1 / 15 / 75 | 0.1 / 43 / 63 | 44 / 150 |
+
+The lean the solver picks when allowed one is 63° (42° with the collarbones): the hunch again. So neither is on. The hands themselves do not move (playback joints 0.0 mm from the clip's); where the arm falls short the hand is drawn ahead of the wrist. The body never touches the table top (0 frames).
+
+**Run.** `run_clip.py --only sim --force` on the rack clip, `"sim_leave_out": ["found_3"]` (the black box, which that run had taken for clear glass): 31 steps done, 0 failed, 96 s. Nothing upstream was rerun.
+
+**Limits.** One clip. The floor was not found on this clip, so the pelvis height is the solver's and the table top comes out 1.18 m above the floor **[est]**. The arms-out pose at the start and end of the clip is the dataset's calibration pose, not a fault. The writeup's top video (the ARCTIC box grab, 8 Dec, the other session's) was made with the loose stance and has not been redone.
+
 ## 2026-12-08 (late): X-Ray rebuild. The box grab replayed in MuJoCo; hands held to what a body can reach
 
 **The user**, in order: "can u change the first video with the box model, but first use my mujoco retargeting stuff and retarget it"; on the first replay, "the human arm does not look real. it should have fixed arm lengths and everything"; on a still of the left hand lying on the floor under the table, "this is not even possible, u should know that the hand cannot be there. so from this u gotta update the overlay and then check again if the retarget is realistic".

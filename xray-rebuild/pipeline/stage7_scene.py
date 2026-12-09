@@ -34,6 +34,12 @@ reweighting, so a frame that jumps from its neighbours' trend is bridged instead
 the image count 10 times an infilled one. Strength 200, picked against OakInk2 truth on 3 clips: seen-hand
 error falls slightly at every strength up to 500 and rises at 1,500. The IK also penalises joint and turn
 accelerations (30): solving each frame alone flipped the head and elbows between equal answers.
+Stance (--stance still, default; the user's rule, 7 and 9 Dec): the person stands straight and still. One pelvis
+place and heading for the clip, feet on the floor, legs, spine, neck, head and collarbones at rest, no bone
+learnt; only shoulders, elbows and wrists move. The build stops if any other joint moves. Where the arms cannot
+reach a hand from there, the gap is written, the body does not lean. The head camera still follows the real
+head, so its view leaves the human's own head and hair out. The paragraphs below on the head, neck and torso
+describe --stance loose and free.
 The head turns with the head camera (a constant mount turn learnt per clip) and the neck turns at most
 about 70 degrees against the upper spine; past that the torso turns.
 Posture priors from OakInk2's body truth (Proposed): the torso faces where the head camera points (within 30 deg after
@@ -71,6 +77,7 @@ SMPL_NAMES = ["Pelvis", "L_Hip", "R_Hip", "Spine1", "L_Knee", "R_Knee", "Spine2"
               "R_Elbow", "L_Wrist", "R_Wrist"]
 SMPL_PARENTS = [-1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 9, 9, 12, 13, 14, 16, 17, 18, 19]
 WRIST = (20, 21)
+ARM_JOINTS = (16, 17, 18, 19, 20, 21)                       # shoulders, elbows, wrists: all that moves when the person stands still
 # capsule radius per bone, named by its child joint [est: rough adult proportions]
 BONE_RADIUS = {"L_Hip": 0.07, "R_Hip": 0.07, "Spine1": 0.09, "L_Knee": 0.065, "R_Knee": 0.065, "Spine2": 0.1,
                "L_Ankle": 0.045, "R_Ankle": 0.045, "Spine3": 0.1, "L_Foot": 0.035, "R_Foot": 0.035, "Neck": 0.06,
@@ -277,11 +284,14 @@ def human_xml(Hm):
 # person's left, y up, z forward), so the edges run straight: trousers below the waist, shoes below the
 # ankles, skin past the mid upper arm and above the collar, hair on the top and back of the head. Each face
 # goes by its centre. Colours are a plain look, not estimated from the video.
-REGION_MATERIAL = {"skin": "skin", "shirt": "shirt", "trousers": "trousers", "shoes": "shoes", "hair": "hair"}
+REGION_MATERIAL = {"skin": "skin", "head": "skin", "shirt": "shirt", "trousers": "trousers", "shoes": "shoes", "hair": "hair"}
+# skin group of each region. The head and hair are group 1: the head camera's view leaves them out (render), because
+# the camera follows the real head and the human's own head is held still, so the camera would look at it from outside.
+REGION_GROUP = {"head": 1, "hair": 1}
 # Each region drawn a few mm out along its normals (MuJoCo skin inflate), clothes over skin and trousers over the shirt's
 # hem, so that where skinning without corrective shapes folds one surface through another (hip crease, shoulders),
 # the outer layer shows.
-REGION_INFLATE = {"skin": 0.0, "hair": 0.002, "shirt": 0.003, "trousers": 0.005, "shoes": 0.005}
+REGION_INFLATE = {"skin": 0.0, "head": 0.0, "hair": 0.002, "shirt": 0.003, "trousers": 0.005, "shoes": 0.005}
 
 
 def human_regions(Hm):
@@ -298,7 +308,7 @@ def human_regions(Hm):
     neck = J[12]
     collar = (((y > neck[1] - 0.035 + 0.25 * np.maximum(z - neck[2], 0)) & (np.abs(x - neck[0]) < 0.075) & (z > neck[2] - 0.01))
               | (y > neck[1] + 0.05)) & ~arm                    # a front scoop and the neck above it; the back stays shirt
-    lab[collar] = "skin"
+    lab[collar] = "head"
     d = c - J[15]
     hair = (y > J[15, 1] - 0.02) & (((d[:, 1] > 0.09) & (d[:, 2] < 0.04)) | (d[:, 1] > 0.155) | ((d[:, 2] < -0.035) & (d[:, 1] > 0.0)))
     lab[hair & ~arm] = "hair"
@@ -316,8 +326,8 @@ def human_skins(Hm):
         ids = np.unique(Fr)
         remap = -np.ones(len(v), int); remap[ids] = np.arange(len(ids))
         Wr = W[ids]
-        sk = ['<skin name="human_%s" material="%s" inflate="%g" vertex="%s" face="%s">'
-              % (r, mat, REGION_INFLATE[r], f(v[ids], 6), " ".join(map(str, remap[Fr].ravel())))]
+        sk = ['<skin name="human_%s" material="%s" group="%d" inflate="%g" vertex="%s" face="%s">'
+              % (r, mat, REGION_GROUP.get(r, 0), REGION_INFLATE[r], f(v[ids], 6), " ".join(map(str, remap[Fr].ravel())))]
         for j in range(22):
             k = np.where(Wr[:, j] > 1e-4)[0]
             if len(k):
@@ -418,7 +428,7 @@ def _twist(R, a):
 
 
 def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print, w_wrist=1000.0, w_turn=10.0, w_smooth=0.0,
-             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0, w_front=1000.0, w_stand=0.0, leg_trust=1.0, still=False, wrist_w=None):
+             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0, w_front=1000.0, w_stand=0.0, leg_trust=1.0, still=False, wrist_w=None, move=None, bend=True, pelvis_z=None):
     """All frames at once. Returns root position (T,3), joint rotations (T,22,3,3) (0 = root, world),
     world joint positions (T,22,3), world joint rotations, and the bone offsets (22,3) after learning.
 
@@ -427,8 +437,9 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     angles than SMPL-X's, and with those offsets fixed no joint rotation can reach it.
 
     still=True: the person stands still. One pelvis position and one heading for the whole clip, the pelvis
-    upright, the legs straight (rest pose), the spine one bend for the whole clip; only the neck, head and
-    arms (collarbones down) move from frame to frame."""
+    upright, the legs straight (rest pose). Only the joints in `move` turn from frame to frame; every other
+    joint stays at rest for the whole clip (bend=True: the three spine joints take one bend each for the clip
+    instead). pelvis_z: the pelvis height, fixed (feet on a known floor); None = found here."""
     T = len(targets)
     tg = targets.copy()
     good = np.where(valid)[0]
@@ -455,18 +466,20 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         hc = Rc_t[:, :, 2] if Rc_t is not None else torch.as_tensor(tg[:, 12] - tg[:, 0], dtype=dt)
         y0 = float(torch.atan2(hc[:, 1].mean(), hc[:, 0].mean()))           # where the camera points on average
         yaw = torch.tensor(y0, dtype=dt, requires_grad=True)
-        sp6 = torch.tensor([[1.0, 0, 0, 0, 1.0, 0]] * 3, dtype=dt, requires_grad=True)   # spine1, 2, 3: one bend each
-        # arms and neck start at the turns the swing start gave them in the world, under the still upper body
+        move = tuple(range(12, 22)) if move is None else tuple(move)
+        sp6 = torch.tensor([[1.0, 0, 0, 0, 1.0, 0]] * 3, dtype=dt, requires_grad=bend)   # spine1, 2, 3: one bend each
+        # the first moving joint of each chain starts at the turn the swing start gave it in the world, under the still body
         R0 = Rotation.from_rotvec([0, 0, y0]).as_matrix() @ Rbase.numpy()
         loc = np.stack([x6[..., :3], x6[..., 3:], np.cross(x6[..., :3], x6[..., 3:])], -1)
         G = [loc[:, 0]]
         for i in range(1, 22):
             G.append(G[SMPL_PARENTS[i]] @ loc[:, i])
-        for i in (12, 13, 14):
-            li = R0.T @ G[i]
-            x6[:, i] = np.concatenate([li[..., :, 0], li[..., :, 1]], -1)
+        for i in move:
+            if SMPL_PARENTS[i] not in move:
+                li = R0.T @ G[i]
+                x6[:, i] = np.concatenate([li[..., :, 0], li[..., :, 1]], -1)
         pr = torch.tensor(np.median(tg[valid, 0] if valid.any() else tg[:, 0], 0)[None], dtype=dt, requires_grad=True)
-        extra = [yaw, sp6]
+        extra = [yaw] + ([sp6] if bend else [])
     else:
         pr = torch.tensor(tg[:, 0], dtype=dt, requires_grad=True)
         extra = []
@@ -494,14 +507,16 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
             Rs = rot6d(sp6)
             parts = [(Rz @ Rbase).expand(T, 3, 3)[:, None]]
             for i in range(1, 22):
-                if i in LEGS:
-                    parts.append(eye.expand(T, 1, 3, 3))
-                elif i in (3, 6, 9):
-                    parts.append(Rs[(3, 6, 9).index(i)].expand(T, 1, 3, 3))
-                else:
+                if i in move:
                     parts.append(R[:, i:i + 1])
+                elif bend and i in (3, 6, 9):
+                    parts.append(Rs[(3, 6, 9).index(i)].expand(T, 1, 3, 3))
+                else:                                               # at rest for the whole clip
+                    parts.append(eye.expand(T, 1, 3, 3))
             R = torch.cat(parts, 1)
         root = pr.expand(T, 3)
+        if still and pelvis_z is not None:
+            root = torch.cat([root[:, :2], torch.full((T, 1), float(pelvis_z), dtype=dt)], 1)
         GR, Gt = [R[:, 0]], [root]
         for i in range(1, 22):
             p = SMPL_PARENTS[i]
@@ -520,7 +535,8 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         e_off = w_off * (doff ** 2).sum()
         cos_off = ((offsets() * off0).sum(-1) / (len0[:, 0] ** 2).clamp_min(1e-12))[list(learn)]
         e_off = e_off + w_limits * (torch.relu(torch.acos(torch.clamp(cos_off, -1 + 1e-6, 1 - 1e-6)) - OFFSET_MAX_TURN) ** 2).sum()
-        e_head = w_head * ((GR[:, 15] - Rhw_t @ rot6d(hoff6)[0]) ** 2).sum() / T if Rhw_t is not None else 0.0
+        head_turns = Rhw_t is not None and (not still or 15 in move)   # a head held still does not follow the camera
+        e_head = w_head * ((GR[:, 15] - Rhw_t @ rot6d(hoff6)[0]) ** 2).sum() / T if head_turns else 0.0
         # a neck turns about 70 degrees at most: past that the upper spine must turn instead
         rel = GR[:, 9].transpose(1, 2) @ GR[:, 15]
         ang = torch.acos(torch.clamp((rel.diagonal(dim1=1, dim2=2).sum(-1) - 1) / 2, -1 + 1e-6, 1 - 1e-6))
@@ -937,9 +953,16 @@ def main():
     ap.add_argument("--smooth", type=float, default=200.0,
                     help="smoothing over time (Whittaker lambda on 2nd differences, robust to jumps) for hands, body and objects; 0 = off (Proposed)")
     ap.add_argument("--ik_smooth", type=float, default=30.0, help="weight on joint and turn accelerations inside the IK (Proposed)")
-    ap.add_argument("--stance", choices=["still", "free"], default="still",
-                    help="still: the person stands still, straight legs, one pelvis pose and spine bend for the clip, only neck, head and arms move "
-                         "(Proposed, the user's rule: whole-body motion cannot be told from a head camera). free: every joint every frame")
+    ap.add_argument("--stance", choices=["still", "loose", "free"], default="still",
+                    help="still (the user's rule: whole-body motion cannot be told from a head camera): the person stands straight and still, one "
+                         "pelvis place and heading for the clip, legs, spine, neck, head and collarbones at rest; only shoulders, elbows and "
+                         "wrists move. loose: as it was before 9 Dec, one spine bend for the clip, neck, head and collarbones move every frame, "
+                         "six bones learnt. free: every joint every frame")
+    ap.add_argument("--lean", choices=["none", "clip"], default="none",
+                    help="with --stance still: none = the spine at rest (straight); clip = one spine bend held for the whole clip")
+    ap.add_argument("--collarbones", choices=["rest", "move"], default="rest", help="with --stance still: whether the collarbones move with the arms")
+    ap.add_argument("--leave_out", default="", help="object ids left out of the scene, comma separated")
+    ap.add_argument("--orbit", type=float, default=0.0, help="degrees the outside camera circles over the clip; 0 = it stays put, so a still body shows as still")
     ap.add_argument("--leg_trust", type=float, default=0.1, help="weight of the body solve's knees, ankles and feet in the IK")
     ap.add_argument("--standing", type=float, default=300.0, help="weight of the standing prior: knees near straight, head over the pelvis (Proposed)")
     ap.add_argument("--yaw_prior", type=float, default=3.0, help="pull of the torso to face where the head camera points (Proposed)")
@@ -1040,19 +1063,34 @@ def main():
     RH = np.stack([Rotation.from_rotvec(cg["hand_global_orient"][h]).as_matrix() for h in range(2)])   # (2, T, 3, 3)
     R_want = np.stack([RH[h] @ R_off[s].T for h, s in enumerate(SIDES)], 1)                          # (T, 2, 3, 3)
     hand_wrist = np.stack([HJ[0][:, 0], HJ[1][:, 0]], 1)                                              # (T, 2, 3)
-    print("inverse kinematics, %d frames" % T)
+    print("inverse kinematics, %d frames, stance %s" % (T, a.stance))
     t0 = time.time()
+    fb = float(g["floor_below_plane_m"]) if "floor_below_plane_m" in g.files else np.nan
+    strict = a.stance == "still"
+    MOVE = (((13, 14) if a.collarbones == "move" else ()) + ARM_JOINTS) if strict else tuple(range(12, 22))
+    # a still person stands on the floor where stage 1.6 found it: the pelvis as high above it as in the rest pose
+    pelvis_z = -abs(fb) + float(Hm["J"][0, 1] - Hm["sole"]) if strict and np.isfinite(fb) else None
     root_p, Rloc, Gt, GR, off = solve_ik(Hm["J"], Jb, bvalid, hand_wrist, R_want, iters=a.iters, w_smooth=a.ik_smooth, R_cam=Tcam[:, :3, :3],
                                          w_yaw=a.yaw_prior, w_stand=a.standing, leg_trust=a.leg_trust,
-                                         still=a.stance == "still",
+                                         still=a.stance != "free", move=MOVE, bend=not strict or a.lean == "clip", pelvis_z=pelvis_z,
+                                         learn=() if strict else LEARN_OFFSETS,
                                          wrist_w=np.where(src.T >= 2, 1.0, a.infilled_wrist_weight))
+    if a.stance != "free":                                         # the rule, checked: nothing outside `move` turns or shifts over the clip
+        held = [i for i in range(1, 22) if i not in MOVE]
+        drift = max(float(np.abs(Rloc[:, held] - Rloc[:1, held]).max()), float(np.abs(root_p - root_p[:1]).max()), float(np.abs(Rloc[:, 0] - Rloc[:1, 0]).max()))
+        if drift > 1e-9:
+            sys.exit("stance %s: a joint that must stay still moved (%.2e)" % (a.stance, drift))
+        rest = [SMPL_NAMES[i] for i in held if np.abs(Rloc[0, i] - np.eye(3)).max() < 1e-9]
+        lean = float(np.degrees(np.arccos(np.clip(GR[0, 9][2, 1], -1, 1))))        # upper spine's up axis against the vertical
+        print("  stance %s: only %s move; %d other joints held for the clip, %d of them at rest" % (a.stance, ", ".join(SMPL_NAMES[i] for i in MOVE), len(held), len(rest)))
+        report["stance"] = {"mode": a.stance, "moving_joints": [SMPL_NAMES[i] for i in MOVE], "held_at_rest": rest,
+                            "upper_spine_lean_deg": round(lean, 1), "pelvis_height": "feet on the stage 1.6 floor" if pelvis_z is not None else "found by the IK"}
     moved = {SMPL_NAMES[i]: round(1000 * float(np.linalg.norm(off[i] - Hm["offsets"][i])), 1) for i in LEARN_OFFSETS}
     print("  %.0f s; fixed offsets moved from SMPL-X's (mm): %s" % (time.time() - t0, moved))
     Hm = human_rest(S, L_clip, offsets=off, fitted=Hm["fitted"])
     report["human"]["offsets_moved_mm"] = moved
 
     # ---- floor and table
-    fb = float(g["floor_below_plane_m"]) if "floor_below_plane_m" in g.files else np.nan
     if np.isfinite(fb):
         floor_z, floor_src = -abs(fb), "stage 1.6 floor"
     else:
@@ -1071,7 +1109,10 @@ def main():
         zp = np.load(R_ + "/" + a.poses)
         zpts = np.load(R_ + ("/obj_points_fit.npz" if a.poses == "obj_pose_fit.npz" and os.path.exists(R_ + "/obj_points_fit.npz") else "/obj_points.npz"))   # the mask fit's own points
         sc = zp["mesh_scale"] if "mesh_scale" in zp.files else np.ones(len(zp["obj_ids"]))
+        left_out = {x for x in a.leave_out.split(",") if x}
         for i, oid in enumerate(zp["obj_ids"]):
+            if str(oid) in left_out:
+                print("object %s: left out of the scene (--leave_out)" % oid); continue
             if not np.isfinite(zp["T_world_obj"][i]).all((1, 2)).any():   # a track dropped upstream (obj_drop_arms.py: a duplicate, an arm): no object
                 print("object %s: no pose on any frame (dropped upstream); left out of the scene" % oid); continue
             j = list(zpts["obj_ids"]).index(oid)
@@ -1149,7 +1190,8 @@ def main():
 
     # ---- checks
     err = np.zeros((2, T, 21)); gap = np.zeros((2, T)); body_err = np.zeros((T, 22))
-    pen = {"hand_object": np.zeros(T), "object_table": np.zeros(T), "object_object": np.zeros(T), "hand_table": np.zeros(T)}
+    pen = {"hand_object": np.zeros(T), "object_table": np.zeros(T), "object_object": np.zeros(T), "hand_table": np.zeros(T), "body_table_top": np.zeros(T)}
+    top_id = m.geom("table_top").id
     pen_pairs = {}
     gid_kind = {}
     for gi in range(m.ngeom):
@@ -1174,6 +1216,8 @@ def main():
             k1, k2 = sorted([gid_kind[con.geom1], gid_kind[con.geom2]])
             key = {("hand", "obj"): "hand_object", ("obj", "table"): "object_table", ("obj", "obj"): "object_object",
                    ("hand", "table"): "hand_table"}.get((k1, k2))
+            if (k1, k2) == ("body", "table") and top_id in (con.geom1, con.geom2):
+                key = "body_table_top"
             if key and -con.dist > pen[key][t]:
                 pen[key][t] = -con.dist
             if t == 0 and con.dist < -0.002:
@@ -1219,10 +1263,10 @@ def main():
 
     if a.video:
         render(m, d, qpos, cam_pos, cam_quat, R_ + "/video.mp4", out + "/playback.mp4", a.video_size, fps,
-               centre=np.r_[(tlo + thi) / 2, 0.1])
+               centre=np.r_[(tlo + thi) / 2, 0.1], orbit=a.orbit)
 
 
-def render(m, d, qpos, cam_pos, cam_quat, video, path, size, fps, centre):
+def render(m, d, qpos, cam_pos, cam_quat, video, path, size, fps, centre, orbit=0.0):
     import cv2
     import mujoco
     Wv, Hv = size
@@ -1234,6 +1278,8 @@ def render(m, d, qpos, cam_pos, cam_quat, video, path, size, fps, centre):
     free.distance = 1.9
     free.elevation = -22
     opt = mujoco.MjvOption()
+    opt_head = mujoco.MjvOption()
+    opt_head.skingroup[1] = 0                                    # no head or hair of the human in its own head camera
     cap = cv2.VideoCapture(video)
     tmp = path + ".tmp.mp4"
     vw = cv2.VideoWriter(tmp, cv2.VideoWriter_fourcc(*"mp4v"), fps, (3 * Wv, Hv))
@@ -1245,12 +1291,12 @@ def render(m, d, qpos, cam_pos, cam_quat, video, path, size, fps, centre):
         d.qpos[:] = qpos[t]
         d.mocap_pos[mocap] = cam_pos[t]; d.mocap_quat[mocap] = cam_quat[t]
         mujoco.mj_forward(m, d)
-        r.update_scene(d, camera="head_cam", scene_option=opt)
+        r.update_scene(d, camera="head_cam", scene_option=opt_head)
         a_ = r.render()[:, :, ::-1]
         if az0 is None:                                         # start behind and to the side of the person
             fwd = cam_pos[0][:2] - centre[:2]
             az0 = np.degrees(np.arctan2(fwd[1], fwd[0])) + 40
-        free.azimuth = az0 + 60 * t / max(T - 1, 1)
+        free.azimuth = az0 + orbit * t / max(T - 1, 1)
         r.update_scene(d, camera=free, scene_option=opt)
         b_ = r.render()[:, :, ::-1]
         frame = np.concatenate([im, a_, b_], 1)
