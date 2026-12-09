@@ -168,6 +168,11 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "still drawn in it 157 to 108, none in view pushed out; axis 2.7 deg off the true forearm at the median; all frames 90 to 77 mm in the world. Then fit_mano_joints.py gives every frame MANO parameters for stage 6",
              build=lambda: [[PY, os.path.join(PIPE, "hand_steady.py"), ".", "--clip", "clip_dynhamr_raw", "--kp2d", "kp2d_mediapipe.npz",
                              "--arm_masks", "arm_masks_both.npz", "--hand_masks", "hand_masks_sam2.npz", "--h23", "hands23.npz", "--dev_deg", "10",
+                             # the user's choices, 8 and 9 Dec, passed here and not left to the script's defaults: no hard snap onto
+                             # the arm ("Turn snap off"), the hand sized to the forearm's outline, an axis only where a forearm is in
+                             # the picture, and no axis that points backwards against the hand
+                             "--hard_snap", "0", "--lam_snap", "0", "--fit_wrist", "1", "--forearm_reach", "60", "--enter_edge", "1",
+                             "--toward", "1", "--stub_axis", "chords", "--max_turn_deg", "90",
                              "--out", "clip_dynhamr_st"],
                             [PY, os.path.join(PIPE, "fit_mano_joints.py"), "--clip", "clip_dynhamr_st", "--params_clip", hcam, "--mano", mano, "--out", "clip_dynhamr"],
                             ["cp", hcam + "/check_det_boxes.npz", "clip_dynhamr/"]] if hands == "dynhamr" else "skip"),

@@ -41,6 +41,10 @@ The model's joints sit 0.013 mm at most from the solver's (the hinge pair reprod
 
 **What it costs.** Reach got worse, not better. A straight body in one place cannot serve a hand held at the belly and a hand stretched across the table: the left hand is at the belly on frames 66 to 132 and 391 to 408, both hands reach far on 654 to 805. The arm stops short and the hand is drawn ahead of it, by more than 50 mm on about 135 seen frames per hand. Tried: giving the hands-out-of-body term a tenth of its weight. The right arm's p90 gap went 130 to 114 mm and the left hand went back inside the belly box on 205 seen frames, so it stays at full weight.
 
+**Seen on the tightest frames** (147, 556, 400, two outside angles): the forearm rests against the belly without passing into it; at 147 the right upper arm's sleeve overlaps the chest's skin at the shoulder. The clearance is 25 to 30 mm for the centre line and the arm is 33 to 50 mm thick, so "0 frames inside a box" does not mean no skin touches.
+
+**Also in the runner now, as flags and not script defaults:** the hidden-hand step passes `--hard_snap 0 --lam_snap 0 --fit_wrist 1 --forearm_reach 60 --enter_edge 1 --toward 1 --stub_axis chords --max_turn_deg 90` (the user's 8 and 9 Dec choices). Not runner steps: `hand_unflip.py` (a one-off patch for a clip solved before the backwards-axis guard), and the per-clip `sim_leave_out` list.
+
 **Limits.** One clip. Playback is kinematic: the boxes and ranges act through the solve; MuJoCo contact between arm and body is not switched on (the body's collision bits are unchanged, so neighbouring parts do not sit in permanent contact). The boxes are bounds of the skin, so a point 20 mm inside a box corner may still be outside the skin. Shoulder direction is weighted, not built in (0 frames past it on this clip). On this clip `obj_pose_final.npz`, which the runner's sim step now reads (the other session's new step), is a copy of `obj_pose_fit.npz`: that step has not been run here.
 
 ## 2026-12-09 (later): X-Ray rebuild. The sim's human held in one standing pose; only the arms move
