@@ -35,10 +35,20 @@ the image count 10 times an infilled one. Strength 200, picked against OakInk2 t
 error falls slightly at every strength up to 500 and rises at 1,500. The IK also penalises joint and turn
 accelerations (30): solving each frame alone flipped the head and elbows between equal answers.
 Stance (--stance still, default; the user's rule, 7 and 9 Dec): the person stands straight and still. One pelvis
-place and heading for the clip, feet on the floor, legs, spine, neck, head and collarbones at rest, no bone
-learnt; only shoulders, elbows and wrists move. The build stops if any other joint moves. Where the arms cannot
-reach a hand from there, the gap is written, the body does not lean. The head camera still follows the real
-head, so its view leaves the human's own head and hair out. The paragraphs below on the head, neck and torso
+place and heading for the clip, legs, spine, neck and head at rest, no bone learnt; only the arms move:
+collarbones (--collarbones move, the user, 9 Dec), shoulders, elbows, wrists. The build stops if any other joint
+moves. Height: feet on the floor where stage 1.6 found one, else the head just under the head camera's highest
+point. Of the body solve's joints only the elbows are targets (--body_targets elbows): its head and spine are a
+leaning person's. Where the arms cannot reach a hand from there, the gap is written, the body does not lean.
+The head camera still follows the real head, so its view leaves the human's own head and hair out.
+Arm limits (--joint_limits on, the user, 9 Dec), built into the solve as bounded parameters and written into the
+model: collarbone at most 30 deg from rest (ball joint with a range), elbow a hinge 0 to 150 deg plus a forearm
+turn of at most 90 deg each way (two hinge joints with ranges), upper arm turn about itself at most 90 deg each
+way; the upper arm's direction against the chest is held by a weight (45 deg across, 40 deg behind). The build
+stops if a built-in limit is passed. All ranges [est].
+Body boxes (body_boxes, the user, 9 Dec): one box per body part from the skin's own bounds, written into the
+model (geom group 4) and used in the solve (--arm_clear): the arm's centre line and the hand stay out of them.
+Playback is kinematic, so the boxes act through the solve, not through contact. The paragraphs below on the head, neck and torso
 describe --stance loose and free.
 The head turns with the head camera (a constant mount turn learnt per clip) and the neck turns at most
 about 70 degrees against the upper spine; past that the torso turns.
@@ -250,7 +260,9 @@ def human_rest(S, L_clip, offsets=None, fitted=None):
                 fitted=(betas, v, Jx), offsets=np.array([Jm[i] - Jm[SMPL_PARENTS[i]] if i else np.zeros(3) for i in range(22)]))
 
 
-def human_xml(Hm):
+def human_xml(Hm, elbow_axes=None, boxes=()):
+    """elbow_axes (left, right: hinge axis, forearm axis): the elbow is a hinge pair with ranges instead of a ball, and the
+    collarbone's ball gets its range. boxes (body_boxes): drawn in group 4, off by default."""
     J = Hm["J"]
     kids = {j: [c for c in range(22) if SMPL_PARENTS[c] == j] for j in range(22)}
     out = []
@@ -259,7 +271,20 @@ def human_xml(Hm):
         ind = "  " * depth
         pos = J[j] if j == 0 else J[j] - J[SMPL_PARENTS[j]]
         out.append('%s<body name="%s" pos="%s">' % (ind, SMPL_NAMES[j], f(pos)))
-        out.append(('%s  <freejoint name="human_root"/>' % ind) if j == 0 else ('%s  <joint name="%s" type="ball"/>' % (ind, SMPL_NAMES[j])))
+        if j == 0:
+            out.append('%s  <freejoint name="human_root"/>' % ind)
+        elif elbow_axes is not None and j in (18, 19):         # bend first, then the forearm's turn about itself
+            kx, ax = elbow_axes[j - 18]
+            out.append('%s  <joint name="%s_flex" type="hinge" axis="%s" range="0 %.4f"/>' % (ind, SMPL_NAMES[j], f(kx), ELBOW_FLEX_MAX))
+            out.append('%s  <joint name="%s_twist" type="hinge" axis="%s" range="%.4f %.4f"/>' % (ind, SMPL_NAMES[j], f(ax), -ELBOW_TWIST_MAX, ELBOW_TWIST_MAX))
+        elif elbow_axes is not None and j in (13, 14):
+            out.append('%s  <joint name="%s" type="ball" range="0 %.4f"/>' % (ind, SMPL_NAMES[j], COLLAR_MAX))
+        else:
+            out.append('%s  <joint name="%s" type="ball"/>' % (ind, SMPL_NAMES[j]))
+        for name, bj, c, h in boxes:
+            if bj == j:
+                out.append('%s  <geom name="box_%s" type="box" pos="%s" size="%s" %s group="4" rgba="0.9 0.35 0.2 0.45" density="0"/>'
+                           % (ind, name, f(c - J[j]), f(h), contact_attr("body")))
         for c in kids[j]:
             out.append('%s  <geom name="%s_bone" type="capsule" fromto="0 0 0 %s" size="%.3f" %s group="3" rgba="0.5 0.6 0.8 0.4" density="1000"/>'
                        % (ind, SMPL_NAMES[c], f(J[c] - J[j]), BONE_RADIUS[SMPL_NAMES[c]], contact_attr("body")))
@@ -409,6 +434,75 @@ JOINT_LIMITS = [((18, 19), np.radians(150), np.radians(90)),   # elbows: bend, a
                 ((13, 14), np.radians(30), None)]               # collarbones
 
 
+# Arm limits, hard (9 Dec, the user: "there should be elbow and shoulder joint limits that prevent unrealistic movements").
+# Each is a bounded parameter in the IK, not a weighted term, so no weight can trade it against reach. [est: typical adult ranges]
+HEAD_CAM_ABOVE_JOINT = 0.10          # a head-worn camera above SMPL's head joint (about ear height), m [est]
+COLLAR_MAX = np.radians(30)          # collarbone, whole turn from rest
+ELBOW_FLEX_MAX = np.radians(150)     # elbow: a hinge, 0 (straight) to 150 deg, bending towards the front of the body
+ELBOW_TWIST_MAX = np.radians(90)     # forearm turn about its own length, each way
+SHOULDER_TWIST_MAX = np.radians(90)  # upper arm turn about its own length, each way
+# upper arm direction against the chest (weighted, 1000: a region, not a single angle): at most 45 deg across the body's
+# midline side and 40 deg behind the shoulders' plane. [est]
+ARM_ACROSS = float(np.sin(np.radians(45)))
+ARM_BEHIND = float(np.sin(np.radians(40)))
+# how far the arm's centre line stays from each body box, m: points at 50 and 75% of the upper arm, the elbow, 33 and 67% of
+# the forearm, the wrist. Less than the arm's own radius, because the boxes are the skin's outer bounds. [est]
+ARM_POINTS = ((0.5, 0.0, 0.03), (0.75, 0.0, 0.03), (1.0, 0.0, 0.03), (1.0, 0.33, 0.03), (1.0, 0.67, 0.03), (1.0, 1.0, 0.025))
+
+
+def body_boxes(Hm):
+    """Boxes around the body's parts in the rest pose (the user, 9 Dec: "there should be clear bounding boxes on the body cuz
+    the arm is intersecting with the body"): each is the 2nd to 98th percentile bounds of the skin vertices one bone group
+    owns. Returned as (name, joint the box rides on, centre in rest coordinates, half sizes)."""
+    v, W, J = Hm["v"], Hm["W"], Hm["J"]
+    own = W.argmax(1)
+    sh = min(abs(J[16, 0] - J[9, 0]), abs(J[17, 0] - J[9, 0]))
+    groups = [("hips", 0, own == 0), ("belly", 3, (own == 3) | (own == 6)),
+              ("chest", 9, ((own == 9) | (own == 13) | (own == 14)) & (np.abs(v[:, 0] - J[9, 0]) < sh - 0.02)),
+              ("head", 15, (own == 12) | (own == 15)), ("L_thigh", 1, own == 1), ("R_thigh", 2, own == 2),
+              ("L_shin", 4, own == 4), ("R_shin", 5, own == 5)]
+    out = []
+    for name, j, m_ in groups:
+        if m_.sum() < 20:
+            continue
+        lo, hi = np.percentile(v[m_], [2, 98], 0)
+        out.append((name, j, (lo + hi) / 2, (hi - lo) / 2))
+    return out
+
+
+def _skew(k):
+    z = torch.zeros_like(k[..., 0])
+    return torch.stack([torch.stack([z, -k[..., 2], k[..., 1]], -1), torch.stack([k[..., 2], z, -k[..., 0]], -1),
+                        torch.stack([-k[..., 1], k[..., 0], z], -1)], -2)
+
+
+def _about(axis, ang):
+    """Turns by angles ang (...,) about one unit axis (3,) -> (..., 3, 3)."""
+    K = _skew(axis)
+    return torch.eye(3, dtype=ang.dtype) + torch.sin(ang)[..., None, None] * K + (1 - torch.cos(ang))[..., None, None] * (K @ K)
+
+
+def _bounded_turn(v, max_ang):
+    """Any turn of at most max_ang: axis v / |v|, angle max_ang * tanh(|v|). (..., 3) -> (..., 3, 3)."""
+    n = torch.sqrt((v ** 2).sum(-1) + 1e-12)
+    K = _skew(v / n[..., None])
+    ang = max_ang * torch.tanh(n)
+    return torch.eye(3, dtype=v.dtype) + torch.sin(ang)[..., None, None] * K + (1 - torch.cos(ang))[..., None, None] * (K @ K)
+
+
+def _swing(a, d):
+    """Smallest turns taking the unit axis a (3,) to unit directions d (..., 3)."""
+    K = _skew(torch.linalg.cross(a.expand_as(d), d))
+    c = (a * d).sum(-1).clamp_min(-1 + 1e-6)
+    return torch.eye(3, dtype=d.dtype) + K + (K @ K) / (1 + c)[..., None, None]
+
+
+def _box_sdf(p, c, h):
+    """Signed distance of points p (..., 3) to a box (centre c, half sizes h): negative inside."""
+    q = (p - c).abs() - h
+    return torch.sqrt((torch.relu(q) ** 2).sum(-1) + 1e-12) + torch.clamp(q.max(dim=-1).values, max=0.0)
+
+
 def _angle(R):
     return torch.acos(torch.clamp((R.diagonal(dim1=-2, dim2=-1).sum(-1) - 1) / 2, -1 + 1e-6, 1 - 1e-6))
 
@@ -428,7 +522,8 @@ def _twist(R, a):
 
 
 def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print, w_wrist=1000.0, w_turn=10.0, w_smooth=0.0,
-             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0, w_front=1000.0, w_stand=0.0, leg_trust=1.0, still=False, wrist_w=None, move=None, bend=True, pelvis_z=None):
+             lr=0.01, learn=LEARN_OFFSETS, w_off=1.0, method="adam", R_cam=None, w_head=10.0, w_neck=100.0, w_limits=100.0, w_yaw=0.0, w_front=1000.0, w_stand=0.0, leg_trust=1.0, still=False, wrist_w=None, move=None, bend=True, pelvis_z=None,
+             limits=True, boxes=(), hand_pts=None, w_clear=0.0, elbows_only=False, hand_share=1.0):
     """All frames at once. Returns root position (T,3), joint rotations (T,22,3,3) (0 = root, world),
     world joint positions (T,22,3), world joint rotations, and the bone offsets (22,3) after learning.
 
@@ -439,7 +534,14 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     still=True: the person stands still. One pelvis position and one heading for the whole clip, the pelvis
     upright, the legs straight (rest pose). Only the joints in `move` turn from frame to frame; every other
     joint stays at rest for the whole clip (bend=True: the three spine joints take one bend each for the clip
-    instead). pelvis_z: the pelvis height, fixed (feet on a known floor); None = found here."""
+    instead). pelvis_z: the pelvis height, fixed (feet on a known floor); None = found here.
+
+    limits=True: collarbones, shoulders and elbows are bounded parameters (see COLLAR_MAX and on): the collarbone any turn up
+    to its cap, the shoulder a free direction for the upper arm plus a capped turn about it, the elbow a hinge angle plus a
+    capped forearm turn. boxes (from body_boxes) with w_clear > 0: the arm's centre line and the hand points hand_pts
+    (T, n, 3; fixed, so they push the body's place and heading) stay out of the body's boxes.
+    elbows_only=True: of the body solve's joints only the elbows are targets.
+    Also returns a dict of what the arms ended up doing (angles in radians, clearances in m)."""
     T = len(targets)
     tg = targets.copy()
     good = np.where(valid)[0]
@@ -460,6 +562,11 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     Rhw_t = torch.as_tensor(Rhw, dtype=dt) if Rhw is not None else None
     Rc_t = torch.as_tensor(R_cam, dtype=dt) if R_cam is not None else None
     yaw_off = torch.zeros((), dtype=dt, requires_grad=True)
+    loc_s = np.stack([x6[..., :3], x6[..., 3:], np.cross(x6[..., :3], x6[..., 3:])], -1)
+    Gs = [loc_s[:, 0]]                                             # the swing start's turns in the world
+    for i in range(1, 22):
+        Gs.append(Gs[SMPL_PARENTS[i]] @ loc_s[:, i])
+    torso0 = Gs[9]
     if still:
         # SMPL axes (x left, y up, z forward) to world (z up) for a body facing +x, then turned by `yaw` about z
         Rbase = torch.tensor([[0.0, 0, 1], [1, 0, 0], [0, 1, 0]], dtype=dt)
@@ -470,10 +577,8 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         sp6 = torch.tensor([[1.0, 0, 0, 0, 1.0, 0]] * 3, dtype=dt, requires_grad=bend)   # spine1, 2, 3: one bend each
         # the first moving joint of each chain starts at the turn the swing start gave it in the world, under the still body
         R0 = Rotation.from_rotvec([0, 0, y0]).as_matrix() @ Rbase.numpy()
-        loc = np.stack([x6[..., :3], x6[..., 3:], np.cross(x6[..., :3], x6[..., 3:])], -1)
-        G = [loc[:, 0]]
-        for i in range(1, 22):
-            G.append(G[SMPL_PARENTS[i]] @ loc[:, i])
+        G = Gs
+        torso0 = np.broadcast_to(R0, (T, 3, 3))
         for i in move:
             if SMPL_PARENTS[i] not in move:
                 li = R0.T @ G[i]
@@ -484,9 +589,31 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         pr = torch.tensor(tg[:, 0], dtype=dt, requires_grad=True)
         extra = []
     p6 = torch.tensor(x6, dtype=dt, requires_grad=True)
+    ARMS = ((13, 16, 18, 20), (14, 17, 19, 21))                    # collarbone, shoulder, elbow, wrist; left then right
+    zf = torch.tensor([0.0, 0.0, 1.0], dtype=dt)                   # SMPL forward
+    a_up = [off0[e] / off0[e].norm() for _, _, e, _ in ARMS]       # the upper arm at rest, in the shoulder's own axes
+    a_fo = [off0[w_] / off0[w_].norm() for _, _, _, w_ in ARMS]    # the forearm at rest, in the elbow's own axes
+    k_el = [torch.linalg.cross(a_, zf) / torch.linalg.cross(a_, zf).norm() for a_ in a_fo]   # hinge: a positive turn bends the forearm forward
+    d0, f0 = [], []
+    for k, (_, s_j, e_j, _) in enumerate(ARMS):
+        up_w = Gs[s_j] @ a_up[k].numpy(); fo_w = Gs[e_j] @ a_fo[k].numpy()
+        d0.append(np.einsum("tji,tj->ti", torso0, up_w))                                  # upper arm, in the torso's axes
+        f0.append(np.clip(np.arccos(np.clip((up_w * fo_w).sum(-1), -1, 1)), np.radians(5), ELBOW_FLEX_MAX - np.radians(5)))
+    col_v = torch.zeros(T, 2, 3, dtype=dt, requires_grad=limits)
+    sh_d = torch.tensor(np.stack(d0, 1), dtype=dt, requires_grad=limits)
+    sh_tw = torch.zeros(T, 2, dtype=dt, requires_grad=limits)
+    f0 = np.stack(f0, 1) / ELBOW_FLEX_MAX
+    el_u = torch.tensor(np.log(f0 / (1 - f0)), dtype=dt, requires_grad=limits)
+    el_tw = torch.zeros(T, 2, dtype=dt, requires_grad=limits)
+    arm_params = [col_v, sh_d, sh_tw, el_u, el_tw] if limits else []
+    box_t = [(j, torch.as_tensor(c, dtype=dt), torch.as_tensor(h, dtype=dt)) for _, j, c, h in boxes]
+    Jm_t = torch.as_tensor(Jm, dtype=dt)
+    hp_t = torch.as_tensor(hand_pts, dtype=dt) if hand_pts is not None else None
     LEGS = [1, 2, 4, 5, 7, 8, 10, 11]
     w = torch.ones(22, dtype=dt); w[15] = 10; w[12] = 5; w[18] = w[19] = 2; w[20] = w[21] = 0
     w[[4, 5, 7, 8, 10, 11]] = leg_trust                      # knees, ankles, feet: the body solve guesses legs from a head camera
+    if elbows_only:                                          # a straight, still body: the body solve's head, spine and hips are a leaning
+        w[:] = 0; w[18] = w[19] = 2                          # person's and would pull it over the table, into its own hands. Elbows only.
     vm = torch.as_tensor(valid, dtype=dt)[:, None]
     ww = torch.as_tensor(np.ones((T, 2)) if wrist_w is None else wrist_w, dtype=dt)   # per frame, per hand
     eye = torch.eye(3, dtype=dt)
@@ -497,9 +624,21 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         raw = off0 + lmask * doff                                  # learnt bones: direction only, length kept
         return torch.where(lmask > 0, raw / raw.norm(dim=-1, keepdim=True).clamp_min(1e-9) * len0, off0)
 
+    def arm_angles():
+        return ELBOW_FLEX_MAX * torch.sigmoid(el_u), ELBOW_TWIST_MAX * torch.tanh(el_tw), SHOULDER_TWIST_MAX * torch.tanh(sh_tw)
+
     def fk():
         off = offsets()
         R = rot6d(p6)
+        if limits:
+            flex, etw, stw = arm_angles()
+            over = {}
+            for k, (c_j, s_j, e_j, _) in enumerate(ARMS):
+                over[c_j] = _bounded_turn(col_v[:, k], COLLAR_MAX)
+                dn = sh_d[:, k] / torch.sqrt((sh_d[:, k] ** 2).sum(-1, keepdim=True) + 1e-12)
+                over[s_j] = _swing(a_up[k], dn) @ _about(a_up[k], stw[:, k])
+                over[e_j] = _about(k_el[k], flex[:, k]) @ _about(a_fo[k], etw[:, k])
+            R = torch.stack([over[i] if i in over else R[:, i] for i in range(22)], 1)
         if still:
             c, s_ = torch.cos(yaw), torch.sin(yaw)
             z, o = torch.zeros((), dtype=dt), torch.ones((), dtype=dt)
@@ -522,6 +661,36 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
             p = SMPL_PARENTS[i]
             GR.append(GR[p] @ R[:, i]); Gt.append(Gt[p] + (GR[p] @ off[i][:, None])[..., 0])
         return R, torch.stack(GR, 1), torch.stack(Gt, 1)
+
+    def in_box(P, GR, Gt, j, c, h):
+        """Signed distance of world points P (T, n, 3) to the box riding on joint j."""
+        return _box_sdf(torch.einsum("tji,tnj->tni", GR[:, j], P - Gt[:, j][:, None]) + Jm_t[j], c, h)
+
+    def arm_points(Gt):
+        P = []
+        for _, s_j, e_j, w_j in ARMS:
+            for u, f_, _ in ARM_POINTS:
+                P.append(Gt[:, s_j] + u * (Gt[:, e_j] - Gt[:, s_j]) + f_ * (Gt[:, w_j] - Gt[:, e_j]))
+        return torch.stack(P, 1)                                   # (T, 12, 3): left arm's six, then the right's
+
+    arm_r = torch.tensor([r_ for _ in ARMS for _, _, r_ in ARM_POINTS], dtype=dt)
+
+    def clearance(GR, Gt):
+        """Least signed distance to any body box: arm points (T, 12), hand points (T, n) or None."""
+        if not box_t:
+            return None, None
+        P = arm_points(Gt)
+        ca = torch.stack([in_box(P, GR, Gt, j, c, h) for j, c, h in box_t], -1).min(-1).values
+        ch = torch.stack([in_box(hp_t, GR, Gt, j, c, h) for j, c, h in box_t], -1).min(-1).values if hp_t is not None else None
+        return ca, ch
+
+    def arm_dir(GR):
+        """Upper arm direction in the chest's axes, (T, 2, 2): how far out to its own side, how far forward."""
+        o = []
+        for k, (_, s_j, _, _) in enumerate(ARMS):
+            d = torch.einsum("tji,tj->ti", GR[:, 9], GR[:, s_j] @ a_up[k])
+            o.append(torch.stack([d[:, 0] * (1.0 if k == 0 else -1.0), d[:, 2]], -1))
+        return torch.stack(o, 1)
 
     def objective():
         R, GR, Gt = fk()
@@ -574,6 +743,14 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         for k, (sh_j, wr_j) in enumerate(((16, 20), (17, 21))):
             ahead = ((hw[:, k] - Gt[:, sh_j]) * fwd).sum(-1)
             e_lim = e_lim + w_front * (torch.relu(HAND_FRONT - ahead) ** 2).sum() / T
+        if limits:
+            ad = arm_dir(GR)
+            e_lim = e_lim + 1000.0 * ((torch.relu(-ARM_ACROSS - ad[..., 0]) ** 2).sum() + (torch.relu(-ARM_BEHIND - ad[..., 1]) ** 2).sum()) / T
+        if w_clear > 0 and box_t:
+            ca, ch = clearance(GR, Gt)
+            e_lim = e_lim + w_clear * (torch.relu(arm_r - ca) ** 2).sum() / T
+            if ch is not None:
+                e_lim = e_lim + hand_share * w_clear * (torch.relu(-ch) ** 2).sum() / T
         return e_body + e_wr + e_rot + e_smooth + e_reg + e_off + e_head + e_neck + e_lim, (e_body, e_wr, e_rot)
 
     def show(it):
@@ -582,7 +759,7 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         log("  ik %4d  loss %.6f  body %.6f  wrist %.6f  wrist turn %.6f" % (it, loss.item(), eb.item(), ew.item(), er.item()))
 
     if method == "lbfgs":
-        opt = torch.optim.LBFGS([p6, pr, doff, hoff6, yaw_off] + extra, lr=1, max_iter=iters, history_size=50, tolerance_grad=1e-10,
+        opt = torch.optim.LBFGS([p6, pr, doff, hoff6, yaw_off] + extra + arm_params, lr=1, max_iter=iters, history_size=50, tolerance_grad=1e-10,
                                 tolerance_change=1e-14, line_search_fn="strong_wolfe")
 
         def closure():
@@ -594,7 +771,7 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
         opt.step(closure)
         show(opt.state[opt._params[0]]["n_iter"])
     else:
-        opt = torch.optim.Adam([p6, pr, doff, hoff6, yaw_off] + extra, lr=lr)
+        opt = torch.optim.Adam([p6, pr, doff, hoff6, yaw_off] + extra + arm_params, lr=lr)
         sched = torch.optim.lr_scheduler.MultiStepLR(opt, [int(iters * 0.6), int(iters * 0.85)], 0.3)
         for it in range(iters):
             loss, _ = objective()
@@ -604,7 +781,25 @@ def solve_ik(Jm, targets, valid, hand_wrist, R_wrist_want, iters=2000, log=print
     with torch.no_grad():
         R, GR, Gt = fk()
         off = offsets().numpy()
-    return Gt[:, 0].numpy().copy(), R.numpy(), Gt.numpy(), GR.numpy(), off
+        info = {}
+        for k, (c_j, s_j, e_j, _) in enumerate(ARMS):               # read back off the turns themselves, whatever made them
+            b = R[:, e_j] @ a_fo[k]
+            side = torch.linalg.cross(k_el[k], a_fo[k])
+            info.setdefault("elbow_flex", []).append(torch.atan2((b * side).sum(-1), (b * a_fo[k]).sum(-1)))
+            info.setdefault("elbow_off_hinge", []).append(torch.asin(torch.clamp((b * k_el[k]).sum(-1), -1, 1)))
+            info.setdefault("elbow_twist", []).append(_twist(R[:, e_j], a_fo[k]))
+            info.setdefault("shoulder_twist", []).append(_twist(R[:, s_j], a_up[k]))
+            info.setdefault("collar", []).append(_angle(R[:, c_j]))
+        info = {k_: torch.stack(v_, 1).numpy() for k_, v_ in info.items()}
+        info["arm_dir"] = arm_dir(GR).numpy()
+        ca, ch = clearance(GR, Gt)
+        info["arm_clear"] = ca.numpy() if ca is not None else None
+        info["hand_clear"] = ch.numpy() if ch is not None else None
+        if limits:
+            flex, etw, _ = arm_angles()
+            info["elbow_flex"], info["elbow_twist"] = flex.numpy(), etw.numpy()     # the hinge angles, exactly as solved
+        info["elbow_axes"] = [(k_el[k].numpy(), a_fo[k].numpy()) for k in range(2)]
+    return Gt[:, 0].numpy().copy(), R.numpy(), Gt.numpy(), GR.numpy(), off, info
 
 
 # ---------------------------------------------------------------- smoothing over time
@@ -955,12 +1150,24 @@ def main():
     ap.add_argument("--ik_smooth", type=float, default=30.0, help="weight on joint and turn accelerations inside the IK (Proposed)")
     ap.add_argument("--stance", choices=["still", "loose", "free"], default="still",
                     help="still (the user's rule: whole-body motion cannot be told from a head camera): the person stands straight and still, one "
-                         "pelvis place and heading for the clip, legs, spine, neck, head and collarbones at rest; only shoulders, elbows and "
-                         "wrists move. loose: as it was before 9 Dec, one spine bend for the clip, neck, head and collarbones move every frame, "
+                         "pelvis place and heading for the clip, legs, spine, neck and head at rest; only the arms move: collarbones "
+                         "(--collarbones), shoulders, elbows and wrists. loose: as it was before 9 Dec, one spine bend for the clip, neck, head and collarbones move every frame, "
                          "six bones learnt. free: every joint every frame")
     ap.add_argument("--lean", choices=["none", "clip"], default="none",
                     help="with --stance still: none = the spine at rest (straight); clip = one spine bend held for the whole clip")
-    ap.add_argument("--collarbones", choices=["rest", "move"], default="rest", help="with --stance still: whether the collarbones move with the arms")
+    ap.add_argument("--collarbones", choices=["rest", "move"], default="move",
+                    help="with --stance still: whether the collarbones move with the arms (move: the user, 9 Dec; at most 30 deg from rest)")
+    ap.add_argument("--joint_limits", choices=["on", "off"], default="on",
+                    help="on: collarbone, shoulder and elbow limits built into the solve and written into the model (the user, 9 Dec). off: as before, to compare")
+    ap.add_argument("--hand_clear", type=float, default=1.0,
+                    help="share of --arm_clear given to keeping the hands themselves out of the body's boxes. The hands cannot move, so this "
+                         "only moves where the body stands, and it trades against the arms reaching the hands (rack clip: at 0.1 the right "
+                         "arm's shortfall goes 130 to 114 mm at the 90th percentile and the left hand is inside the belly box on 205 seen frames, not 85)")
+    ap.add_argument("--body_targets", choices=["elbows", "all"], default="elbows",
+                    help="with --stance still: which of the body solve's joints the still body is pulled to. elbows: only the elbows, so the body "
+                         "stands where its hands are in front of it; all: head, spine and hips too (a leaning person's), as before 9 Dec")
+    ap.add_argument("--arm_clear", type=float, default=5000.0,
+                    help="weight keeping the arms and hands out of the body's boxes (the user, 9 Dec: the arm was intersecting the body); 0 = off, still measured")
     ap.add_argument("--leave_out", default="", help="object ids left out of the scene, comma separated")
     ap.add_argument("--orbit", type=float, default=0.0, help="degrees the outside camera circles over the clip; 0 = it stays put, so a still body shows as still")
     ap.add_argument("--leg_trust", type=float, default=0.1, help="weight of the body solve's knees, ankles and feet in the IK")
@@ -980,6 +1187,7 @@ def main():
     ap.add_argument("--video", action="store_true")
     ap.add_argument("--video_size", nargs=2, type=int, default=[640, 362])
     a = ap.parse_args()
+    torch.set_num_threads(min(8, torch.get_num_threads()))       # small tensors: more threads only fight each other (and anyone else on the box)
     R_ = a.run.rstrip("/")
     out = a.out or R_ + "/sim"
     os.makedirs(out + "/assets", exist_ok=True)
@@ -1069,12 +1277,29 @@ def main():
     strict = a.stance == "still"
     MOVE = (((13, 14) if a.collarbones == "move" else ()) + ARM_JOINTS) if strict else tuple(range(12, 22))
     # a still person stands on the floor where stage 1.6 found it: the pelvis as high above it as in the rest pose
-    pelvis_z = -abs(fb) + float(Hm["J"][0, 1] - Hm["sole"]) if strict and np.isfinite(fb) else None
-    root_p, Rloc, Gt, GR, off = solve_ik(Hm["J"], Jb, bvalid, hand_wrist, R_want, iters=a.iters, w_smooth=a.ik_smooth, R_cam=Tcam[:, :3, :3],
+    # No floor found: a person standing straight has the head as high as the head camera ever gets (leaning only lowers
+    # it), so the head joint goes HEAD_CAM_ABOVE_JOINT under the camera's 95th percentile height. Left to the solver, the
+    # body sank until the table was at chest height, because low shoulders reach further across it.
+    pelvis_z, pelvis_how = None, "found by the IK"
+    if strict and np.isfinite(fb):
+        pelvis_z, pelvis_how = -abs(fb) + float(Hm["J"][0, 1] - Hm["sole"]), "feet on the stage 1.6 floor"
+    elif strict:
+        cam_top = float(np.percentile(Tcam[:, 2, 3], 95))
+        pelvis_z = cam_top - HEAD_CAM_ABOVE_JOINT - float(Hm["J"][15, 1] - Hm["J"][0, 1])
+        pelvis_how = "head joint %.2f m under the head camera's 95th percentile height (%.2f m above the table)" % (HEAD_CAM_ABOVE_JOINT, cam_top)
+    print("  pelvis height: %s" % pelvis_how)
+    boxes = body_boxes(Hm)
+    hand_pts = np.concatenate([HJ[h][:, [0, 9, 12]] for h in range(2)], 1)     # each hand's wrist, middle knuckle and middle tip: where it is drawn
+    root_p, Rloc, Gt, GR, off, arms = solve_ik(Hm["J"], Jb, bvalid, hand_wrist, R_want, iters=a.iters, w_smooth=a.ik_smooth, R_cam=Tcam[:, :3, :3],
                                          w_yaw=a.yaw_prior, w_stand=a.standing, leg_trust=a.leg_trust,
                                          still=a.stance != "free", move=MOVE, bend=not strict or a.lean == "clip", pelvis_z=pelvis_z,
                                          learn=() if strict else LEARN_OFFSETS,
-                                         wrist_w=np.where(src.T >= 2, 1.0, a.infilled_wrist_weight))
+                                         wrist_w=np.where(src.T >= 2, 1.0, a.infilled_wrist_weight),
+                                         limits=a.joint_limits == "on", boxes=boxes, hand_pts=hand_pts, w_clear=a.arm_clear,
+                                         elbows_only=strict and a.body_targets == "elbows", hand_share=a.hand_clear)
+    head_cam = np.linalg.norm(Gt[:, 15, :2] - Tcam[:, :3, 3][:, :2], axis=1)   # how far the still head stands from the real one, seen from above
+    report["head_to_camera_horizontal_mm_p50_max"] = [round(1000 * float(np.median(head_cam)), 0), round(1000 * float(head_cam.max()), 0)]
+    print("  the human's head stands %.0f mm (median), %.0f mm (most) from the head camera, seen from above" % tuple(report["head_to_camera_horizontal_mm_p50_max"]))
     if a.stance != "free":                                         # the rule, checked: nothing outside `move` turns or shifts over the clip
         held = [i for i in range(1, 22) if i not in MOVE]
         drift = max(float(np.abs(Rloc[:, held] - Rloc[:1, held]).max()), float(np.abs(root_p - root_p[:1]).max()), float(np.abs(Rloc[:, 0] - Rloc[:1, 0]).max()))
@@ -1084,7 +1309,51 @@ def main():
         lean = float(np.degrees(np.arccos(np.clip(GR[0, 9][2, 1], -1, 1))))        # upper spine's up axis against the vertical
         print("  stance %s: only %s move; %d other joints held for the clip, %d of them at rest" % (a.stance, ", ".join(SMPL_NAMES[i] for i in MOVE), len(held), len(rest)))
         report["stance"] = {"mode": a.stance, "moving_joints": [SMPL_NAMES[i] for i in MOVE], "held_at_rest": rest,
-                            "upper_spine_lean_deg": round(lean, 1), "pelvis_height": "feet on the stage 1.6 floor" if pelvis_z is not None else "found by the IK"}
+                            "upper_spine_lean_deg": round(lean, 1), "pelvis_height": pelvis_how}
+    # ---- what the arms did, against the limits and the body's boxes
+    deg = lambda x: np.round(np.degrees(x), 1).tolist()                              # noqa: E731
+    lim = {"mode": a.joint_limits,
+           "collarbone_deg_max_LR": deg(arms["collar"].max(0)), "collarbone_cap_deg": float(np.degrees(COLLAR_MAX)),
+           "elbow_bend_deg_min_max_LR": [deg(arms["elbow_flex"].min(0)), deg(arms["elbow_flex"].max(0))], "elbow_bend_range_deg": [0.0, float(np.degrees(ELBOW_FLEX_MAX))],
+           "elbow_off_its_hinge_deg_max_LR": deg(np.abs(arms["elbow_off_hinge"]).max(0)),
+           "forearm_twist_deg_max_LR": deg(np.abs(arms["elbow_twist"]).max(0)), "upper_arm_twist_deg_max_LR": deg(np.abs(arms["shoulder_twist"]).max(0)),
+           "twist_cap_deg": 90.0,
+           "frames_within_2deg_of_a_cap_LR": {"collarbone": (arms["collar"] > COLLAR_MAX - np.radians(2)).sum(0).tolist(),
+                                              "elbow_straight": (arms["elbow_flex"] < np.radians(2)).sum(0).tolist(),
+                                              "elbow_full_bend": (arms["elbow_flex"] > ELBOW_FLEX_MAX - np.radians(2)).sum(0).tolist(),
+                                              "forearm_twist": (np.abs(arms["elbow_twist"]) > ELBOW_TWIST_MAX - np.radians(2)).sum(0).tolist(),
+                                              "upper_arm_twist": (np.abs(arms["shoulder_twist"]) > SHOULDER_TWIST_MAX - np.radians(2)).sum(0).tolist()},
+           "upper_arm_frames_too_far_across_LR": (arms["arm_dir"][..., 0] < -ARM_ACROSS - 0.02).sum(0).tolist(),
+           "upper_arm_frames_too_far_behind_LR": (arms["arm_dir"][..., 1] < -ARM_BEHIND - 0.02).sum(0).tolist()}
+    report["joint_limits"] = lim
+    print("arm limits (%s): collarbones up to %s deg (cap %.0f); elbows bend %s to %s deg (0 to %.0f), off the hinge by up to %s deg; forearm twist up to %s, "
+          "upper arm twist up to %s deg (cap 90); upper arm too far across the body on %s frames, too far behind on %s (L, R)"
+          % (a.joint_limits, lim["collarbone_deg_max_LR"], np.degrees(COLLAR_MAX), lim["elbow_bend_deg_min_max_LR"][0], lim["elbow_bend_deg_min_max_LR"][1],
+             np.degrees(ELBOW_FLEX_MAX), lim["elbow_off_its_hinge_deg_max_LR"], lim["forearm_twist_deg_max_LR"], lim["upper_arm_twist_deg_max_LR"],
+             lim["upper_arm_frames_too_far_across_LR"], lim["upper_arm_frames_too_far_behind_LR"]))
+    print("  frames within 2 deg of a cap (L, R): %s" % lim["frames_within_2deg_of_a_cap_LR"])
+    if a.joint_limits == "on":                                   # built in, so any breach is a bug: stop
+        worst = max(float(arms["collar"].max() - COLLAR_MAX), float(-arms["elbow_flex"].min()), float(arms["elbow_flex"].max() - ELBOW_FLEX_MAX),
+                    float(np.abs(arms["elbow_off_hinge"]).max()), float(np.abs(arms["elbow_twist"]).max() - ELBOW_TWIST_MAX),
+                    float(np.abs(arms["shoulder_twist"]).max() - SHOULDER_TWIST_MAX))
+        if worst > np.radians(0.1):
+            sys.exit("joint limits: an arm joint is %.2f deg past a built-in limit" % np.degrees(worst))
+    ca, ch = arms["arm_clear"], arms["hand_clear"]
+    seg = ["upper arm", "upper arm", "elbow", "forearm", "forearm", "wrist"]
+    inside = ca < 0                                              # the arm's centre line inside a body box
+    clr = {"weight": a.arm_clear, "boxes": [{"name": n, "on": SMPL_NAMES[j], "size_m": np.round(2 * h, 3).tolist()} for n, j, _, h in boxes],
+           "frames_arm_centre_line_inside_body_LR": [int(inside[:, :6].any(1).sum()), int(inside[:, 6:].any(1).sum())],
+           "deepest_mm_LR": [round(-1000 * float(min(ca[:, :6].min(), 0)), 1), round(-1000 * float(min(ca[:, 6:].min(), 0)), 1)],
+           "worst_frame_LR": [int(ca[:, :6].min(1).argmin()), int(ca[:, 6:].min(1).argmin())],
+           "deepest_part_LR": [seg[int(ca[:, :6].min(0).argmin())], seg[int(ca[:, 6:].min(0).argmin())]],
+           "frames_hand_inside_body_LR": [int((ch[:, :3] < 0).any(1).sum()), int((ch[:, 3:] < 0).any(1).sum())],
+           "hand_deepest_mm_LR": [round(-1000 * float(min(ch[:, :3].min(), 0)), 1), round(-1000 * float(min(ch[:, 3:].min(), 0)), 1)]}
+    report["arm_clearance"] = clr
+    print("arms against the body's boxes (weight %g): centre line inside the body on %s frames (L, R), deepest %s mm at frames %s (%s); "
+          "hand inside the body on %s frames, deepest %s mm"
+          % (a.arm_clear, clr["frames_arm_centre_line_inside_body_LR"], clr["deepest_mm_LR"], clr["worst_frame_LR"], clr["deepest_part_LR"],
+             clr["frames_hand_inside_body_LR"], clr["hand_deepest_mm_LR"]))
+    elbow_axes = arms["elbow_axes"] if a.joint_limits == "on" else None
     moved = {SMPL_NAMES[i]: round(1000 * float(np.linalg.norm(off[i] - Hm["offsets"][i])), 1) for i in LEARN_OFFSETS}
     print("  %.0f s; fixed offsets moved from SMPL-X's (mm): %s" % (time.time() - t0, moved))
     Hm = human_rest(S, L_clip, offsets=off, fitted=Hm["fitted"])
@@ -1133,7 +1402,7 @@ def main():
     K = cg["cam_K"]; Wimg, Himg = meta["image_size"]
     fovy = float(np.degrees(2 * np.arctan(Himg / 2 / K[1, 1])))
     xml = out + "/scene.xml"
-    write_scene(xml, hands=hands, human=human_xml(Hm), objs=objs, table=(tlo, thi), floor_z=floor_z, cam_fovy=fovy, first=0)
+    write_scene(xml, hands=hands, human=human_xml(Hm, elbow_axes, boxes), objs=objs, table=(tlo, thi), floor_z=floor_z, cam_fovy=fovy, first=0)
     import mujoco
     m = mujoco.MjModel.from_xml_path(xml)
     d = mujoco.MjData(m)
@@ -1148,6 +1417,10 @@ def main():
     qpos[:, a0:a0 + 3] = root_p
     qpos[:, a0 + 3:a0 + 7] = quat_wxyz(Rloc[:, 0])
     for i in range(1, 22):
+        if elbow_axes is not None and i in (18, 19):               # the hinge pair takes the solved angles as they are
+            qpos[:, adr(SMPL_NAMES[i] + "_flex")] = arms["elbow_flex"][:, i - 18]
+            qpos[:, adr(SMPL_NAMES[i] + "_twist")] = arms["elbow_twist"][:, i - 18]
+            continue
         qpos[:, adr(SMPL_NAMES[i]):adr(SMPL_NAMES[i]) + 4] = quat_wxyz(Rloc[:, i])
     for h, side in enumerate(SIDES):
         pre = side.lower() + "h_"
@@ -1182,7 +1455,7 @@ def main():
             low[t] = min(z)
         floor_z = float(np.percentile(low, 5))
         floor_src = "under the human's lowest geometry, 5th percentile frame [est]"
-        write_scene(xml, hands=hands, human=human_xml(Hm), objs=objs, table=(tlo, thi), floor_z=floor_z, cam_fovy=fovy, first=0)
+        write_scene(xml, hands=hands, human=human_xml(Hm, elbow_axes, boxes), objs=objs, table=(tlo, thi), floor_z=floor_z, cam_fovy=fovy, first=0)
         m = mujoco.MjModel.from_xml_path(xml)
         d = mujoco.MjData(m)
         print("floor moved to z = %.3f (%s); table top %.2f m above it" % (floor_z, floor_src, -floor_z))
@@ -1199,6 +1472,7 @@ def main():
         gid_kind[gi] = ("hand" if b[:3] in ("lh_", "rh_") else "obj" if any(b == o["id"] for o in objs)
                         else "table" if b == "table" or m.geom(gi).name == "floor" else "body" if b in SMPL_NAMES else "other")
     mocap = m.body("head_cam").mocapid[0]
+    model_err = 0.0
     for t in range(T):
         d.qpos[:] = qpos[t]
         d.mocap_pos[mocap] = cam_pos[t]; d.mocap_quat[mocap] = cam_quat[t]
@@ -1211,6 +1485,7 @@ def main():
             gap[h, t] = np.linalg.norm(d.site(SMPL_NAMES[WRIST[h]] + "_site").xpos - d.body(pre + "wrist").xpos)
         for i in range(22):
             body_err[t, i] = np.linalg.norm(d.body(SMPL_NAMES[i]).xpos - Jb[t, i])
+            model_err = max(model_err, float(np.linalg.norm(d.body(SMPL_NAMES[i]).xpos - Gt[t, i])))
         for ci in range(d.ncon):
             con = d.contact[ci]
             k1, k2 = sorted([gid_kind[con.geom1], gid_kind[con.geom2]])
@@ -1223,6 +1498,10 @@ def main():
             if t == 0 and con.dist < -0.002:
                 nm = tuple(sorted([m.body(m.geom_bodyid[con.geom1]).name, m.body(m.geom_bodyid[con.geom2]).name]))
                 pen_pairs["%s / %s" % nm] = max(pen_pairs.get("%s / %s" % nm, 0), round(-1000 * con.dist, 1))
+    print("the model's human joints sit %.3f mm at most from the solver's" % (1000 * model_err))
+    if model_err > 1e-3:
+        sys.exit("the MuJoCo human does not reproduce the solver's joints (%.1f mm): the model's joints and the solve disagree" % (1000 * model_err))
+    report["model_against_solver_mm_max"] = round(1000 * model_err, 4)
     tips = [4, 8, 12, 16, 20]
     obs = src >= clipdata.OBSERVED_FROM
     rep_h = {}
@@ -1233,6 +1512,7 @@ def main():
             "human_wrist_gap_mm_observed_p50_p90_max": np.round(1000 * np.percentile(gap[h][obs[h]], [50, 90, 100]), 1).tolist() if obs[h].any() else None,
             "human_wrist_gap_mm_infilled_p50_p90_max": np.round(1000 * np.percentile(gap[h][~obs[h]], [50, 90, 100]), 1).tolist() if (~obs[h]).any() else None,
             "frames_gap_over_20mm": int((gap[h] > 0.02).sum()),
+            "observed_frames_gap_over_50mm": int((gap[h][obs[h]] > 0.05).sum()), "observed_frames_gap_over_100mm": int((gap[h][obs[h]] > 0.1).sum()),
             "wrist_step_mm_p50_p99_max": np.round(1000 * np.percentile(np.linalg.norm(np.diff(HJ[h][:, 0], axis=0), axis=1), [50, 99, 100]), 1).tolist(),
             "frames_wrist_faster_than_1_5_m_s": int((np.linalg.norm(np.diff(HJ[h][:, 0], axis=0), axis=1) * fps > 1.5).sum()),
         }

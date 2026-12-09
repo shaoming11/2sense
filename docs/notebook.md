@@ -4,6 +4,45 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-09 (evening): X-Ray rebuild. The sim's arms: collarbones move, hard joint limits, boxes around the body
+
+**The user**, after the fixed-body sim: "yes move them [the collarbones] and also there should be clear bounding boxes on the body cuz the arm is intersecting with the body. and there should be elbow and shoulder joint limits that prevent unrealistic movements. and include all of this in the main runner code so future runs include this as well."
+
+**Measured first, on the sim as committed that afternoon** (rack clip, OakInk2 scene_03 A007 847b, 1,031 frames) **[bench: 1 clip]**:
+- elbows bent from -179° to +178°, so backwards as often as forwards, and up to 80° off the hinge's plane;
+- the right upper arm twisted up to 179° about itself;
+- the arm's centre line was inside a body box on 595 frames (left) and 357 (right), up to 88 mm deep;
+- the left hand itself, which never moves, was inside a body box on 524 frames: the straight body had been stood where the hand is.
+
+The old limits were weighted terms at 100 against a wrist term at 1,000, so they lost. The collarbone "cap" of 30° had been passed by 25°.
+
+**Changed (`stage7_scene.py`), each of the user's three asks.**
+- **Collarbones move** (`--collarbones move`, now the default), at most 30° from rest.
+- **Joint limits** (`--joint_limits on`). Each limited joint is a bounded parameter in the solve, so no weight can trade it away: the collarbone any turn up to 30°; the elbow one hinge angle from 0° to 150° that bends the forearm forward, plus a forearm turn of at most 90° each way; the shoulder a free direction for the upper arm plus a turn about itself of at most 90° each way. The upper arm's direction against the chest (at most 45° across, 40° behind) is a weighted term at 1,000. The build stops if a built-in limit is passed. The model carries them too: the elbow is two hinge joints with ranges, the collarbone a ball joint with a range. Ranges are typical adult values **[est]**.
+- **Boxes around the body** (`body_boxes`, `--arm_clear 5000`). Eight boxes (hips, belly, chest, head, thighs, shins), each the 2nd to 98th percentile bounds of the skin one bone group owns. They are in the model (geom group 4) and in the solve: six points along each arm stay 25 to 30 mm clear, and the hand's wrist, middle knuckle and middle fingertip stay outside. The hand cannot move, so that last term moves where the body stands.
+- Two things the boxes forced. Of the body solve's joints only the elbows are targets now (`--body_targets elbows`): its head and spine belong to a leaning person and pulled the straight body over the table. And with no floor found, the head joint sits 0.10 m **[est]** under the head camera's 95th-percentile height; left free, the body sank until the table was at chest height.
+- `run_clip.py`'s `sim` step passes all of it as flags: `--stance still --collarbones move --joint_limits on --arm_clear 5000 --hand_clear 1 --body_targets elbows`.
+
+**After, through the runner** (`--only sim --force`, 31 steps done, 0 failed) **[bench: 1 clip]**:
+
+| | before | after |
+|---|---|---|
+| Elbow bend, lowest to highest | -179° to 178° | 0.4° to 146° |
+| Elbow off its hinge, most | 80° | 0.0° |
+| Upper arm twist, most | 179° | 88° |
+| Collarbone, most | at rest | 29.7° (cap 30°) |
+| Frames with the arm's centre line inside a body box (L / R) | 595 / 357 | 0 / 0 |
+| Seen frames with the hand inside a body box (L / R) | 338 / 14 (limits on, no boxes) | 85 / 4, at most 24 mm |
+| Wrist-to-hand gap, seen frames, p50 / p90 / max mm, left | 0.1 / 47 / 111 | 16 / 95 / 161 |
+| Same, right | 0.1 / 114 / 133 | 0.1 / 130 / 151 |
+| Seen frames with the gap over 50 mm (L / R) | not kept | 137 / 139 |
+
+The model's joints sit 0.013 mm at most from the solver's (the hinge pair reproduces the solve). The test pose (shoulders at rest, both elbows at 90°) points the forearms the way the face looks: `analysis/sim_views.py --pose_check`.
+
+**What it costs.** Reach got worse, not better. A straight body in one place cannot serve a hand held at the belly and a hand stretched across the table: the left hand is at the belly on frames 66 to 132 and 391 to 408, both hands reach far on 654 to 805. The arm stops short and the hand is drawn ahead of it, by more than 50 mm on about 135 seen frames per hand. Tried: giving the hands-out-of-body term a tenth of its weight. The right arm's p90 gap went 130 to 114 mm and the left hand went back inside the belly box on 205 seen frames, so it stays at full weight.
+
+**Limits.** One clip. Playback is kinematic: the boxes and ranges act through the solve; MuJoCo contact between arm and body is not switched on (the body's collision bits are unchanged, so neighbouring parts do not sit in permanent contact). The boxes are bounds of the skin, so a point 20 mm inside a box corner may still be outside the skin. Shoulder direction is weighted, not built in (0 frames past it on this clip). On this clip `obj_pose_final.npz`, which the runner's sim step now reads (the other session's new step), is a copy of `obj_pose_fit.npz`: that step has not been run here.
+
 ## 2026-12-09 (later): X-Ray rebuild. The sim's human held in one standing pose; only the arms move
 
 **The user**, on the rack clip's sim playback: "the human urdf looks corrupted. i told u many times to keep the human pose fixed, and only move the arms", then "INCLUDE IT IN THE RUNNER.PY TO FIX THE BODY", and "get rid of the black box in sim". The rule was first given on 7 Dec: "it should be standing straight ... only control the motion of the arms. assume human stands still."

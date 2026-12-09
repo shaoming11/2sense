@@ -345,13 +345,17 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "hands as MANO hands on a MuJoCo human fitted to the clip's body, the table, the objects at their fitted poses, and a head "
                   "camera; kinematic playback written as sim/playback.mp4 (source | the sim through the head camera | from outside). The body "
                   "is fixed (the user, 7 and 9 Dec: \"assume human stands still\", \"keep the human pose fixed, and only move the arms\"): "
-                  "--stance still, one standing pose for the clip, only shoulders, elbows and wrists move, and the sim step stops if any other "
-                  "joint moves. inputs.json \"sim_leave_out\": object ids kept out of the scene. SMPL-X: "
+                  "--stance still, one standing pose for the clip, only the arms move (collarbones, shoulders, elbows, wrists: --collarbones "
+                  "move), and the sim step stops if any other joint moves. Arm limits built in and written into the model (--joint_limits on: "
+                  "collarbone 30 deg, elbow a hinge 0 to 150 deg, forearm and upper arm twist 90 deg), and the arms and hands kept out of "
+                  "boxes around the body (--arm_clear 5000), all the user's, 9 Dec. inputs.json \"sim_leave_out\": object ids kept out of "
+                  "the scene. SMPL-X: "
                   "inputs.json \"smplx\", else %s" % os.path.join(XRAY_HOME, "licensed_local", "models", "smplx", "SMPLX_NEUTRAL.npz"),
              build=lambda: [[PY, os.path.join(PIPE, "fit_mano_joints.py"), "--clip", "clip_reach", "--params_clip", hcam, "--mano", mano, "--out", "clip_reach_mano"],
                             ["env", "MUJOCO_GL=egl", PY, os.path.join(PIPE, "stage7_scene.py"), ".", "--mano", mano,
                              "--smplx", str(inp.get("smplx") or os.path.join(XRAY_HOME, "licensed_local", "models", "smplx", "SMPLX_NEUTRAL.npz")),
-                             "--clip", "clip_reach_mano", "--out", "sim", "--video", "--stance", "still"]
+                             "--clip", "clip_reach_mano", "--out", "sim", "--video", "--stance", "still", "--collarbones", "move",
+                             "--joint_limits", "on", "--arm_clear", "5000", "--hand_clear", "1", "--body_targets", "elbows"]
                             + (["--leave_out", ",".join(inp["sim_leave_out"])] if inp.get("sim_leave_out") else [])]),
         Step("overlay", ["E view"], "cpu", ["overlay.mp4", "mesh_vs_mask.jpg"], needs=["clip_reach/clip.npz", "obj_pose_fit.npz", "obj_points_fit.npz", "obj_masks_glass_cut.npz"],
              keys=["mano_dir"],
