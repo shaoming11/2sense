@@ -37,6 +37,8 @@ The lean the solver picks when allowed one is 63° (42° with the collarbones): 
 
 **Run.** `run_clip.py --only sim --force` on the rack clip, `"sim_leave_out": ["found_3"]` (the black box, which that run had taken for clear glass): 31 steps done, 0 failed, 96 s. Nothing upstream was rerun.
 
+**Seen.** On frames 656 to 772 the right hand sits visibly ahead of its forearm (gap over 50 mm on 117 frames, over 100 mm on 88; worst 133 mm at frame 715); the left on 167 to 192 and 755 to 773 (45 frames over 50 mm). Whether the collarbones may move to close part of it is the user's call.
+
 **Limits.** One clip. The floor was not found on this clip, so the pelvis height is the solver's and the table top comes out 1.18 m above the floor **[est]**. The arms-out pose at the start and end of the clip is the dataset's calibration pose, not a fault. The writeup's top video (the ARCTIC box grab, 8 Dec, the other session's) was made with the loose stance and has not been redone.
 
 ## 2026-12-08 (late): X-Ray rebuild. The box grab replayed in MuJoCo; hands held to what a body can reach
