@@ -235,37 +235,63 @@ def fit_object(Tw0, pts, K, Tcw, field, outl, use, cov, zmask, cfg, log, s0=1.0,
     return Tw, s, fi, fc
 
 
-def carve_to_mask(Tw, s, pts, K, Tcw, Mo, HM, log, share=0.3, grow_px=3, max_frames=120, min_px=150):
+def _drawn(uv, ok, shape):
+    """The mesh's drawn outline, filled: its surface points splatted and closed."""
+    dr = np.zeros(shape, np.uint8); dr[uv[ok, 1], uv[ok, 0]] = 1
+    dr = cv2.morphologyEx(cv2.dilate(dr, np.ones((5, 5), np.uint8)), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    return cv2.erode(dr, np.ones((3, 3), np.uint8)) > 0
+
+
+def carve_to_mask(Tw, s, pts, K, Tcw, Mo, occ, log, share=0.3, grow_px=3, max_frames=120, min_px=150, min_iou=0.5):
     """The mesh matched to its mask by cutting (the user, 8 Dec: "the method was to match the mesh to the mask"). A mesh from
     one picture guesses the sides it did not see: on OakInk2 scene_04 A005 SAM 3D's mug was 182 x 139 x 97 mm for a true
     127 x 111 x 101, and its drawn outline covered 70% more picture than the mask whatever the pose. With the fitted poses
-    held, each surface point is drawn on up to --max_frames frames that have a mask; a point that lands outside the mask
-    (grown by --grow_px) on more than --share of the frames where it is in the picture and not under a hand is not the
-    object and is dropped. The points kept are repeated to the same count, so the file's layout does not change.
+    held, each surface point is drawn on up to --max_frames frames; a point that lands outside the mask (grown by
+    --grow_px) on more than --share of the frames where it is in the picture and not under an occluder (occ: hands,
+    arms, the other objects) is not the object and is dropped. The points kept are repeated to the same count, so the
+    file's layout does not change.
+    Only frames where the pose is already right vote: the drawn outline must overlap the mask by --min_iou. And the cut
+    is kept only if the overlap on those frames goes up. (Without these two, on OakInk2 scene_03 A007 847b the black box
+    lost points inside its own mask, overlap 0.70 to 0.60: on a third of the frames its mask was a strip behind a sleeve
+    or the pose was off, and every point voted "outside" there.)
     (One size factor per main axis was tried first and dropped: the mask holds the toothbrush on some frames and the fit
     stretched the mug 139 to 189 mm towards it.) -> the points, same shape as pts"""
     T = len(Tw); ts = [t for t in range(T) if Mo[t].sum() >= min_px and np.isfinite(Tw[t]).all()]
     if len(ts) < 10:
         return pts
     ts = [ts[i] for i in np.linspace(0, len(ts) - 1, min(len(ts), max_frames)).astype(int)]
-    H, W = Mo.shape[1:]; out = np.zeros(len(pts)); cnt = np.zeros(len(pts)); ker = np.ones((2 * grow_px + 1, 2 * grow_px + 1), np.uint8)
-    for t in ts:
-        Xc = (s * np.asarray(pts, float)) @ (Tcw[t, :3, :3] @ Tw[t, :3, :3]).T + Tcw[t, :3, :3] @ Tw[t, :3, 3] + Tcw[t, :3, 3]
-        uv = Xc @ np.asarray(K, float).T; z = uv[:, 2]; u = np.round(uv[:, 0] / np.maximum(z, 1e-6)).astype(int); v = np.round(uv[:, 1] / np.maximum(z, 1e-6)).astype(int)
-        ok = (z > 0.05) & (u >= 0) & (u < W) & (v >= 0) & (v < H)
-        m = cv2.dilate(Mo[t].astype(np.uint8), ker) > 0
-        hand = np.zeros((H, W), bool)
-        if HM is not None and t < HM.shape[1]:
-            hand = cv2.dilate(HM[:, t].any(0).astype(np.uint8), ker) > 0
-        k = np.where(ok)[0]; free = ~hand[v[k], u[k]]; k = k[free]
-        cnt[k] += 1; out[k] += ~m[v[k], u[k]]
-    vote = out / np.maximum(cnt, 1); keep = (vote <= share) | (cnt < 5)
-    if keep.sum() < 0.2 * len(pts):
-        log("  carve: only %d of %d points would be left; nothing cut (the pose is what is wrong)" % (keep.sum(), len(pts))); return pts
-    kept = np.asarray(pts, float)[keep]; e0 = np.sort(np.ptp(np.asarray(pts, float), 0))[::-1] * s; e1 = np.sort(np.ptp(kept, 0))[::-1] * s
-    log("  carve: %d of %d surface points fall outside the mask on over %d%% of %d frames and are cut; box %s mm -> %s mm" % (
-        (~keep).sum(), len(pts), round(100 * share), len(ts), np.round(e0 * 1000).astype(int).tolist(), np.round(e1 * 1000).astype(int).tolist()))
-    return kept[np.linspace(0, len(kept) - 1, len(pts)).astype(int)].astype(np.asarray(pts).dtype)
+    H, W = Mo.shape[1:]; ker = np.ones((2 * grow_px + 1, 2 * grow_px + 1), np.uint8); P0 = np.asarray(pts, float); Kf = np.asarray(K, float)
+
+    def draw(t, P):
+        Xc = (s * P) @ (Tcw[t, :3, :3] @ Tw[t, :3, :3]).T + Tcw[t, :3, :3] @ Tw[t, :3, 3] + Tcw[t, :3, 3]
+        uv = Xc @ Kf.T; z = uv[:, 2]; uv = np.round(uv[:, :2] / np.maximum(z, 1e-6)[:, None]).astype(int)
+        return uv, (z > 0.05) & (uv[:, 0] >= 0) & (uv[:, 0] < W) & (uv[:, 1] >= 0) & (uv[:, 1] < H)
+
+    def iou(t, P):
+        uv, ok = draw(t, P); free = ~occ[t] if occ is not None and t < len(occ) else np.ones((H, W), bool)
+        dr = _drawn(uv, ok, (H, W)); return (dr & Mo[t] & free).sum() / max(((dr | Mo[t]) & free).sum(), 1)
+
+    good = [t for t in ts if iou(t, P0) >= min_iou]
+    if len(good) < 10:
+        log("  carve: the drawn mesh overlaps its mask by %.2f or more on only %d of %d frames; nothing cut (the pose is what is wrong)" % (min_iou, len(good), len(ts))); return pts
+    out = np.zeros(len(P0)); cnt = np.zeros(len(P0))
+    for t in good:
+        uv, ok = draw(t, P0); m = cv2.dilate(Mo[t].astype(np.uint8), ker) > 0
+        hid = cv2.dilate(occ[t].astype(np.uint8), ker) > 0 if occ is not None and t < len(occ) else np.zeros((H, W), bool)
+        k = np.where(ok)[0]; k = k[~hid[uv[k, 1], uv[k, 0]]]
+        cnt[k] += 1; out[k] += ~m[uv[k, 1], uv[k, 0]]
+    keep = (out / np.maximum(cnt, 1) <= share) | (cnt < 5)
+    if keep.all():
+        return pts
+    if keep.sum() < 0.2 * len(P0):
+        log("  carve: only %d of %d points would be left; nothing cut" % (keep.sum(), len(P0))); return pts
+    kept = P0[keep]; a0 = float(np.median([iou(t, P0) for t in good])); a1 = float(np.median([iou(t, kept) for t in good]))
+    if a1 < a0 + 0.005:
+        log("  carve: cutting %d points would take the overlap %.2f -> %.2f on %d frames; nothing cut" % ((~keep).sum(), a0, a1, len(good))); return pts
+    e0 = np.sort(np.ptp(P0, 0))[::-1] * s; e1 = np.sort(np.ptp(kept, 0))[::-1] * s
+    log("  carve: %d of %d surface points fall outside the mask on over %d%% of %d frames and are cut; overlap %.2f -> %.2f; box %s mm -> %s mm" % (
+        (~keep).sum(), len(P0), round(100 * share), len(good), a0, a1, np.round(e0 * 1000).astype(int).tolist(), np.round(e1 * 1000).astype(int).tolist()))
+    return kept[np.linspace(0, len(kept) - 1, len(P0)).astype(int)].astype(np.asarray(pts).dtype)
 
 
 def object_depth(depth, Mo, HM, T):
@@ -389,12 +415,23 @@ def slide_to_table(Tw, s, pts, Twc, cfg, log):
     return Tn, s * km
 
 
+def _occluders(a):
+    """The hand masks, each joined with its arm's mask when --arm_masks is given (arm_masks.py --hand both): a sleeve or
+    a forearm across an object hides it as a hand does, and its edge on the object is a cut, not the object's outline."""
+    HM = np.load(a.hand_masks)["masks"]
+    if a.arm_masks and os.path.exists(a.arm_masks):
+        AM = np.load(a.arm_masks, allow_pickle=True)["masks"]
+        if AM.ndim == 4 and AM.shape[2:] == HM.shape[2:]:
+            n = min(HM.shape[1], AM.shape[1]); HM = HM.copy(); HM[:, :n] |= AM[:, :n]
+    return HM
+
+
 def run(a):
     if a.carve_rounds and not a.out_points:
         raise SystemExit("--carve_rounds changes the mesh's points: give --out_points")
     meta, c = clipdata.load(a.clip); Twc = c["cam_T_world_cam"]; Tcw = np.linalg.inv(Twc); T = len(Twc); K = c["cam_K"]; W, H = meta["image_size"]
     po = np.load(a.poses); N = po["T_cam_obj"].shape[0]; P = np.full((N, T, 4, 4), np.nan); n = min(T, po["T_cam_obj"].shape[1]); P[:, :n] = po["T_cam_obj"][:, :n]
-    pts = np.load(a.points, allow_pickle=True)["obj_points"]; mz = np.load(a.masks, allow_pickle=True); M = mz["masks"]; see = mz["see_through"] if "see_through" in mz.files else np.zeros(0, bool); HM = np.load(a.hand_masks)["masks"] if a.hand_masks and os.path.exists(a.hand_masks) else None
+    pts = np.load(a.points, allow_pickle=True)["obj_points"]; mz = np.load(a.masks, allow_pickle=True); M = mz["masks"]; see = mz["see_through"] if "see_through" in mz.files else np.zeros(0, bool); HM = _occluders(a) if a.hand_masks and os.path.exists(a.hand_masks) else None
     D = {"depth": np.load(a.depth)["depth"]} if a.depth and os.path.exists(a.depth) else None    # read once: an npz array is unpacked again on every access
     hand_J = clipdata.load(a.hands_clip)[1]["hand_joints"] if a.hands_clip else None
     cfg = dict(sigma_px=3.0, huber_px=10.0, sigma_step_m=a.sigma_step_m, sigma_turn_rad=a.sigma_turn, sigma_acc_m=0.002, sigma_logsize=a.sigma_logsize, sigma_rot_rad=1.0, sigma_depth_m=a.sigma_depth_m, iters=a.iters,
@@ -483,7 +520,13 @@ def run(a):
                 break
             Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg_o, sigma_logsize=0.03), print, scale[o] * f, Dobj=Dobj)
         for rnd in range(0 if glass else a.carve_rounds):       # the mesh cut to its mask, then the pose again with what is left
-            new_pts = carve_to_mask(Tw[o], scale[o], pts[o], K, Tcw, Mo, HM_in, print, a.carve_share)
+            occ = np.zeros_like(Mo)                             # what can hide this object: hands, arms, the other objects
+            if HM_in is not None:
+                n_h = min(T, HM_in.shape[1]); occ[:n_h] |= HM_in[:, :n_h].any(0)
+            for j_ in range(len(M)):
+                if j_ != o:
+                    occ |= M[j_][:T] & ~Mo
+            new_pts = carve_to_mask(Tw[o], scale[o], pts[o], K, Tcw, Mo, occ, print, a.carve_share)
             if new_pts is pts[o]:
                 break
             pts[o] = new_pts
@@ -552,6 +595,9 @@ if __name__ == "__main__":
     ap.add_argument("--out_points", default="", help="also write the surface points at the fitted size (and shape) here; the poses file then carries mesh_scale 1")
     ap.add_argument("--carve_rounds", type=int, default=0, help="after the fit, this many rounds of: cut the surface points that fall outside the mask (carve_to_mask), "
                     "then the pose fit again. Needs --out_points, since the points change")
+    ap.add_argument("--arm_masks", default="", help="arm_masks.py --hand both: the arms hide objects as the hands do. Off in the runner: on OakInk2 scene_03 A007 "
+                    "847b it left the rack 15 whole-object frames to size from instead of 37, the size went to 1.59 and the mesh's overlap with its mask "
+                    "0.70 to 0.49 [bench]")
     ap.add_argument("--carve_share", type=float, default=0.3, help="a point outside the mask on more than this share of frames is cut")
     ap.add_argument("--yaw_turns", type=int, default=4, help="with --one_turn and --support: how many turns about the vertical are tried for each resting face (4: quarter turns, "
                     "enough for a box; a mug's handle needs finer)")

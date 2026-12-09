@@ -111,11 +111,23 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 - the hand sizing, stage 5, the prior and the contact labels read those two files;
 - `overlay`: `overlay.mp4` (final hands as meshes, objects, labels) and `mesh_vs_mask.jpg`.
 
+**Then the user:** "Yes, both" (stop the cut removing points inside an object; wire the track cleaning).
+
+**The cut, guarded.** On the five-object clip the cut had removed points inside the black box's own mask (overlap 0.70 to 0.60). On a third of the voting frames the box's mask was a strip behind a sleeve or the pose was off, and there every point voted "outside". Now only frames where the drawn mesh already overlaps the mask by 0.5 vote, the hands and the other objects count as occluders, and a cut is kept only if the overlap on those frames goes up. The mug: unchanged (0.63, worst tenth 0.57). The box: the first cut kept (0.76 to 0.78), the second refused (0.77 to 0.76).
+
+**Track cleaning wired** (`clean_tracks`, before the mesh step). On scene_03 A007 847b it dropped the track that was the box on 35% of its frames and the tube on 59%, cut a place that was "already there" out of the tube's track, and re-seeded the other tracks from their own clean frames (overlap with the old tracks 0.93 to 0.99). The meshes and poses were then made again from the cleaned tracks.
+
+**A regression of mine, found by isolating it.** In the same run the rack's overlap fell 0.67 to 0.49, with three things changed at once (the pose tool rerun, the mesh remade, arms counted as occluders). The rack's fit alone, same poses, with and without the arms: 0.49 against 0.70. With the arms masked out only 15 frames showed the whole rack instead of 37, and the size from those went to 1.59. The arms are out of the runner; `--arm_masks` stays in the tool, off.
+
+**scene_03 A007 847b, final through the runner** [bench]: clothespin / rack / box / tube: overlap median 0.48 / 0.70 / 0.65 / 0.31, worst tenth 0.18 / 0.52 / 0.42 / 0.00; centre against truth 141 / 130 / 158 / 346 mm (before cleaning, the same four: 0.47 / 0.67 / 0.60 / 0.26 and 143 / 113 / 143 / 601). 25 steps, none failed.
+
+**Seen in passing, not fixed:** the body step (`run_body.sh`) works through every sequence in a shared folder, fails the runner's step if any other sequence fails, and skips a sequence that already has an output, so a rerun with new hands keeps the old body.
+
 **Asked for at some point and still not in the runner, with the reason:**
 - **Best of several meshes** (7 Dec): `run_meshes.py --n_views 5` exists, but choosing between views needs a pose run and a fit per view. Not wired; it is the likeliest fix for the misplaced handle.
 - **The bag and towel chain** (`free_space.py`, `arm_wrist.py`, `hidden_grasp.py`, 7 Dec): built on the HaWoR chain with its file names, overlaps `hand_steady.py` and `hand_reach.py`, and its test clips are the ones the user set aside on 8 Dec.
 - **`fuse_object.py`** (the object from all frames): never measured against the single-frame mesh.
-- **`clean_tracks.py`**, **`obj_shape_match.py`**: one clip each.
+- **`obj_shape_match.py`**: one clip.
 - **Stage 7 (MuJoCo)**: another session is working in `stage7_scene.py`.
 
 **Limits.** Two clips, one chain. Overlap 0.26 to 0.67 is still a poor match; the mesh from one picture is the weak link. The hands' scores through the new object chain (the lock and the contact labels now read different object poses) are not measured yet.

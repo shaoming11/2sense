@@ -186,6 +186,14 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                  ["sudo", "chown", "%d:%d" % (os.getuid(), os.getgid()), "depth_metric3d.npz"],
                  [PY, os.path.join(PIPE, "depth_rescale.py"), ".", "--clip", s6, "--tracks", "gravity_tracks.npz"]]),
         absent("left_right", ["2.5"], "not scored: HaWoR's own assignment is kept"),
+        Step("clean_tracks", ["4.2c"], "box: sam2 env", ["obj_masks_clean.npz"],
+             needs=["obj_masks_found.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", s6 + "/clip.npz", FRAMES],
+             note="the object tracks repaired before anything is meshed (clean_tracks.py; the user's 5 Dec faults, and 8 Dec on scene_03 A007: one "
+                  "track on the box, then the tube, then the flask): a track seeded on two objects is dropped, a place where the thing was "
+                  "already there is cut out, SAM 2 is run again from the track's own clean frame, and one pixel goes to one object. The number "
+                  "and order of tracks is kept; the mesh step reads obj_masks_clean.npz",
+             build=lambda: [[sam2, os.path.join(comp, "sam2", "clean_tracks.py"), clip, "--masks", "obj_masks_found.npz", "--hand_masks", "hand_masks_sam2.npz",
+                             "--depth", "depth_metric3d_rs.npz", "--clip", s6, "--out", "obj_masks_clean.npz"]]),
         Step("classify_objects", ["4.2b"], "cpu", ["object_classes.json"], needs=["obj_masks_found.npz", "depth_metric3d_rs.npz", s6 + "/clip.npz"],
              note="rigid or deformable (agreed with the user 7 Dec): inputs.json \"object_labels\" {track id: rigid | deformable | hinged} decides; an "
                   "unlabelled track is rigid. A deformable track (a towel, a bag) gets no mesh and no pose: it stays mask + depth and is written to "
@@ -193,9 +201,9 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "object_classes.json; discovery keeps large tracks (--keep_big) so a towel or bag can be labelled",
              build=lambda: [[PY, os.path.join(PIPE, "classify_objects.py"), ".", "--clip", s6]]),
         Step("mesh", ["4.3"], "box: sam3d env", ["objects_found.json", "obj_masks_meshed.npz", "obj_points.npz"],
-             needs=["obj_masks_found.npz", "depth_metric3d_rs.npz"],
-             note="SAM 3D Objects on one frame per object, sized by the rescaled depth",
-             build=lambda: [s3d + [os.path.join(comp, "sam3d", "run_meshes.py"), clip, "--masks", "obj_masks_found.npz", "--depth", "depth_metric3d_rs.npz"]]),
+             needs=["obj_masks_clean.npz", "depth_metric3d_rs.npz"],
+             note="SAM 3D Objects on one frame per object, sized by the rescaled depth; from the cleaned tracks, rigid tracks only",
+             build=lambda: [s3d + [os.path.join(comp, "sam3d", "run_meshes.py"), clip, "--masks", "obj_masks_clean.npz", "--depth", "depth_metric3d_rs.npz"]]),
         Step("obj_pose", ["4.4"], "box: megapose env", ["obj_pose_megapose_rgb.npz"], needs=[FRAMES, "obj_masks_meshed.npz", "objects_found.json"],
              keys=["K"], note="MegaPose colour only on every --pose-stride-th frame",
              build=lambda: [["env", mega_env, mega, os.path.join(comp, "megapose", "run_clip.py"), "--frames", FRAMES,
