@@ -527,8 +527,9 @@ To replay a clip in simulation, everything the pipeline estimated has to become 
 2. **Smooth.** Where a seen stretch meets a filled one, a hand can jump a long way in one frame. A smoother bridges those jumps before anything is built, so the simulated person doesn't teleport.
 3. **Hands.** Each MANO hand becomes a MuJoCo body with a joint at every finger joint, so the clip's finger angles drive it directly.
 4. **Human.** An SMPL-X body is sized to the clip and solved so its wrists land on the hands. The hands never move to meet the arms.
-5. **Objects.** Each rigid object becomes a box or a closed mesh with collision pieces.
-6. **Scene.** All of it is written out as one MuJoCo model plus a pose for every frame, and played back as video.
+5. **Rigid objects.** Each rigid object becomes a box or a closed mesh with collision pieces.
+6. **Deformable objects.** A towel or a bag has no mesh to turn into a body, so today it is left out of the scene. Not built yet.
+7. **Scene.** All of it is written out as one MuJoCo model plus a pose for every frame, and played back as video.
 
 <Figure wide caption={<><b>From estimates to a MuJoCo scene.</b> The steps match the parts below. Thumbnails and the playback strip are from one OakInk2 clip.</>}>
   <Retarget />
@@ -549,6 +550,12 @@ SMPL-X, with its shape fitted to the clip's bone lengths, moved by inverse kinem
 #### objects
 
 Objects become a box if their points lie on the smallest box around them, otherwise a closed mesh with convex pieces for collision.
+
+#### deformable objects
+
+A towel or a bag never gets a mesh or a pose (see [classify as rigid or deformable](#classify-as-rigid-or-deformable)), so there is nothing to hand MuJoCo as a body. Right now the scene simply omits them: on the towel clip the simulated hand would reach under nothing.
+
+What the pipeline does have for a deformable object is its mask and the depth surface under it on every frame, which is enough to know where it lies on the table and roughly how big it is. The plan is to build it in MuJoCo as cloth: a flat grid of connected points (a flex body) laid over that footprint, pinned to the hand wherever the contact labels say the hand holds it. That gives something a hand can lift, fold and reach under, without pretending to recover the cloth's true shape frame by frame. None of this is built, and it needs the physics tracker below to mean anything, because cloth only moves when something pushes it.
 
 <Todo kind="video">Sim playback of one of my own clips (the runs so far are on benchmark clips; my handheld clips have no head mount, so no body yet).</Todo>
 

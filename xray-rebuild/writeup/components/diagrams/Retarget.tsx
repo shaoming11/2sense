@@ -61,10 +61,10 @@ function Branch({ y, n, title, lines, src, alt }: { y: number; n: number; title:
 export default function Retarget() {
   return (
     <svg
-      viewBox="0 0 900 618"
+      viewBox="0 0 900 706"
       width="100%"
       role="img"
-      aria-label="Retargeting to simulation: the pipeline's hands, camera path, table and objects are put into one gravity-aligned world and smoothed; then the hands become MuJoCo hands, an SMPL-X human is fitted so its wrists meet them, and objects become boxes or meshes; together they make one MuJoCo scene with a pose per frame, played back as video. A physics tracker is the next step and is not built."
+      aria-label="Retargeting to simulation: the pipeline's hands, camera path, table and objects are put into one gravity-aligned world and smoothed; then the hands become MuJoCo hands, an SMPL-X human is fitted so its wrists meet them, and rigid objects become boxes or meshes; deformable objects (a towel, a bag) are not in the scene yet; together they make one MuJoCo scene with a pose per frame, played back as video. A physics tracker is the next step and is not built."
       fontFamily={F}
     >
       <defs>
@@ -120,8 +120,11 @@ export default function Retarget() {
         alt="the jar as a mesh in the simulated hand"
       />
 
+      {/* deformable objects: classified upstream, not in the sim yet */}
+      <Box x={390} y={400} w={327} h={70} n={6} title="deformable objects" lines={["a towel or a bag: mask + depth only, no mesh;", "left out of the scene. Cloth in sim: not built yet"]} dashed />
+
       {/* scene + next */}
-      <Box x={744} y={160} w={148} h={105} n={6} title="the scene" lines={["one MuJoCo model", "per clip + a pose", "for every frame"]} />
+      <Box x={744} y={160} w={148} h={105} n={7} title="the scene" lines={["one MuJoCo model", "per clip + a pose", "for every frame"]} />
       <Box x={744} y={40} w={148} h={88} title="physics tracker" lines={["next step: not", "built yet"]} dashed />
 
       {/* arrows */}
@@ -134,17 +137,18 @@ export default function Retarget() {
         <path d="M717,92 C732,92 728,200 740,200" />
         <path d="M717,212 H740" />
         <path d="M717,332 C732,332 728,226 740,226" />
-        <path d="M818,268 V408" />
+        <path d="M818,268 V496" />
       </g>
       <path d="M818,157 V132" stroke="var(--muted)" strokeWidth={1.4} fill="none" strokeDasharray="4 4" markerEnd="url(#rt-arrow)" />
+      <path d="M367,262 C380,262 376,435 386,435" stroke="var(--muted)" strokeWidth={1.4} fill="none" strokeDasharray="4 4" markerEnd="url(#rt-arrow)" />
 
       {/* playback strip */}
-      <text x={8} y={402} fontSize={13.5} fontWeight={600} fill="var(--ink)">
+      <text x={8} y={490} fontSize={13.5} fontWeight={600} fill="var(--ink)">
         playback
         <tspan fontWeight={400} fill="var(--muted)" fontSize={12}>{"  "}the source · the sim through the head camera · the sim from outside</tspan>
       </text>
-      <Thumb x={8} y={414} w={884} h={167} src="/media/sim/strip.jpg" alt="kinematic playback: the source frame, the sim through the head camera, the sim from outside" />
-      <text x={8} y={604} fontSize={12} fill="var(--muted)">
+      <Thumb x={8} y={502} w={884} h={167} src="/media/sim/strip.jpg" alt="kinematic playback: the source frame, the sim through the head camera, the sim from outside" />
+      <text x={8} y={692} fontSize={12} fill="var(--muted)">
         kinematic: the sim follows the poses rather than producing them. OakInk2 clip.
       </text>
     </svg>
