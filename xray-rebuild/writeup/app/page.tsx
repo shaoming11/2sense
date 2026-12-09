@@ -5,9 +5,9 @@ export default function Page() {
   return (
     <main className="page">
       <header className="hero">
-        <h1>motion capture that works under occlusion</h1>
+        <h1>Motion capture that works under occlusion</h1>
         <p className="dek">
-          i built a video pipeline that turns one egocentric camera into 3D hands, objects and a replay in simulation,
+          I built a video pipeline that turns one egocentric camera into 3D hands, objects and a replay in simulation,
           and keeps tracking the hands when they are hidden.
         </p>
         <div className="byline">

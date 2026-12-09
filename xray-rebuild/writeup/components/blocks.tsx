@@ -68,27 +68,58 @@ export function Callout({ label, children }: { label?: string; children: ReactNo
 export function IO({ input, output }: { input: string[]; output: string[] }) {
   return (
     <div className="io">
-      <div>
-        <span className="k">takes in</span>
+      <div className="io-card in">
+        <span className="k">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h8M7 4.5 10.5 8 7 11.5M13.5 3v10" /></svg>
+          takes in
+        </span>
         <ul>{input.map((x) => <li key={x}>{x}</li>)}</ul>
       </div>
-      <div>
-        <span className="k">gives back</span>
+      <span className="io-arrow" aria-hidden="true">
+        <svg viewBox="0 0 16 16"><path d="M3 8h10M9.5 4.5 13 8l-3.5 3.5" /></svg>
+      </span>
+      <div className="io-card out">
+        <span className="k">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M6 8h8M11 4.5 14.5 8 11 11.5" /></svg>
+          gives back
+        </span>
         <ul>{output.map((x) => <li key={x}>{x}</li>)}</ul>
       </div>
     </div>
   );
 }
 
-export function Stats({ items }: { items: [string, string][] }) {
+/**
+ * Headline numbers as small bar comparisons. Each item: the big value, what it is, and optionally two bars
+ * [name, number, text shown] drawn to the same scale: the first grey (before, or the thing compared against),
+ * the second in colour (after, or the result).
+ */
+type Bar = [name: string, value: number, text: string];
+export function Stats({ items }: { items: [string, string, [Bar, Bar]?][] }) {
   return (
     <div className="stats">
-      {items.map(([v, l]) => (
-        <div className="stat" key={l}>
-          <div className="v">{v}</div>
-          <div className="l">{l}</div>
-        </div>
-      ))}
+      {items.map(([v, l, bars]) => {
+        const max = bars ? Math.max(bars[0][1], bars[1][1]) : 1;
+        return (
+          <div className="stat" key={l}>
+            <div className="v">{v}</div>
+            <div className="l">{l}</div>
+            {bars ? (
+              <div className="bars">
+                {bars.map(([name, value, text], i) => (
+                  <div className={`bar-row ${i ? "b" : "a"}`} key={name}>
+                    <span className="name">{name}</span>
+                    <span className="track">
+                      <span className="fill" style={{ width: `${Math.max((value / max) * 100, 1.5)}%` }} />
+                    </span>
+                    <span className="num">{text}</span>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }
