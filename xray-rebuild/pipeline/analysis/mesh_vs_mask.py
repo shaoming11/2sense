@@ -1,6 +1,6 @@
 """Is each object's mesh matched to its mask? A sheet to look at and an overlap number. [bench when read against a clip]
 
-    python pipeline/analysis/mesh_vs_mask.py <run folder> <out.jpg> <poses.npz>[:<points.npz>] [...]
+    python pipeline/analysis/mesh_vs_mask.py <run folder> <out.jpg> [--masks=obj_masks_glass_cut.npz] <poses.npz>[:<points.npz>] [...]
 
 For every poses file (points default obj_points.npz; the mask fit's are obj_pose_fit.npz:obj_points_fit.npz) and every
 object: the mesh's surface points are drawn through the camera at that file's pose (times its mesh_scale), closed into
@@ -13,8 +13,10 @@ import json, os, sys
 import cv2, numpy as np
 
 d, out = sys.argv[1], sys.argv[2]
+MASKS = next((x.split("=", 1)[1] for x in sys.argv[3:] if x.startswith("--masks=")), "obj_masks_meshed.npz")   # one mask track per object, in the poses' order
+sys.argv = [x for x in sys.argv if not x.startswith("--masks=")]
 K = np.array(json.load(open(d + "/inputs.json"))["K"]); Km = np.array([[K[0], 0, K[2]], [0, K[1], K[3]], [0, 0, 1]])
-MM = np.load(d + "/obj_masks_meshed.npz")["masks"]; T = MM.shape[1]
+MM = np.load(d + "/" + MASKS, allow_pickle=True)["masks"]; T = MM.shape[1]
 HM = np.load(d + "/hand_masks_sam2.npz")["masks"].any(0) if os.path.exists(d + "/hand_masks_sam2.npz") else np.zeros(MM.shape[1:], bool)
 cap = cv2.VideoCapture(d + "/video.mp4"); frames = [int(x) for x in np.linspace(5, T - 6, 6)]; rows = []
 

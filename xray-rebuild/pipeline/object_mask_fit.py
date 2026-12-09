@@ -519,7 +519,16 @@ def run(a):
             if abs(np.log(f)) < 0.05 or rnd == a.size_rounds:
                 break
             Tw[o], scale[o], FI[o], FC[o] = fit_object(Tw0, pts[o], K, Tcw, field, outl, use, cov, zmask, dict(cfg_o, sigma_logsize=0.03), print, scale[o] * f, Dobj=Dobj)
-        for rnd in range(0 if glass else a.carve_rounds):       # the mesh cut to its mask, then the pose again with what is left
+        hinged = False
+        if a.carve_rounds and not glass:                       # a hinged object opens: its mask on an open frame is not its shut mesh's outline,
+            try:                                               # and a cut can close the gap obj_hinge.py finds the hinge by. Not cut.
+                import obj_hinge
+                hinged = obj_hinge.find_joint(np.asarray(pts[o], float)) is not None
+            except Exception as ex:                            # noqa: BLE001
+                print("  carve: hinge test failed (%s); the object is cut as a rigid one" % repr(ex)[:80])
+            if hinged:
+                print("  carve: a hinge is found in this mesh; not cut")
+        for rnd in range(0 if glass or hinged else a.carve_rounds):       # the mesh cut to its mask, then the pose again with what is left
             occ = np.zeros_like(Mo)                             # what can hide this object: hands, arms, the other objects
             if HM_in is not None:
                 n_h = min(T, HM_in.shape[1]); occ[:n_h] |= HM_in[:, :n_h].any(0)
@@ -546,17 +555,18 @@ def run(a):
                 Tm[:3, 3] = np.median(cen[t:e], 0) - Tm[:3, :3] @ (scale[o] * pts[o].mean(0)); Tw[o, t:e] = Tm
             t = e
     Pc = np.einsum("tij,otjk->otik", Tcw, Tw)
-    # With --out_points the fitted size (and shape) live in that points file and mesh_scale is written as 1, so pose @ point
-    # draws the fitted mesh for every reader, whether or not it applies mesh_scale (stage5_fill.py, prior_fill.py and
-    # contact_labels.py do not; render_chain.py does). Without it, the size is mesh_scale and the points file is untouched.
+    # One convention for every reader, the one the object tools were built on (obj_rest_pose.py, obj_see_through.py, obj_hinge.py,
+    # render_chain.py, stage7_scene.py): a point is drawn as pose @ (mesh_scale * point). --out_points holds the points after the
+    # cut, at the mesh's own size. (9 Dec: a first version baked the size into the points and wrote mesh_scale 1; obj_hinge.py then
+    # looked for the clamp's hinge in a mesh 0.87 of its size and no longer found the gap between the jaws.)
     np.savez_compressed(a.out, T_cam_obj=Pc, T_world_obj=Tw, held=held, obj_ids=po["obj_ids"], registered=np.isfinite(P).all((2, 3)),
-                        mesh_scale=np.ones(N) if a.out_points else scale, fit_size=scale,
+                        mesh_scale=scale, fit_size=scale,
                         vis_px=po["vis_px"] if "vis_px" in po.files else np.zeros((N, T)), fit_inside_px=FI, fit_cover_px=FC)
     print("wrote %s; size factors %s" % (a.out, np.round(scale, 3).tolist()))
     if a.out_points:
         pz = np.load(a.points, allow_pickle=True)
-        np.savez_compressed(a.out_points, **{k: (np.asarray(pts, float) * scale[:, None, None] if k == "obj_points" else pz[k]) for k in pz.files})
-        print("wrote %s: obj_points at the fitted size and shape (the points to use with %s)" % (a.out_points, a.out))
+        np.savez_compressed(a.out_points, **{k: (np.asarray(pts, float) if k == "obj_points" else pz[k]) for k in pz.files})
+        print("wrote %s: obj_points after the cut, at the mesh's own size (draw with %s's mesh_scale)" % (a.out_points, a.out))
     if a.gt:
         import json
         gt = np.load(a.gt + "/gt.npz"); og = np.load(a.gt + "/obj_gt.npz", allow_pickle=True); pr = np.load(a.gt + "/obj_prompts.npz"); G = gt["cam_T_cam_world"]; n = min(T, len(G))
@@ -592,7 +602,7 @@ if __name__ == "__main__":
     ap.add_argument("--size_rounds", type=int, default=2, help="after the fit, how many times to re-measure the drawn mesh against its mask on whole-object frames, resize and fit again with the size held there")
     ap.add_argument("--depth_points", action="store_true", help="with --depth: the visible drawn points at the depth map's reading, in place of the centre-only depth term")
     ap.add_argument("--sigma_surface_m", type=float, default=0.025, help="depth map error on objects (sweep 2 scene_01 O001 6713 container: 10th to 90th pct -34 to +18 mm against the true surface)")
-    ap.add_argument("--out_points", default="", help="also write the surface points at the fitted size (and shape) here; the poses file then carries mesh_scale 1")
+    ap.add_argument("--out_points", default="", help="also write the surface points as the cut left them (the mesh's own size; mesh_scale still applies)")
     ap.add_argument("--carve_rounds", type=int, default=0, help="after the fit, this many rounds of: cut the surface points that fall outside the mask (carve_to_mask), "
                     "then the pose fit again. Needs --out_points, since the points change")
     ap.add_argument("--arm_masks", default="", help="arm_masks.py --hand both: the arms hide objects as the hands do. Off in the runner: on OakInk2 scene_03 A007 "

@@ -79,6 +79,34 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-09: X-Ray rebuild. The 5 and 6 Dec object fixes back in the runner; the sim step; a hand turned by a backwards axis
+
+**The user**, on the rack clip (OakInk2 scene_03 A007 847b) as the runner drew it: "What happened to the fixes I made like way before on this rack thing ... there's literally like a component for like pinching on the test tube and stuff and you just got rid of it? ... you still have to include the old shit." Then: "also u run the full pipeline? action + contact label and retarget in sim", and on frame 793: "can we get rid of this one part ... just the hand path here its kinda weird ... dont rerun the whole pipeline just fix this one part ... then i think it should be updated in sim as well. then add it to the writeup".
+
+**What had happened.** Nothing was deleted. The clear-tube steps, the clamp's hinge, the rest poses and the shape match were built on this clip on 5 and 6 Dec, run by hand, marked Proposed, and never put in `run_clip.py`. The run shown on 8 Dec used none of them, and an audit that night filed three of them as "no user request found".
+
+**The 6 Dec chain, recovered** from that day's logs and files (`scratch/chain/sweep3/scene_03__A007_847bac76`, `objfix3.sh`) and wired into the runner in the same order: `clean_tracks` and one cleaned track per meshed object (`obj_masks_align.py`) → `mask_fit_first` (fit, then `obj_rest_pose.py`) → `see_through` (`reseed_see_through.py`, `clean_tracks.py --reseed 0`, `obj_see_through.py --mode frames`) → `shape_match` → `mask_fit` (with the cut) → `obj_rest_drop` → `obj_glass_hinge` (`obj_see_through.py`, `obj_hinge.py`). Then `sim` (`stage7_scene.py --video`) and `overlay`.
+
+**Four things of mine that broke it on the way** [bench, the rack clip]:
+- **Meshing from the cleaned tracks.** The clamp was meshed from frame 920 instead of 138 and that mesh has no gap between its jaws: "no wedge-shaped gap ... left rigid". The mesh step reads the tracks as found again.
+- **The size baked into the points.** My fit wrote the points at the fitted size with mesh_scale 1. `obj_hinge.py` looks for the hinge in the mesh as given, and at 0.87 of its size no longer found it. One convention again: pose @ (mesh_scale × point).
+- **Shaky poses for "carried about".** The see-through test only looks at objects whose fitted centre travels. Fed the pose estimator's smoothed track, the rack (0.93) and the box (0.96) were taken for glass. It now gets the first pass's rest poses, as on 6 Dec, and the pose step takes the answer from the frames step (`--flags`). On the runner's own first pass the box still travelled 0.57 m against a 0.3 m limit; the limit is 1.0 m in the runner (the clamp and tube travel 2.2 to 7.7 m). **That fix is not yet rerun on this clip: in the output below the box is still handled as glass (overlap 0.43).**
+- **Cutting a hinged object.** A clamp's mask on an open frame is not its shut mesh's outline. An object with a hinge in its mesh is not cut.
+
+**Result, through the runner** [bench, one clip, centre against truth]: tube 84 mm (346 the night before; 93 on 6 Dec), upright in the rack on frames 0 to 150 and 746 to 1030; clamp 132 mm, drawn open on 336 to 348 at up to 14.5° (truth 15 to 18°; 6 Dec: 332 to 349); rack 147 mm, overlap 0.79; `--min_open 6` (the tool's 8 left it shut on the hand-run, where 6 frames survived its run rule).
+
+**The sim step** needed MuJoCo, CoACD, scikit-image, fast_simplification and rtree in the box's stage6 environment (found one crash at a time; the list is the Mac's stage7 environment), and `stage7_scene.py` now leaves out an object dropped upstream. 93 s for 1,031 frames.
+
+**The hand at frame 793.** Traced stage by stage: Dyn-HaMR alone turns 4° to 14° over 782 to 795; after `hand_steady.py` the left hand is turned 151° and its wrist jumps 100 px a frame. The forearm axis there pointed from hand to elbow and the step followed it.
+- **Cause fixed:** an axis more than 90° (`--max_turn_deg`) from where the hand itself points in the picture is not used on that frame. On this clip: left-hand frames turned over 60° from Dyn-HaMR 28 to 0. 3 ARCTIC clips: scores identical (it fires on one frame each on s01 and s05).
+- **This clip patched without a rerun:** `hand_unflip.py` takes Dyn-HaMR's hand on the frames where the final hand is over 60° from it (left 220 to 224 and 785 to 793, right 622), shifted by the offset between the two clips on the good frames either side. Left wrist over 782 to 796: 285, 191, 307, 384, 315 px to 290, 297, 294, 297, 311. Then only `sim` and `overlay` were rerun.
+
+**Not done.** The object steps are not rerun on this clip with the 1.0 m limit. The hands are not re-scored against truth through the new object chain on any clip. The body step still skips a sequence that already has an output.
+
+**Principle.** Before replacing a stage, list what the old one did for the clips you still care about and carry it over. The swap to a new chain silently dropped six fixes that only existed as hand-run steps.
+
+---
+
 ## 2026-12-08 (late night): X-Ray rebuild. The object mesh matched to its mask in every run
 
 **The user**, on the full-pipeline video of OakInk2 scene_04 A005: "the object mesh is still fried." Then "ur not using the method i outlined", "the method was to match the mesh to the mask", "also fix it to make sure future runners always call it!!!", "show me the mesh vs mask when its done", and "wire everything ive mentioned in this entire chat and all the deicions in the pipeline so next time the runer runs it runs everything".

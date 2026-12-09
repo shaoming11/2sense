@@ -143,6 +143,9 @@ def run(clip_in, poses, points, params, clip_out):
     T = hw.shape[1]
     To = pad_poses(np.load(poses)["T_cam_obj"], T)
     pts = np.load(points, allow_pickle=True)["obj_points"]
+    zs = np.load(poses, allow_pickle=True)                     # a point is drawn as pose @ (mesh_scale * point): the mask fit's size
+    if "mesh_scale" in zs.files:
+        pts = np.stack([np.asarray(pts[i], float) * float(zs["mesh_scale"][i]) if i < len(zs["mesh_scale"]) else np.asarray(pts[i], float) for i in range(len(pts))])
     with open(params) as f:
         p = json.load(f)
     deps = departures(hw, seen, To, pts)

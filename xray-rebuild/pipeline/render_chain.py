@@ -44,7 +44,8 @@ if pf and len(pts):
     if "joint_angle" in zp.files:                             # hinged objects: which points are the lever, the hinge line, the angle per frame
         from obj_hinge import bend
         JA = zp["joint_angle"]; jpart = zp["joint_part"][:, ::8]; jpt = zp["joint_point"] * zp["mesh_scale"][:, None]; jax = zp["joint_axis"]
-M = np.load(R + "/obj_masks_meshed.npz")["masks"] if os.path.exists(R + "/obj_masks_meshed.npz") else None
+MF = next((f for f in ("obj_masks_glass_cut.npz", "obj_masks_meshed.npz") if os.path.exists(R + "/" + f)), "")   # the cleaned, re-seeded tracks when the run has them
+M = np.load(R + "/" + MF, allow_pickle=True)["masks"] if MF else None
 con = np.load(R + "/" + a.contacts)["contact"].any(2) if os.path.exists(R + "/" + a.contacts) else None
 body = np.load(R + "/body_tied.npz")["joints"] if os.path.exists(R + "/body_tied.npz") else None
 placed = np.load(R + "/clip_s6b/hands_from_boxes.npz")["placed"] if os.path.exists(R + "/clip_s6b/hands_from_boxes.npz") else np.zeros((2, T), bool)

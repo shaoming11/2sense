@@ -42,6 +42,9 @@ XRAY_HOME = os.path.expanduser(os.environ.get("XRAY_HOME", "~/xray"))
 SCRATCH = os.path.join(XRAY_HOME, "scratch")
 PY = os.environ.get("XRAY_PY", sys.executable)
 PARAMS = os.path.join(PIPE, "params", "stage5_oakink2.json")
+CARRIED_M = "1.0"  # an object whose fitted centre travels this far over the clip is carried about (the see-through steps test only those).
+#                    The tools' own 0.3 m was set on a fit where the resting box travelled 0.00 m; on the Dyn-HaMR chain's first fit it
+#                    travels 0.23 to 0.57 m between rest stretches and was taken for glass. The carried clamp and tube travel 2.2 to 7.7 m
 
 FRAMES = "video/extracted_images"          # where HaWoR's demo writes the frames
 
@@ -186,14 +189,6 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                  ["sudo", "chown", "%d:%d" % (os.getuid(), os.getgid()), "depth_metric3d.npz"],
                  [PY, os.path.join(PIPE, "depth_rescale.py"), ".", "--clip", s6, "--tracks", "gravity_tracks.npz"]]),
         absent("left_right", ["2.5"], "not scored: HaWoR's own assignment is kept"),
-        Step("clean_tracks", ["4.2c"], "box: sam2 env", ["obj_masks_clean.npz"],
-             needs=["obj_masks_found.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", s6 + "/clip.npz", FRAMES],
-             note="the object tracks repaired before anything is meshed (clean_tracks.py; the user's 5 Dec faults, and 8 Dec on scene_03 A007: one "
-                  "track on the box, then the tube, then the flask): a track seeded on two objects is dropped, a place where the thing was "
-                  "already there is cut out, SAM 2 is run again from the track's own clean frame, and one pixel goes to one object. The number "
-                  "and order of tracks is kept; the mesh step reads obj_masks_clean.npz",
-             build=lambda: [[sam2, os.path.join(comp, "sam2", "clean_tracks.py"), clip, "--masks", "obj_masks_found.npz", "--hand_masks", "hand_masks_sam2.npz",
-                             "--depth", "depth_metric3d_rs.npz", "--clip", s6, "--out", "obj_masks_clean.npz"]]),
         Step("classify_objects", ["4.2b"], "cpu", ["object_classes.json"], needs=["obj_masks_found.npz", "depth_metric3d_rs.npz", s6 + "/clip.npz"],
              note="rigid or deformable (agreed with the user 7 Dec): inputs.json \"object_labels\" {track id: rigid | deformable | hinged} decides; an "
                   "unlabelled track is rigid. A deformable track (a towel, a bag) gets no mesh and no pose: it stays mask + depth and is written to "
@@ -201,9 +196,10 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "object_classes.json; discovery keeps large tracks (--keep_big) so a towel or bag can be labelled",
              build=lambda: [[PY, os.path.join(PIPE, "classify_objects.py"), ".", "--clip", s6]]),
         Step("mesh", ["4.3"], "box: sam3d env", ["objects_found.json", "obj_masks_meshed.npz", "obj_points.npz"],
-             needs=["obj_masks_clean.npz", "depth_metric3d_rs.npz"],
-             note="SAM 3D Objects on one frame per object, sized by the rescaled depth; from the cleaned tracks, rigid tracks only",
-             build=lambda: [s3d + [os.path.join(comp, "sam3d", "run_meshes.py"), clip, "--masks", "obj_masks_clean.npz", "--depth", "depth_metric3d_rs.npz"]]),
+             needs=["obj_masks_found.npz", "depth_metric3d_rs.npz"],
+             note="SAM 3D Objects on one frame per object, sized by the rescaled depth; rigid tracks only. From the tracks as found, not the cleaned ones: "
+                  "meshed from the cleaned tracks the clamp of scene_03 A007 came from another frame and had no gap between its jaws for the hinge (9 Dec)",
+             build=lambda: [s3d + [os.path.join(comp, "sam3d", "run_meshes.py"), clip, "--masks", "obj_masks_found.npz", "--depth", "depth_metric3d_rs.npz"]]),
         Step("obj_pose", ["4.4"], "box: megapose env", ["obj_pose_megapose_rgb.npz"], needs=[FRAMES, "obj_masks_meshed.npz", "objects_found.json"],
              keys=["K"], note="MegaPose colour only on every --pose-stride-th frame",
              build=lambda: [["env", mega_env, mega, os.path.join(comp, "megapose", "run_clip.py"), "--frames", FRAMES,
@@ -214,32 +210,78 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
                   "The contact push on the hands (6.5) is computed but not applied: it made hands worse on the first full pass",
              build=lambda: [[PY, os.path.join(PIPE, "stage6_objects.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz",
                              "--meshes", "objects_found.json", "--out_poses", "obj_pose_s6.npz", "--out_clip", "clip_s6_objects"]]),
-        Step("mask_fit", ["6.6"], "cpu (torch)", ["obj_pose_fit_all.npz", "obj_points_fit.npz"],
-             needs=[s6 + "/clip.npz", "obj_pose_megapose_rgb.npz", "obj_points.npz", "obj_masks_meshed.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", "gravity_tracks.npz"],
-             note="the user's rule (7 and 8 Dec: \"the method was to match the mesh to the mask\"). One solve per object over the clip "
-                  "(object_mask_fit.py): its size and path are fitted to its SAM 2 mask, pixels under a hand left out, nothing below the table; "
-                  "then twice: the surface points that fall outside the mask on over 30% of frames are cut and the pose is fitted again. "
-                  "ALWAYS run: every later step (the hand sizing, stage 5, the prior, contact labels, the overlay) reads obj_pose_fit.npz and "
-                  "obj_points_fit.npz, never the pose estimator's own track. OakInk2 scene_04 A005: the mesh's outline against its mask, worst "
-                  "tenth of frames 0.37 to 0.58 (median 0.66 to 0.64); the mesh no longer leaves the mug for the hand",
+        Step("clean_tracks", ["4.2c"], "box: sam2 env", ["obj_masks_objs.npz"],
+             needs=["obj_masks_found.npz", "obj_masks_meshed.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", s6 + "/clip.npz", FRAMES],
+             note="the object tracks repaired for the fits (clean_tracks.py; the user's 5 Dec faults, and 8 Dec on scene_03 A007: one track on "
+                  "the box, then the tube, then the flask): a track seeded on two objects is emptied, a place where the thing was already "
+                  "there is cut out, SAM 2 is run again from the track's own clean frame, one pixel goes to one object. Then one cleaned "
+                  "track per meshed object, in the poses' order (obj_masks_align.py): obj_masks_objs.npz",
+             build=lambda: [[sam2, os.path.join(comp, "sam2", "clean_tracks.py"), clip, "--masks", "obj_masks_found.npz", "--hand_masks", "hand_masks_sam2.npz",
+                             "--depth", "depth_metric3d_rs.npz", "--clip", s6, "--out", "obj_masks_clean.npz"],
+                            [PY, os.path.join(PIPE, "obj_masks_align.py"), ".", "--out", "obj_masks_objs.npz"]]),
+        Step("mask_fit_first", ["6.6"], "cpu (torch)", ["obj_pose_rest1.npz"],
+             needs=[s6 + "/clip.npz", "obj_pose_megapose_rgb.npz", "obj_points.npz", "obj_masks_objs.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", "gravity_tracks.npz"],
+             note="first pass (the user's 5 and 6 Dec chain): each mesh fitted to its mask over the clip (object_mask_fit.py), then an object that "
+                  "did not move gets one pose (obj_rest_pose.py). These steady poses tell the next steps which objects are carried about",
              build=lambda: [[PY, os.path.join(PIPE, "object_mask_fit.py"), "--clip", s6, "--poses", "obj_pose_megapose_rgb.npz", "--points", "obj_points.npz",
-                             "--masks", "obj_masks_meshed.npz", "--out", "obj_pose_fit_all.npz", "--out_points", "obj_points_fit.npz",
+                             "--masks", "obj_masks_objs.npz", "--out", "obj_pose_fit1.npz", "--hand_masks", "hand_masks_sam2.npz",
+                             "--depth", "depth_metric3d_rs.npz", "--support", "gravity_tracks.npz", "--follow_hands", "--hands_clip", s6],
+                            [PY, os.path.join(PIPE, "obj_rest_pose.py"), "--clip", s6, "--poses", "obj_pose_fit1.npz", "--points", "obj_points.npz",
+                             "--masks", "obj_masks_objs.npz", "--hand_masks", "hand_masks_sam2.npz", "--out", "obj_pose_rest1.npz"]]),
+        Step("see_through", ["6.6c"], "box: sam2 env, then cpu", ["obj_masks_glass_cut.npz", "obj_masks_glass_free.npz", "obj_points_glass.npz"],
+             needs=["obj_pose_rest1.npz", "obj_masks_objs.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", "gravity_tracks.npz", FRAMES],
+             note="clear glass (the user's 6 Dec fixes, built on the test tube of scene_03 A007): an object that is carried about and that the depth "
+                  "map reads straight through is followed again by SAM 2 from its first sighting (reseed_see_through.py), look-alikes are cut "
+                  "from the new track (clean_tracks.py --reseed 0), the frames where it stands in a holder are blanked for the fits and its "
+                  "mesh is squeezed to the width its masks show (obj_see_through.py --mode frames). Nothing changes for a clip with no such object",
+             build=lambda: [[sam2, os.path.join(comp, "sam2", "reseed_see_through.py"), clip, clip, "--poses", "obj_pose_rest1.npz", "--masks", "obj_masks_objs.npz",
+                             "--min_path", CARRIED_M, "--out", "obj_masks_glass.npz"],
+                            [sam2, os.path.join(comp, "sam2", "clean_tracks.py"), clip, "--masks", "obj_masks_glass.npz", "--hand_masks", "hand_masks_sam2.npz",
+                             "--depth", "depth_metric3d_rs.npz", "--clip", s6, "--reseed", "0", "--out", "obj_masks_glass_cut.npz"],
+                            [PY, os.path.join(PIPE, "obj_see_through.py"), "--mode", "frames", "--clip", s6, "--poses", "obj_pose_rest1.npz", "--points", "obj_points.npz",
+                             "--masks", "obj_masks_glass_cut.npz", "--depth", "depth_metric3d_rs.npz", "--gravity", "gravity_tracks.npz",
+                             "--hand_masks", "hand_masks_sam2.npz", "--hands_clip", s6, "--min_path", CARRIED_M, "--out", "obj_masks_glass_free.npz", "--out_points", "obj_points_glass.npz"]]),
+        Step("shape_match", ["6.6d"], "cpu", ["obj_pose_shape.npz"], needs=["obj_pose_rest1.npz", "obj_points_glass.npz", "obj_masks_glass_free.npz"],
+             note="objects turned the way their masks show them (the user, 5 Dec: \"you have the masks, can you not plot the points that match that "
+                  "shape?\"; obj_shape_match.py): only objects whose poses do not already draw their masks are touched",
+             build=lambda: [[PY, os.path.join(PIPE, "obj_shape_match.py"), "--clip", s6, "--poses", "obj_pose_rest1.npz", "--points", "obj_points_glass.npz",
+                             "--masks", "obj_masks_glass_free.npz", "--hand_masks", "hand_masks_sam2.npz", "--out", "obj_pose_shape.npz"]]),
+        Step("mask_fit", ["6.6"], "cpu (torch)", ["obj_pose_fit_all.npz", "obj_points_fit.npz"],
+             needs=[s6 + "/clip.npz", "obj_pose_shape.npz", "obj_points_glass.npz", "obj_masks_glass_free.npz", "hand_masks_sam2.npz", "depth_metric3d_rs.npz", "gravity_tracks.npz"],
+             note="the user's rule (7 and 8 Dec: \"the method was to match the mesh to the mask\"). Second pass, from the turned poses: size and path "
+                  "fitted to the SAM 2 mask, pixels under a hand left out, nothing below the table; then twice, the surface points that fall "
+                  "outside the mask on over 30% of well-posed frames are cut and the pose is fitted again (not a see-through or a hinged object). "
+                  "ALWAYS run: every later step reads the fitted poses and obj_points_fit.npz, never the pose estimator's own track",
+             build=lambda: [[PY, os.path.join(PIPE, "object_mask_fit.py"), "--clip", s6, "--poses", "obj_pose_shape.npz", "--points", "obj_points_glass.npz",
+                             "--masks", "obj_masks_glass_free.npz", "--out", "obj_pose_fit_all.npz", "--out_points", "obj_points_fit.npz",
                              "--hand_masks", "hand_masks_sam2.npz", "--depth", "depth_metric3d_rs.npz", "--support", "gravity_tracks.npz",
                              "--follow_hands", "--hands_clip", s6, "--carve_rounds", "2"]]),
-        Step("obj_drop", ["4.1b"], "cpu", ["obj_pose_fit.npz"], needs=["obj_pose_fit_all.npz", "obj_masks_meshed.npz", "hand_masks_sam2.npz"],
-             note="found tracks that are not objects are dropped after the fit (obj_drop_arms.py; the user's 5 Dec faults: points sprayed on the hand): "
-                  "a sleeve or forearm (its mask touches a hand and the picture's edge together on 40% of frames), a thing nobody handles (touches "
-                  "a hand on under 5%), a second track of the same thing; and a kept object has no pose where no mask is within 15 frames. "
-                  "OakInk2 scene_03 A007: 1 of 5 tracks dropped as a duplicate, 462 object-frames without a mask emptied",
-             build=lambda: [[PY, os.path.join(PIPE, "obj_drop_arms.py"), "--masks", "obj_masks_meshed.npz", "--hand_masks", "hand_masks_sam2.npz",
-                             "--poses", "obj_pose_fit_all.npz", "--out", "obj_pose_fit.npz"]]),
+        Step("obj_rest_drop", ["6.6e", "4.1b"], "cpu", ["obj_pose_kept.npz"], needs=["obj_pose_fit_all.npz", "obj_points_fit.npz", "obj_masks_glass_free.npz", "obj_masks_glass_cut.npz"],
+             note="an object that did not move gets one pose, and a pose its mask speaks against is removed (obj_rest_pose.py, the user's 5 Dec "
+                  "faults: the box wandering under a sleeve); then tracks that are not objects are dropped (obj_drop_arms.py): a sleeve or "
+                  "forearm, a thing nobody handles, a second track of the same thing",
+             build=lambda: [[PY, os.path.join(PIPE, "obj_rest_pose.py"), "--clip", s6, "--poses", "obj_pose_fit_all.npz", "--points", "obj_points_fit.npz",
+                             "--masks", "obj_masks_glass_free.npz", "--hand_masks", "hand_masks_sam2.npz", "--out", "obj_pose_rest.npz"],
+                            [PY, os.path.join(PIPE, "obj_drop_arms.py"), "--masks", "obj_masks_glass_cut.npz", "--hand_masks", "hand_masks_sam2.npz",
+                             "--poses", "obj_pose_rest.npz", "--out", "obj_pose_kept.npz"]]),
+        Step("obj_glass_hinge", ["6.6c", "6.6f"], "cpu", ["obj_pose_fit.npz"], needs=["obj_pose_kept.npz", "obj_points_fit.npz", "obj_masks_glass_cut.npz", "obj_masks_glass_free.npz"],
+             note="the user's 6 Dec fixes, last object steps. A see-through object keeps its mesh's size, takes its distance from the hand that "
+                  "holds it, is held at the jaws of what carries it, and where it stands in a holder gets one upright pose fixed to the holder "
+                  "(obj_see_through.py; which objects: as the frames pass found them). Then a hinged object opens the way its mask shows "
+                  "(obj_hinge.py: the hinge from its own mesh, one angle per frame; the poses file gains joint_* fields and the overlay draws "
+                  "the lever turned). This is the final object file",
+             build=lambda: [[PY, os.path.join(PIPE, "obj_see_through.py"), "--clip", s6, "--poses", "obj_pose_kept.npz", "--points", "obj_points_fit.npz",
+                             "--masks", "obj_masks_glass_cut.npz", "--flags", "obj_masks_glass_free.npz", "--depth", "depth_metric3d_rs.npz",
+                             "--gravity", "gravity_tracks.npz", "--hand_masks", "hand_masks_sam2.npz", "--hands_clip", s6, "--min_path", CARRIED_M, "--out", "obj_pose_glass.npz"],
+                            [PY, os.path.join(PIPE, "obj_hinge.py"), "--clip", s6, "--poses", "obj_pose_glass.npz", "--points", "obj_points_fit.npz",
+                             "--masks", "obj_masks_glass_cut.npz", "--hand_masks", "hand_masks_sam2.npz", "--min_open", "6", "--out", "obj_pose_fit.npz"]]),
         Step("hand_mask_size", ["6.2b"], "cpu", [s6m + "/clip.npz"],
-             needs=[s6 + "/clip.npz", "hand_masks_sam2.npz", "obj_masks_meshed.npz", "obj_pose_fit.npz"], keys=["mano_dir"],
+             needs=[s6 + "/clip.npz", "hand_masks_sam2.npz", "obj_masks_glass_cut.npz", "obj_pose_fit.npz"], keys=["mano_dir"],
              note="the user's rule (5 Dec, again 8 Dec: \"make sure run clip runs hand mask size\"): each hand mesh is sized to its SAM 2 mask, cut at the "
                   "wrist, by moving it along its camera ray (hand_mask_size.py); the object masks say where a hand may be covered. Against truth it has "
                   "gone both ways: OakInk2 82 to 67 and 41 to 49 mm (5 Dec), ARCTIC s01 47 to 83 mm with the box's masks (8 Dec)",
              build=lambda: [[PY, os.path.join(PIPE, "hand_mask_size.py"), "--clip", s6, "--hand_masks", "hand_masks_sam2.npz", "--mano", mano,
-                             "--obj_masks", "obj_masks_meshed.npz", "--obj_poses", "obj_pose_fit.npz", "--out", s6m]]),
+                             "--obj_masks", "obj_masks_glass_cut.npz", "--obj_poses", "obj_pose_fit.npz", "--out", s6m]]),
         Step("hands_from_boxes", ["2.1"], "cpu", [s6b + "/clip.npz"], needs=[s6m + "/clip.npz", "hands23.npz"],
              note="observed wrists farther than 0.9 m from the camera are dropped; hands HaWoR gave nothing for are placed from Hands23's hand boxes (direction from the box, distance from the seen frames either side)",
              build=lambda: [[PY, os.path.join(PIPE, "hands_from_boxes.py"), "--clip", s6m, "--boxes", "hands23.npz", "--out", s6b]]),
@@ -297,15 +339,25 @@ def steps(clip, inp, masked_slam=False, pose_stride=3, pose_track=5, image_elbow
              build=lambda: [[PY, os.path.join(PIPE, "wrist_body_tie.py"), "--clip", "clip_reach", "--body", os.path.join(body_dir, "joints.npz"),
                              "--frame", os.path.join(body_dir, "frame.npz"), "--out", "body_tied.npz"] + (["--elbows2d", "elbows2d.npz"] if image_elbows else [])]),
         absent("unseen_wrists_from_body", ["3.4"], "decided: not used"),
-        Step("overlay", ["E view"], "cpu", ["overlay.mp4", "mesh_vs_mask.jpg"], needs=["clip_reach/clip.npz", "obj_pose_fit.npz", "obj_points_fit.npz", "obj_masks_meshed.npz"],
+        Step("sim", ["7"], "cpu (torch, mujoco)", ["sim/scene.xml", "sim/reference.npz", "sim/playback.mp4"],
+             needs=["clip_reach/clip.npz", "body_tied.npz", "gravity_tracks.npz", "obj_pose_fit.npz", "obj_points_fit.npz"], keys=["mano_dir"],
+             note="retargeted in simulation (the user: \"use my mujoco retargeting stuff\", \"retarget in sim\"; stage7_scene.py, version 0): the final "
+                  "hands as MANO hands on a MuJoCo human fitted to the clip's body, the table, the objects at their fitted poses, and a head "
+                  "camera; kinematic playback written as sim/playback.mp4 (source | the sim through the head camera | from outside). SMPL-X: "
+                  "inputs.json \"smplx\", else %s" % os.path.join(XRAY_HOME, "licensed_local", "models", "smplx", "SMPLX_NEUTRAL.npz"),
+             build=lambda: [[PY, os.path.join(PIPE, "fit_mano_joints.py"), "--clip", "clip_reach", "--params_clip", hcam, "--mano", mano, "--out", "clip_reach_mano"],
+                            ["env", "MUJOCO_GL=egl", PY, os.path.join(PIPE, "stage7_scene.py"), ".", "--mano", mano,
+                             "--smplx", str(inp.get("smplx") or os.path.join(XRAY_HOME, "licensed_local", "models", "smplx", "SMPLX_NEUTRAL.npz")),
+                             "--clip", "clip_reach_mano", "--out", "sim", "--video"]]),
+        Step("overlay", ["E view"], "cpu", ["overlay.mp4", "mesh_vs_mask.jpg"], needs=["clip_reach/clip.npz", "obj_pose_fit.npz", "obj_points_fit.npz", "obj_masks_glass_cut.npz"],
              keys=["mano_dir"],
              note="what the run made, to look at (the user asks to see it after every run): overlay.mp4, the final hands as meshes, the objects at the "
-                  "mask-fitted pose and the contact and action labels over the video (render_chain.py); mesh_vs_mask.jpg, each object's mesh drawn "
+                  "fitted pose and the contact and action labels over the video (render_chain.py); mesh_vs_mask.jpg, each object's mesh drawn "
                   "against its mask on six frames with the overlap (analysis/mesh_vs_mask.py)",
              build=lambda: [[PY, os.path.join(PIPE, "fit_mano_joints.py"), "--clip", "clip_reach", "--params_clip", hcam, "--mano", mano, "--out", "clip_reach_mano"],
                             [PY, os.path.join(PIPE, "render_chain.py"), ".", "--stride", "1", "--clip", "clip_reach", "--mano", mano, "--out", "overlay.mp4"],
-                            [PY, os.path.join(PIPE, "analysis", "mesh_vs_mask.py"), ".", "mesh_vs_mask.jpg", "obj_pose_megapose_rgb.npz", "obj_pose_s6.npz",
-                             "obj_pose_fit.npz:obj_points_fit.npz"]]),
+                            [PY, os.path.join(PIPE, "analysis", "mesh_vs_mask.py"), ".", "mesh_vs_mask.jpg", "--masks=obj_masks_glass_cut.npz",
+                             "obj_pose_s6.npz", "obj_pose_fit.npz:obj_points_fit.npz"]]),
     ]
 
 

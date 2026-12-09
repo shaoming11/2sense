@@ -430,7 +430,14 @@ def run(a):
     up_w = np.load(a.gravity)["up_world_fused"].astype(float) if a.gravity and os.path.exists(a.gravity) else None
     pinned = out["pinned"].copy() if "pinned" in out else np.zeros(P.shape[:2], bool); st = np.zeros(N, bool); Tw = np.einsum("tij,ntjk->ntik", Twc[:T], P[:, :T]); P0 = P.copy(); sc0 = sc.copy()
     path = np.array([np.linalg.norm(np.diff(Tw[o][np.isfinite(Tw[o]).all((1, 2))][:, :3, 3], axis=0), axis=1).sum() if np.isfinite(Tw[o]).all((1, 2)).sum() > 1 else 0.0 for o in range(N)])
-    for o in range(min(N, len(M))):
+    fl = np.load(a.flags, allow_pickle=True) if a.flags and os.path.exists(a.flags) else None
+    if fl is not None and "see_through" in fl.files and "path_m" in fl.files and len(fl["path_m"]) == N:
+        # which objects are carried about and which are see-through: as the frames pass found them, from steadier poses. (9 Dec, OakInk2
+        # scene_03 A007 on the Dyn-HaMR chain: after the second fit the black box's fitted path was long enough to count as carried,
+        # it read 0.96 and was handled as glass; on the first fit's rest poses it travels 0.23 m and is not tested.)
+        path = fl["path_m"].astype(float); st = fl["see_through"].astype(bool).copy()
+        print("carried about / see-through taken from %s: path %s m, see-through %s" % (a.flags, np.round(path, 2).tolist(), np.where(st)[0].tolist()))
+    for o in range(min(N, len(M)) if fl is None or "path_m" not in fl.files else 0):
         if not np.isfinite(P[o]).any():
             continue
         if path[o] < a.min_path:
@@ -442,7 +449,7 @@ def run(a):
         for o in (np.where(st)[0] if up_w is not None else []):
             for name, h, hf, lo, hi, got in holders(o, N, T, M, P, pts, sc, K, Twc, path, a, up_w):
                 inh[o, lo:hi + 1] = True; Mf[o, lo:hi + 1] = False; print("  %s of the clip: object %d stands in object %d on frames %d to %d (%d frames agree on the slot); masks blanked for the fits" % (name, o, h, lo, hi, len(got)))
-        np.savez_compressed(a.out, in_holder=inh, **{k_: (Mf if k_ == "masks" else st if k_ == "see_through" else mz[k_]) for k_ in list(mz.files) + ([] if "see_through" in mz.files else ["see_through"])})
+        np.savez_compressed(a.out, in_holder=inh, path_m=path, **{k_: (Mf if k_ == "masks" else st if k_ == "see_through" else mz[k_]) for k_ in list(mz.files) + ([] if "see_through" in mz.files else ["see_through"])})
         if a.out_points and a.hands_clip:                               # the mesh's width from the object's own masks, at the holding hand's distance
             pz = np.load(a.points, allow_pickle=True); pn = pts.copy(); J = clipdata.load(a.hands_clip)[1]["hand_joints"]; Pd = np.where(np.isfinite(P), P, 1.0)
             for o in np.where(st)[0]:
@@ -569,6 +576,7 @@ if __name__ == "__main__":
     ap.add_argument("--hands_clip", default="", help="clip whose hand joints give a held see-through object its distance (the mask-sized hands)"); ap.add_argument("--carry", type=int, default=15)
     ap.add_argument("--holder_cover", type=float, default=0.5, help="the share of its masks in the holder that the standing pose must still draw on when it is slid to the height the grasp gives")
     ap.add_argument("--out_points", default="", help="--mode frames: write obj_points.npz again with a see-through object's mesh squeezed to the width its masks show at the hand's distance")
+    ap.add_argument("--flags", default="", help="the --mode frames output: take which objects are carried about and which are see-through from it instead of testing again")
     ap.add_argument("--min_ratio", type=float, default=0.9); ap.add_argument("--min_path", type=float, default=0.3); ap.add_argument("--tol", type=float, default=0.04)
     ap.add_argument("--miss", type=int, default=8); ap.add_argument("--min_frames", type=int, default=5)
     run(ap.parse_args())

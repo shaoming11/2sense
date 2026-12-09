@@ -353,6 +353,7 @@ def main():
                     "Dyn-HaMR draws the hidden hand on the visible forearm, 464 to 470, so the test missed exactly those frames)")
     ap.add_argument("--dev_deg", type=float, default=20.0, help="the hand's long axis kept within this of the forearm's line (deviation at the wrist) [est: true hidden hands "
                     "on ARCTIC s01 lie 13 deg from the line at the median, 16 at p75; anatomical radial/ulnar range roughly 20 to 30]")
+    ap.add_argument("--max_turn_deg", type=float, default=90.0, help="a forearm axis more than this far, in the picture, from where the hand itself points is not used on that frame")
     ap.add_argument("--w_arm", type=float, default=10.0, help="weight of the forearm's line on hidden frames (turn and wrist)")
     ap.add_argument("--arm_min_px", type=int, default=1500); ap.add_argument("--arm_elong", type=float, default=2.0, help="the forearm's pixels at least this much longer than wide")
     ap.add_argument("--float_back_len", type=float, default=0.6, help="a floating wrist goes at most this many hand lengths short of where the forearm disappears [bench, s01 truth: about 0.6]")
@@ -544,7 +545,7 @@ def main():
     for h in range(2):
         have = np.isfinite(J[h]).all((1, 2)); F = hand_frame(J[h])
         L = np.einsum("tjk,tkl->tjl", J[h] - F[:, None, :3, 3], F[:, :3, :3])
-        moved_f, moved_r = [], []; clamped = 0; attached_all = 0; snapped = 0; placed = 0
+        moved_f, moved_r = [], []; clamped = 0; attached_all = 0; snapped = 0; placed = 0; backwards = 0
         for s, e in runs(have):
             n = e - s; sh = shown[h, s:e]
             W = np.where(sh, a.w_shown, a.w_hidden); V = np.where(~sh[:-1] & ~sh[1:], a.vel, 0.0)
@@ -571,6 +572,12 @@ def main():
                     t = s + i; Rcw, tcw = Tcw[t, :3, :3], Tcw[t, :3, 3]
                     Rc = Rcw @ Rs[i]; pc = Rcw @ P[i] + tcw; u = np.array([np.cos(LA[h, t]), np.sin(LA[h, t])]); e_ = LE[h, t]
                     nn_ = np.array([-u[1], u[0]]); Lpx = np.linalg.norm(pj(Rcw @ (F[t, :3, 3] + 0.18 * F[t, :3, 0]) + tcw) - pj(Rcw @ F[t, :3, 3] + tcw)) if np.isfinite(F[t]).all() else 150.0
+                    hd_ = pj(pc + 0.05 * Rc[:, 0]) - pj(pc)                # the hand's own direction in the picture
+                    if np.linalg.norm(hd_) > 1e-6 and (hd_ / np.linalg.norm(hd_)) @ u < np.cos(np.radians(a.max_turn_deg)):
+                        backwards += 1; continue                           # the axis points away from where the hand points: it is the axis that
+                                                                           # is wrong, not the hand (OakInk2 scene_03 A007 left hand, 782 to 795: the
+                                                                           # hand on the rack was turned 151 deg to follow a backwards axis; Dyn-HaMR
+                                                                           # itself turns 4 to 14 deg there). The frame keeps its held pose
                     w2 = pj(pc); al = float((w2 - e_) @ u); pe = float((w2 - e_) @ nn_)      # the wrist kept on the forearm: near the line, near its end
                     al2 = np.clip(al, -a.back_len * Lpx, a.fwd_len * Lpx); pe2 = np.clip(pe, -a.off_line_px, a.off_line_px)
                     floating = True
@@ -664,7 +671,7 @@ def main():
                                                   joints_moved_mm=dict(shown=[round(float(np.median(mf[sh_])) * 1000, 1), round(float(np.percentile(mf[sh_], 90)) * 1000, 1)] if sh_.any() else [],
                                                                        not_shown=[round(float(np.median(mf[~sh_])) * 1000, 1), round(float(np.percentile(mf[~sh_], 90)) * 1000, 1)] if (~sh_).any() else []),
                                                   turn_moved_deg_p90=round(float(np.percentile(mr, 90)), 1) if len(mr) else None,
-                                                  hidden=int(hidden[h].sum()), forearm_line=int(np.isfinite(LA[h]).sum()), turned_to_forearm=clamped, wrist_moved_onto_forearm=attached_all, hard_snapped=snapped, placed_from_outline=placed)
+                                                  hidden=int(hidden[h].sum()), forearm_line=int(np.isfinite(LA[h]).sum()), turned_to_forearm=clamped, wrist_moved_onto_forearm=attached_all, hard_snapped=snapped, placed_from_outline=placed, axis_backwards=backwards)
     # Scale (the user's rule, 8 Dec): the hidden hand is placed well but drawn the wrong size, because its depth drifts where it is
     # not seen (3 ARCTIC clips, truly hidden hand-frames against the same hand's shown frames: 14% too far at the median, over
     # 55% on a quarter). Its wrist should be as wide as the forearm's outline. The outline's width in the hand's own scale comes

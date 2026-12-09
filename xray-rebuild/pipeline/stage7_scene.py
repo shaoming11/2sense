@@ -1069,9 +1069,11 @@ def main():
     objs = []
     if os.path.exists(R_ + "/" + a.poses):
         zp = np.load(R_ + "/" + a.poses)
-        zpts = np.load(R_ + "/obj_points.npz")
+        zpts = np.load(R_ + ("/obj_points_fit.npz" if a.poses == "obj_pose_fit.npz" and os.path.exists(R_ + "/obj_points_fit.npz") else "/obj_points.npz"))   # the mask fit's own points
         sc = zp["mesh_scale"] if "mesh_scale" in zp.files else np.ones(len(zp["obj_ids"]))
         for i, oid in enumerate(zp["obj_ids"]):
+            if not np.isfinite(zp["T_world_obj"][i]).all((1, 2)).any():   # a track dropped upstream (obj_drop_arms.py: a duplicate, an arm): no object
+                print("object %s: no pose on any frame (dropped upstream); left out of the scene" % oid); continue
             j = list(zpts["obj_ids"]).index(oid)
             shape = stage7_objects.build(zpts["obj_points"][j] * sc[i], str(oid), out + "/assets")
             Tw = A[None] @ zp["T_world_obj"][i]

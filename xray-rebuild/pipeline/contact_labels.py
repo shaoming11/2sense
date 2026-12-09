@@ -48,6 +48,8 @@ def main():
     _, c = clipdata.load(a.clip); Tcw = np.linalg.inv(c["cam_T_world_cam"])
     tips = np.einsum("tij,htnj->htni", Tcw[:, :3, :3], c["hand_joints"][:, :, TIPS]) + Tcw[None, :, None, :3, 3]
     po = np.load(a.poses); pts = np.load(a.points, allow_pickle=True)["obj_points"]
+    if "mesh_scale" in po.files:                               # a point is drawn as pose @ (mesh_scale * point): the mask fit's size
+        pts = np.stack([np.asarray(pts[i], float) * float(po["mesh_scale"][i]) if i < len(po["mesh_scale"]) else np.asarray(pts[i], float) for i in range(len(pts))])
     d, who = tip_dists(tips, po["T_cam_obj"], pts); con = d < a.thr
     np.savez_compressed(a.out, tip_dist=d, contact=con, object=who, thr=a.thr)
     print("hand-frames with a distance %d, with any fingertip in contact %d (%.0f%%)" % (np.isfinite(d).all(2).sum(), con.any(2).sum(), 100 * con.any(2).sum() / max(np.isfinite(d).all(2).sum(), 1)))
