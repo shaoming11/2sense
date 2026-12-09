@@ -591,6 +591,10 @@ Objects become a box if their points lie on the smallest box around them, otherw
 This part is the design, not a result. Today a towel or a bag is left out of the simulated scene.
 </Callout>
 
+<Figure video="/media/towel-overlay.mp4" poster="/media/towel-overlay.jpg" caption={<><b>My towel clip, which is all there is for it today.</b> The hand is tracked over the video and the towel is something it goes behind. There is no simulation playback of this clip.</>} />
+
+Playback in the sim doesn't work for this clip, or for any of my own clips. The towel isn't in the scene, and the clips are handheld, so there's no head-mounted camera to stand a body under. What follows is how I'd build the cloth.
+
 A towel or a bag never gets a mesh or a pose (see [classify as rigid or deformable](#classify-as-rigid-or-deformable)), so there's no body to hand MuJoCo. What the pipeline does keep for it, on every frame, is its mask and the depth surface under that mask. The build goes from those:
 
 1. **Footprint.** On a frame where no hand is on it, lift the depth points under the mask into the world frame. Their outline on the table is the cloth's shape at rest, and their extent is its size.
@@ -602,8 +606,6 @@ A towel or a bag never gets a mesh or a pose (see [classify as rigid or deformab
 A bag is the harder case: it's a closed shell with an opening, and things go inside it. The first version would treat it as a sheet too, which gets the hand hidden under it right and the inside wrong.
 
 Two things this depends on. The contact labels have to say when the cloth is held and let go, and they're currently off by tens of frames. And cloth only moves when something pushes it, so this needs the physics tracker below; with kinematic playback the hand would pass straight through.
-
-<Todo kind="video">Sim playback of one of my own clips (the runs so far are on benchmark clips; my handheld clips have no head mount, so no body yet).</Todo>
 
 <Callout label="not built yet">
 Physics. Playback is kinematic: the sim follows the poses. The next step is a tracker that drives the simulated hand to follow the reference and actually move the objects. Hands currently sit 10 to 12 mm inside the objects they hold, which a physics tracker would have to resolve.
