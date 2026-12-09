@@ -199,7 +199,8 @@ a:hover { text-decoration-color: var(--ink); }
 .ticks a.done { background: #8d9188; }
 .ticks a.active { background: var(--seen); width: 18px; }
 
-@media (max-width: 1180px) { .toc { display: none; } }
+/* the contents list sits in the left margin; below this width a wide figure (--wide, 900px) would run under it */
+@media (max-width: 1400px) { .toc { display: none; } }
 @media (max-width: 720px) {
   .ticks { display: none; }
   .io { grid-template-columns: 1fr; gap: 26px; }

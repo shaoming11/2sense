@@ -110,7 +110,7 @@ export default function ObjectTracking() {
       {/* row 2 */}
       <Label x={COL[0]} y={R2 - 12} n={4} text="depth map" />
       <Panel x={COL[0]} y={R2} src="/media/obj/depth.jpg" alt="metric depth map: near is red, far is blue" />
-      <Caption x={COL[0]} y={cap2} title="depth" href="#when-the-depth-lies-the-test-tube" lines={["Metric3D, metres per pixel;", "wrong on glass (the test tube)"]} />
+      <Caption x={COL[0]} y={cap2} title="depth" href="#camera-and-world-frame" lines={["Metric3D, metres per pixel;", "wrong on glass (the test tube)"]} />
 
       <Label x={COL[1]} y={R2 - 12} n={3} text="rigid or deformable?" />
       <rect x={COL[1]} y={R2} width={W} height={IH} rx={7} fill="#fff" stroke="var(--rule)" />

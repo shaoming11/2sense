@@ -435,16 +435,6 @@ From one image plus a mask, plus my depth as a point map, SAM 3D Objects<Cite k=
 
 MegaPose<Cite k="megapose" /> renders the mesh at many poses and keeps the one that matches the image. Run fresh on every frame it shakes, so it's used once to start. After that, corner points inside the object's mask are pinned to the mesh and followed with optical flow, forwards and backwards; each frame's pose is the one that puts those mesh points back on their pixels. That halved the frame-to-frame shake (11.7 → 5.6 px). Then one solve per object over the whole clip fits size and path to the SAM 2 mask, ignoring pixels under a hand, keeps a resting object on the table, and lets a carried object turn with the hand holding it.
 
-#### When the depth lies: the test tube
-
-A glass tube gives no usable depth (the network reads straight through it; 2.22× too far). So I stopped measuring the tube and measured what it's attached to. In the rack, it's pinned upright in a rack slot. In the hand, its distance comes from the hand holding it (1.13× of true). On that clip (one clip; it's what the fix was built on) the tube went from a pose on 568 to 1,029 of 1,031 frames, and its centre error from 367 to 93 mm.
-
-The point tracker, the glass-object handling and everything in the next section past the prior are still marked Proposed: built and measured on the clips named, not yet part of the default run.
-
-<Callout label="limit">
-Object pose misses its bar on every benchmark clip: about 150 mm median centre error (MegaPose on generated meshes, colour only). For contrast, on DexYCB with a real depth sensor and the true mesh, FoundationPose<Cite k="foundationpose" /> is 9 mm off, so most of the gap is depth and mesh, not the pose step. For the hand number it matters less than it looks: the swap test puts it at 2 mm.
-</Callout>
-
 ### Hidden hands: the motion prior
 
 <IO
@@ -513,9 +503,11 @@ One more failure showed up later, on an OakInk2 clip, with the left hand resting
 
 <Figure wide src="/media/hand-axis-flip.jpg" alt="Six frames of a left hand on a test-tube rack, before and after the backwards-axis check" caption={<><b>A backwards axis</b> (OakInk2, frames 780 to 800). Top: the left hand is flipped and thrown off the rack for half a second. Bottom: with the check, it stays on the rack.</>} />
 
-<Callout label="limit">
+<More summary="Limits of this fix, in full">
+
 Nearly all of the gain is on the box clip (48 → 32 mm). On the notebook and microwave clips hidden hands barely move, and the 10° limit and the 60 px test were picked on these same three clips (629 of the 693 forearm frames are the box clip); so were the size fix's 80 px window and its 10% and 30% limits. Visible hands lose 1 mm, because MediaPipe sometimes misses a hand that is there. 21 hidden hand-frames still sit more than 50 px off their arm. A hard snap put every one of them back, but a wrist 51 px off was moved and one 49 px off wasn't, and the acceleration error went from 9.7 to 12.0 mm/frame² (Dyn-HaMR alone: 10.5); smoothing the snap over time let them float again, so the snap is off. The size fix does nothing on the microwave clip, where 13 hidden hand-frames stay 15% too small. 108 out-of-picture hand-frames are still drawn: SAM 2 keeps a sliver of arm at the edge. A hand with no axis is left as Dyn-HaMR drew it. Not drawing a hand isn't the same as knowing where it is: the hands I slide out of the picture are still a median 126 mm from the truth (Dyn-HaMR's guess inside the picture: 302 mm). Two of my own versions in between looked better on the hidden-hand number and were worse overall: moving every unseen wrist cost 10 mm in the world, and a forearm "line" along the picture's edge pushed visible hands out (OakInk2); both are fixed above. A third fitted an axis to every arm mask, strips and scraps included (529 hand-frames with no forearm in view). OakInk2 is the check that none of this was fitted to ARCTIC. Its 8 clips have no hand truly behind an object, so the fix can only hurt there. Hands only, all frames: Dyn-HaMR 96 mm in the world, the fix without the size step 106, with it 89 (camera frame 180 → 143). Out-of-picture hands drawn: 1,498 → 468 (HaWoR 1,959), with 3 visible hand-frames pushed out. Through the whole pipeline (objects, contact and action labels), against the HaWoR chain, the final hands go from 123 to 95 mm at the median: better on 5 clips, worse on 3 by 1 to 10 mm. The labels are the same on 7 clips; on the eighth the contact segments differ (F1 0.44 against 0.36). By the end of the pipeline both chains draw about as many out-of-picture hands (938 against 829), because the later stages fill hands back in.
-</Callout>
+
+</More>
 
 #### Hidden grasp
 
@@ -577,7 +569,13 @@ A body tree per hand with a ball joint at each MANO joint. MANO's joint frames s
 
 #### Then a human fitted to the hands
 
-SMPL-X, with its shape fitted to the clip's bone lengths, moved by inverse kinematics so its wrists land on the hands. The hands are never moved to meet the arms. That took five rounds, each driven by something that looked wrong and then measured against the body truth (see the notebook below). Where it ended up: the person stands straight in one pose for the whole clip, and only the arms move. A head camera says nothing about the legs or the torso, so the solver doesn't get to move them. The first version of that rule still let the neck and head move and let the solver pick a spine bend; on the test-tube clip it picked a 40° hunch and swung the head up to 180°. Now those joints aren't in the solve at all.
+The human is SMPL-X, sized to the clip's bone lengths and moved by inverse kinematics so its wrists land on the hands. The hands are never moved to meet the arms.
+
+The first human that came back looked like a glob: a pointed head, a sagging belly, bent legs. I had asked for it without meaning to. To make the body's bones the same lengths as the clip's, I let the fit move all ten of SMPL-X's shape values, with almost nothing holding them near an average person. It bought a few millimetres of bone length by pushing those values 4 to 9 standard deviations out (one reached −8 on this clip), and a body that far from average doesn't look like a body. I fixed it by fitting only the first two values, overall size and build, held within ±2, and giving the skeleton the clip's bone lengths directly, since the skin's shape was never needed for that. Clothes and hair came in the same pass, so it stops reading as a mannequin.
+
+<Figure wide src="/media/sim-glob-before-after.jpg" alt="The same frame of one clip in simulation twice: a grey, hunched figure with a pointed head on the left, an upright person in a blue shirt on the right" caption={<><b>The glob, and after.</b> The same frame of the same OakInk2 clip. Left: the first version, re-rendered from that day's code. Right: today's.</>} />
+
+Getting from there to something that stands and moves like a person took four more rounds, each driven by something that looked wrong and then measured against the body truth (see the notebook below). Where it ended up: the person stands straight in one pose for the whole clip, and only the arms move. A head camera says nothing about the legs or the torso, so the solver doesn't get to move them. The first version of that rule still let the neck and head move and let the solver pick a spine bend; on the test-tube clip it picked a 40° hunch and swung the head up to 180°. Now those joints aren't in the solve at all.
 
 The arms then needed the same treatment. With limits written as weighted terms, the elbows bent backwards as often as forwards and the arm passed through the body on over half the frames, because a weight can always be outbid by the wrist reaching its hand. So the limits became the parameters themselves: the elbow is one hinge angle between 0° and 150° plus a forearm twist, the collarbone turns at most 30°, and there is no value the solver can pick that breaks them. Boxes around the body's parts keep the arm and the hand out. On that clip the arm went from inside the body on 595 frames to none.
 
