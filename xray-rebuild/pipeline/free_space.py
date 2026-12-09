@@ -43,6 +43,21 @@ def runs(mask):
     return list(zip(e[::2], e[1::2]))
 
 
+def write_out(R, a, meta, c, J, src, lab, L, akey, rep):
+    out = dict(c); out["hand_joints"] = J; out["hand_source"] = src.astype(c["hand_source"].dtype)
+    if "hand_observed" in out:
+        out["hand_observed"] = out["hand_source"] >= clipdata.OBSERVED_FROM
+    for k in clipdata.HAND_FLOAT_FIELDS:
+        if k != "hand_joints" and k in out:
+            out.pop(k)
+    meta = dict(meta); meta["fields"] = {k: v for k, v in meta.get("fields", {}).items() if k in out}
+    meta["fields"]["hand_joints"] = dict(meta["fields"].get("hand_joints", {}), free_space="free_space.py: unseen hands kept where the image can hide them; camera hand at the camera (label 4)")
+    clipdata.save(os.path.join(R, a.out), meta, out)
+    np.savez_compressed(os.path.join(R, a.out, "stage5_labels.npz"), label=lab, object=L["object"], arm_key=akey)
+    json.dump(rep, open(os.path.join(R, a.out, "free_space.json"), "w"), indent=1)
+    print(json.dumps(rep))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("run"); ap.add_argument("--clip", default="clip_final"); ap.add_argument("--out", default="clip_fs")
@@ -57,6 +72,8 @@ def main():
     ap.add_argument("--arm", default="", help="arm_wrist.py's output: the forearm places the hidden hand (keyframes for the motion model)")
     ap.add_argument("--arm_masks", default="", help="with --reliable: arm_masks.py's track of the hand and forearm; a sighting off it is another hand (one on a screen), and a steady detection on it is kept even where the forearm's end disagrees")
     ap.add_argument("--reach_m", type=float, nargs=2, default=[0.03, 0.04], help="an unseen wrist stays within a + b*k of the nearest sighting or forearm keyframe k frames away (b: about 1.2 m/s at 30 fps)")
+    ap.add_argument("--slide", type=int, default=1, help="0: only the camera hand rule; unseen hands are not tested against the depth map or moved (the runner's choice "
+                                                          "on the Dyn-HaMR chain, 9 Dec: on the towel clip the slide took the working hand's acceleration from 8 to 60 mm/frame^2 at the 90th pct)")
     ap.add_argument("--blend", type=int, default=0, help="frames over which a filled stretch is eased onto the sightings at its ends (0: off)")
     a = ap.parse_args(); R = a.run.rstrip("/")
     meta, c = clipdata.load(os.path.join(R, a.clip)); Twc = c["cam_T_world_cam"]; Tcw = np.linalg.inv(Twc); T = len(Twc); K = c["cam_K"]
@@ -86,6 +103,10 @@ def main():
         J[cam] = np.einsum("tij,nj->tni", Twc[:, :3, :3], hc) + Twc[:, None, :3, 3]
         rep.update(camera_hand=["left", "right"][cam], camera_hand_observed_frames_replaced=int(seen[cam].sum()))
         lab[cam] = 4
+    if not a.slide:                                                       # the camera hand only
+        rep["free_space"] = "off (--slide 0): unseen hands not tested against the depth map, none moved"
+        write_out(R, a, meta, c, J, src, lab, L, np.zeros((2, T), bool), rep)
+        return
 
     d = np.load(os.path.join(R, "depth_metric3d_rs.npz")); D, Kh, fr = d["depth"], d["K_half"], d["frames"]
     di = {int("".join(ch for ch in str(t) if ch.isdigit())): i for i, t in enumerate(fr)}    # frames are file names, 0000.jpg
@@ -183,6 +204,8 @@ def main():
             rl[s0:e0] = e0 - s0
         why = dict(short_run=0, no_mask=0, arm_disagrees=0, off_arm=0)
         AMk = np.load(os.path.join(R, a.arm_masks))["masks"] if a.arm_masks else None
+        if AMk is not None and AMk.ndim == 4:                             # arm_masks.py --both: (2, T, H, W), one track per hand
+            AMk = AMk[wk]
         for t in np.where(det)[0]:
             jc = J[wk, t] @ Tcw[t, :3, :3].T + Tcw[t, :3, 3]; uv = K @ jc[0]; uv = uv[:2] / uv[2]
             near = False
@@ -388,18 +411,7 @@ def main():
             jump.append(1000 * float(np.linalg.norm(J[h, t + 1, 0] - J[h, t, 0])))
     if jump:
         rep["edge_jump_mm"] = dict(n=len(jump), median=round(float(np.median(jump)), 1), p90=round(float(np.percentile(jump, 90)), 1), max=round(float(np.max(jump)), 1))
-    out = dict(c); out["hand_joints"] = J; out["hand_source"] = src.astype(c["hand_source"].dtype)
-    if "hand_observed" in out:
-        out["hand_observed"] = out["hand_source"] >= clipdata.OBSERVED_FROM
-    for k in clipdata.HAND_FLOAT_FIELDS:
-        if k != "hand_joints" and k in out:
-            out.pop(k)
-    meta = dict(meta); meta["fields"] = {k: v for k, v in meta.get("fields", {}).items() if k in out}
-    meta["fields"]["hand_joints"] = dict(meta["fields"].get("hand_joints", {}), free_space="free_space.py: unseen hands kept where the image can hide them; camera hand at the camera (label 4)")
-    clipdata.save(os.path.join(R, a.out), meta, out)
-    np.savez_compressed(os.path.join(R, a.out, "stage5_labels.npz"), label=lab, object=L["object"], arm_key=akey)
-    json.dump(rep, open(os.path.join(R, a.out, "free_space.json"), "w"), indent=1)
-    print(json.dumps(rep))
+    write_out(R, a, meta, c, J, src, lab, L, akey, rep)
 
 
 if __name__ == "__main__":

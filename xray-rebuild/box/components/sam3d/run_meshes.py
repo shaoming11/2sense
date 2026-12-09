@@ -96,11 +96,13 @@ for i in range(N):
         if k == 0:
             objs.append(o_); pts.append(pk)
         print("object %d: frame %d, mask %d px, scale %.3f, extents %s m, %d vertices" % (i, t, M[i, t].sum(), s[0], np.round(ext, 3).tolist(), len(V)), flush=True)
-if a.n_views > 1:                                          # one set per view; the single-frame outputs are left as they were
-    for k, lst in views.items():
-        json.dump([o for o, _ in lst], open(d + "/objects_found_view%d.json" % k, "w"), indent=1)
-        np.savez_compressed(d + "/obj_points_view%d.npz" % k, obj_points=np.array([p for _, p in lst]), obj_ids=np.array([o["id"] for o, _ in lst]))
-    print("peak GPU %.1f GB" % (torch.cuda.max_memory_allocated() / 1e9)); raise SystemExit
+if a.n_views > 1:                                          # one set per view, for pick_mesh.py; view 0 is also written under the usual names below
+    for k, lst in sorted(views.items()):
+        have = {o["id"]: (o, p) for o, p in lst}
+        full = [have.get(o["id"], (o, pts[j])) for j, o in enumerate(objs)]   # an object with too few usable frames keeps its first view here: every list holds the same objects in the same order (MegaPose pairs meshes and masks by position)
+        json.dump([o for o, _ in full], open(d + "/objects_found_view%d.json" % k, "w"), indent=1)
+        np.savez_compressed(d + "/obj_points_view%d.npz" % k, obj_points=np.array([p for _, p in full]), obj_ids=np.array([o["id"] for o, _ in full]))
+    print("peak GPU %.1f GB" % (torch.cuda.max_memory_allocated() / 1e9))
 json.dump(objs, open(d + "/objects_found.json", "w"), indent=1)
 keep = [o["index"] for o in objs]          # the later steps want masks and points in the order of objects_found.json
 np.savez_compressed(d + "/obj_masks_meshed.npz", masks=M[keep], index=np.array(keep))

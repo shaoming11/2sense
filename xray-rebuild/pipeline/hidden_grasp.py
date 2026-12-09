@@ -105,7 +105,7 @@ def container_track(path, run, Twc, T, K, up, dpl):
     lowest points (2nd percentile of its depth points above the table plane), or (None, None, None)."""
     if not path:
         return None, None, None
-    m = np.load(path)["masks"]; m = m[0] if m.ndim == 4 else m
+    m = np.load(path)["masks"]; m = m[int(np.argmax(m.reshape(len(m), -1).sum(1)))] if m.ndim == 4 else m   # several deformable tracks (classify_objects.py): the largest
     d = np.load(os.path.join(run, "depth_metric3d_rs.npz")); D, Kh, fr = d["depth"], d["K_half"], d["frames"]
     c = np.full((T, 3), np.nan); low = np.full(T, np.nan)
     for i, t in enumerate(fr):
@@ -146,6 +146,9 @@ def main():
     ap.add_argument("--mask_centre", action="store_true", help="seen frames: put the object at its mask's depth centre. Off for poses from object_mask_fit.py, which already fit the drawn points to the mask")
     ap.add_argument("--min_seen", type=int, default=15, help="seen stretches shorter than this (frames) do not count as sightings")
     ap.add_argument("--search", type=int, default=40, help="frames into the seen stretch to look for the first one an observed hand holds it")
+    ap.add_argument("--masks", default="obj_masks_meshed.npz", help="one mask track per object, in the poses' order: what counts as the object being seen")
+    ap.add_argument("--at_container_px", type=float, default=0, help="with --container: an unseen stretch is a hidden grasp only if, at the seen frame on its edge, the object's mask "
+                                                                      "is within this many pixels of the container's mask (it goes into or comes out of it). 0: every unseen stretch a hand ends")
     ap.add_argument("--keep_hand", action="store_true", help="keep the input clip's hand in the hidden span (free_space.py --arm: placed from the forearm) and bend it only toward the grasp, instead of one rigid path; the object rests below where that hand is at the grasp")
     a = ap.parse_args(); R = a.run.rstrip("/")
     meta, c = clipdata.load(os.path.join(R, a.clip)); Twc = c["cam_T_world_cam"]; T = len(Twc); K = c["cam_K"]; J = c["hand_joints"].copy()
@@ -153,11 +156,11 @@ def main():
     observed = (c["hand_source"] >= clipdata.OBSERVED_FROM) & np.isfinite(J).all((2, 3))
     po = np.load(os.path.join(R, a.poses)); Tw = po["T_world_obj"].copy(); N = len(Tw)
     pts = np.load(os.path.join(R, a.points))["obj_points"] * po["mesh_scale"][:, None, None]
-    M = np.load(os.path.join(R, "obj_masks_meshed.npz"))["masks"]
+    M = np.load(os.path.join(R, a.masks), allow_pickle=True)["masks"]
     g = np.load(os.path.join(R, a.gravity)); up = np.asarray(g["up_world_fused"], float); up /= np.linalg.norm(up); dpl = float(g["plane_d_world"])
     height = lambda X: X @ up + dpl                                     # height above the table plane, metres
     cc, cm, cl = container_track(a.container, R, Twc, T, K, up, dpl)
-    state = np.full(Tw.shape[:2], 4); events = []
+    state = np.full(Tw.shape[:2], 4); events = []; skipped = []
     W_, H_ = meta["image_size"]
     placed = np.load(os.path.join(R, "clip_s6b", "hands_from_boxes.npz"))["placed"] if os.path.exists(os.path.join(R, "clip_s6b", "hands_from_boxes.npz")) else np.zeros((2, T), bool)
     Tcw = np.linalg.inv(Twc)
@@ -210,6 +213,17 @@ def main():
                         break
                 if tb is None:
                     continue
+                if a.at_container_px > 0 and cm is not None:                    # only where the object goes into or comes out of the container
+                    te_ = e if kind == "pull-out" else s - 1; near_c = False
+                    for t in ([te_ + k for k in range(0, 6)] if kind == "pull-out" else [te_ - k for k in range(0, 6)]):
+                        if 0 <= t < min(T, len(cm), M.shape[1]) and M[o, t].any() and cm[t].any():
+                            mo = cv2.resize(M[o, t].astype(np.uint8), (cm.shape[2], cm.shape[1]), interpolation=cv2.INTER_NEAREST) > 0
+                            dt = cv2.distanceTransform((~cm[t].astype(bool)).astype(np.uint8), cv2.DIST_L2, 3)
+                            if mo.any() and dt[mo].min() <= a.at_container_px:
+                                near_c = True; break
+                    if not near_c:
+                        skipped.append(dict(object=str(po["obj_ids"][o]), kind=kind, unseen=[int(s), int(e)], why="not at the container"))
+                        continue
                 dist = [np.inf, np.inf]; dist[h] = best
                 F = hand_frame(J[h]); G = np.linalg.inv(F[tb]) @ Tw[o, tb]
                 fwd = kind == "pull-out"
@@ -317,6 +331,8 @@ def main():
     json.dump(events, open(os.path.join(R, "hidden_grasp.json"), "w"), indent=1)
     for ev in events:
         print(ev)
+    if skipped:
+        print("unseen stretches left alone (not at the container): %s" % skipped)
     print("object-frames: seen %d, carried hidden %d, resting hidden %d, held at nearest %d, with the container out of view %d" % tuple((state == k).sum() for k in (0, 1, 2, 4, 5)))
 
 

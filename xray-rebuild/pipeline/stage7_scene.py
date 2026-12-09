@@ -1376,7 +1376,7 @@ def main():
     objs = []
     if os.path.exists(R_ + "/" + a.poses):
         zp = np.load(R_ + "/" + a.poses)
-        zpts = np.load(R_ + ("/obj_points_fit.npz" if a.poses == "obj_pose_fit.npz" and os.path.exists(R_ + "/obj_points_fit.npz") else "/obj_points.npz"))   # the mask fit's own points
+        zpts = np.load(R_ + ("/obj_points_fit.npz" if a.poses in ("obj_pose_fit.npz", "obj_pose_final.npz") and os.path.exists(R_ + "/obj_points_fit.npz") else "/obj_points.npz"))   # the mask fit's own points
         sc = zp["mesh_scale"] if "mesh_scale" in zp.files else np.ones(len(zp["obj_ids"]))
         left_out = {x for x in a.leave_out.split(",") if x}
         for i, oid in enumerate(zp["obj_ids"]):
