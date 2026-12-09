@@ -66,7 +66,7 @@ What "works" should mean, and where each one stands today:
 | tracks under full occlusion | a hand behind an object or out of the frame still gets a pose on every frame | <Pill kind="open">partly</Pill> every frame gets a pose; hidden hands are 153 to 164 mm off |
 | no jitter | predicted motion no shakier than real mocap | <Pill kind="open">not measured this way</Pill> acceleration error 16.9 → 1.2 mm/frame²; the jerk ratio against mocap isn't computed yet |
 | rivals stereo depth | monocular depth within a few cm of a stereo rig | <Pill kind="miss">no</Pill> seen hands still 5 to 20% too far |
-| mm accurate | world-frame joint error (W-MPJPE) under 10 mm | <Pill kind="miss">no</Pill> 124 mm median clip, camera frame |
+| mm accurate | world-frame joint error (W-MPJPE) under 10 mm | <Pill kind="miss">no</Pill> 89 mm W-MPJPE, median of 16 clips (124 mm in the camera frame) |
 | works in the worst conditions | blur, gloves, low light, clutter | <Pill kind="open">not tested</Pill> |
 
 I'm keeping the bar where it is. The point of writing it down is to see the distance.
@@ -148,7 +148,7 @@ Mocap studios get sub-millimetre accuracy from dozens of cameras and markers. On
 
 Hands are where "mm" can apply at all. Egocentric full-body methods are around 120 to 170 mm<Cite k="egoallo" />, because most of the body is never in view.
 
-<Todo kind="number">W-MPJPE for the whole chain on the 16 held-out clips. The 124 mm headline is mean joint error in the camera frame, which is not the bar's measure.</Todo>
+**Where that stands:** on the 16 held-out clips the whole chain's W-MPJPE is **89 mm** (median clip, range 36 to 193), counting every frame, hidden ones included. That is with a rigid fit; with the fit that also allows one scale factor, which the published numbers are believed to use, it is 85 mm. Fitted over the whole segment instead of its first two frames (WA-MPJPE) it is 46 mm, so about half the error is drift within a segment. HaWoR on its own, scored only on the frames where it gave a hand, is 60 mm on these clips (47 with the scale factor). The bar is 10 mm, so this misses it by about nine times. The 124 mm headline is a different measure: mean joint error in the camera frame, with no fit at all.
 
 ## How I measured it
 
@@ -196,7 +196,7 @@ $$
 
 A low jitter with a high acceleration error means over-smoothing: fast motion lags behind. Reporting both catches it. For scale, on the HOT3D<Cite k="hot3d" /> benchmark HaWoR reports 5.41 m/s² acceleration error and ACE-Ego-Hand<Cite k="ace" /> reports 3.16 mm/frame² jitter.
 
-<Todo kind="video">Overlay with the calculated errors drawn on: per-frame acceleration error as a strip under the video, before and after the solve.</Todo>
+<Figure wide video="/media/accel-strip.mp4" poster="/media/accel-strip.jpg" caption={<><b>Jitter, measured on one clip</b> (OakInk2, the test-tube clip). Left: HaWoR's hands, each frame on its own. Right: the same hands after the whole-clip solve. The strip under each is the acceleration error on every frame, with its mean as the black line: 13.4 mm/frame² before, 2.1 after. Gaps are frames where HaWoR gave no hand.</>} />
 
 #### Occlusion
 
@@ -220,7 +220,7 @@ Tasks that produce full occlusion, which a test set should contain:
 
 The same frames are run two ways: my monocular pipeline, and a stereo pair triangulating the same joints. The comparison is reported in the **camera frame** (how far along the line of sight is the hand?) and the **world frame** (where is it in the room, once the camera's own motion is included?), since errors in the camera path add to the second.
 
-<Todo kind="not run yet">The stereo comparison needs HOT3D (it has paired cameras and labels out-of-view hands). It's parked until access. The nearest evidence I have is DexYCB: object pose with a real depth sensor is 9 mm off, with a learned depth network 98 mm.</Todo>
+I haven't run this one. It needs a dataset with paired cameras and labels for out-of-view hands (HOT3D), and I don't have access to it. The nearest evidence I have is DexYCB: object pose with a real depth sensor is 9 mm off, with a learned depth network 98 mm.
 
 #### Worst conditions
 
@@ -295,7 +295,11 @@ It measures depth by watching a static scene shift as the camera moves. In this 
 
 For my own clips it comes from the iPhone metadata: the ultra-wide lens, 14 mm-equivalent, which works out to about 518 px at 720p. I tried estimating it from the image instead (MoGe<Cite k="moge" />); it was 38% off on a dataset clip with known calibration, so I use the metadata.
 
-<Todo kind="check">Focal length on my own clips is unchecked against a measurement. A known right angle (the laptop deck's corner, in back-projected depth) would settle it.</Todo>
+Then I checked it against something in the picture. A rectangle's two pairs of parallel edges meet at two vanishing points, and because the edges are at a right angle those two points fix the focal length. The laptop in the towel clip gives usable edges on 68 to 85 frames: about **760 px** at 720p (745 and 779 by two ways of taking the edges, middle half of the frames 666 to 880), against the 518 px from the metadata. The stills figure of 14 mm doesn't account for how much the video mode crops.
+
+<Callout label="limit">
+So the focal length on my own clips was probably about a third too short. Those clips haven't been rerun with the measured value, and the measurement itself is loose: it comes from mask edges on one object in one clip.
+</Callout>
 
 #### Gravity and the table
 
@@ -541,7 +545,7 @@ Hands23 decides contact where it saw the hand; otherwise a fingertip within 10 m
 
 A vision-language model (Qwen3-VL<Cite k="qwen3vl" /> 8B, open weights) over the clip at 2 frames per second, each frame preceded by its timestamp, asked for per-hand segments with a verb, an object and a sentence. It's never given the dataset's action names. Boundaries: segment F1 0.50 at 25% overlap (bar 0.6, met on 5 of 16). Names: 0.35 (against a ceiling of 0.74). It misreads lab objects: the test-tube holder becomes "a wooden hammer", and heating the tube becomes "hits the glass bottle". Drawing the hand boxes on the frames, which I expected to help, made boundaries worse.
 
-<Todo kind="video">Clip 4, two cans with a hand crossover, to show contact and action labels staying with the right hand.</Todo>
+<Figure wide video="/media/crossover-check.mp4" poster="/media/crossover-check.jpg" caption={<><b>The one crossover I have, and it fails</b> (OakInk2, the test-tube clip, frames 30 to 104 at a third of the speed). The hands cross at the start of the recording, and for about ten frames the labels are on the wrong hands, so anything said about "the left hand" there is about the right. The bar at the bottom is the left/right check: it disputes the right hand's label on frames 58 to 65. I haven't recorded my own two-cans clip yet.</>} />
 
 ### Retarget in sim
 

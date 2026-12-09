@@ -4,6 +4,29 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-09 (late night, later): X-Ray rebuild. The writeup's open boxes filled: world-frame error, a focal-length check, two videos
+
+**The user:** "can u fill in all the pink boxes" (the writeup's seven `<Todo>` placeholders), then "i dont have hot3d access so just get rid of that one".
+
+**World-frame error on the 16 held-out clips** (sweep 3 runs, `clip_final`, every frame, `world_metrics.world_hand_rows`) **[bench: 16 clips]**:
+
+| | median clip | range |
+|---|---|---|
+| W-MPJPE, rigid fit (first two frames of each 100-frame segment) | 89 mm | 36 to 193 |
+| W-MPJPE, fit with one scale factor | 85 mm | 35 to 189 |
+| WA-MPJPE (fit over the whole segment), rigid / with scale | 46 / 36 mm | 21 to 79 / 19 to 59 |
+| HaWoR alone, only the frames it estimated: W-MPJPE rigid / with scale | 60 / 47 mm | |
+
+The bar is 10 mm. The two rows are not like for like: the chain is scored on all frames, HaWoR only where it gave a hand. These are the 5 Dec runs (HaWoR hands), the same ones the 124 mm headline comes from.
+
+**Focal length on the user's clips, measured.** The towel clip's laptop: the deck's front edge with the hinge line (or with the screen's top edge) gives one vanishing point, the deck's two side edges the other, and for perpendicular directions f² = -(v1 - c)·(v2 - c) with c the image centre. Edges are line fits to the SAM 2 outline between its corner points, on frames where the outline has the seven corners seen on frames 20 and 400. Result at 1280 px wide: 779 px (hinge line, 68 frames, quartiles 686 to 863) and 745 px (screen top, 85 frames, quartiles 666 to 879) **[bench: 1 clip, 1 object]**. The runs used 518 px, from the metadata's 14 mm-equivalent (confirmed in the file: ultra-wide, 2.22 mm f/2.2). So the value used is probably about a third too short; the stills figure does not include the video mode's crop **[est: the cause]**. Not redone: the three own clips with the measured value. Limits: mask edges, no lens-distortion model, principal point assumed at the centre.
+
+**Two videos for the writeup.** `analysis/render_accel_strip.py` (new): a clip before and after a step, each with its per-frame acceleration error as a strip. On the rack clip (sweep 3 run): HaWoR frame by frame 13.4 mm/frame², after the whole-clip solve 2.1 (716 scored frames each) **[bench: 1 clip]**. And frames 30 to 104 of the rack clip's overlay at a third of the speed with the left/right check's verdict as a bar: the hands cross, the labels are wrong for about ten frames, the check disputes the right hand on 58 to 65.
+
+**Time per second of video, partial.** From the 16 sweep 3 manifests: 48 s of GPU steps and 8 s of CPU steps per second of video (417 s of video in all). HaWoR's own time is not in those manifests, and the chain has gained Dyn-HaMR, five meshes and the sim since, so the writeup's box waits for the full from-scratch run now going (`scratch/chain/full/`). The box costs $1.99 an hour **[src: gpu-workflow.md]**.
+
+**Still open in the writeup:** the speed box (above), and a sim playback of one of the user's own clips (their clips are handheld, so there is no body to stand in the sim). The HOT3D box is now a plain sentence saying it was not run.
+
 ## 2026-12-09 (late night): X-Ray rebuild. The left/right check, built and scored
 
 **The user:** "include left/right check, and add it to the writeup if its not already there". Row 2.5 of the spec had never been built: the runner carried it as "not scored: HaWoR's own assignment is kept", on the strength of one test from 5 Dec (both hands swapped for a whole clip is worse on all 8 clips). That test cannot see a short swap, and it was run on HaWoR's hands, before Dyn-HaMR became the default.
