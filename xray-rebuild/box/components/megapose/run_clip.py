@@ -56,10 +56,36 @@ labels = [str(o.get("id", i)) for i, o in enumerate(objs)]
 ds = RigidObjectDataset([RigidObject(label=labels[i], mesh_path=Path(os.path.abspath(o["mesh"])), mesh_units=o.get("mesh_units", "m"))
                          for i, o in enumerate(objs)])
 import atexit, threading
-threading.excepthook = lambda *x: os._exit(1)
+
+
+def _quit(code):
+    """Leave now, taking the renderer's worker processes along. They do not stop on their own, and os._exit alone leaves
+    them running with their GPU memory: on the 9 Dec full run 20 of them still held 25 GB an hour later and the action
+    step's model did not fit. Every process below this one is stopped first."""
+    import signal
+    kids = {}
+    for d in os.listdir("/proc"):
+        if d.isdigit():
+            try:
+                with open("/proc/%s/stat" % d) as f:
+                    kids.setdefault(int(f.read().rsplit(")", 1)[1].split()[1]), []).append(int(d))
+            except (OSError, ValueError, IndexError):
+                pass
+    todo, below = [os.getpid()], []
+    while todo:
+        c = kids.get(todo.pop(), []); below += c; todo += c
+    for q in below:
+        try:
+            os.kill(q, signal.SIGKILL)
+        except OSError:
+            pass
+    os._exit(code)
+
+
+threading.excepthook = lambda *x: _quit(1)
 _orig_hook = __import__("sys").excepthook
 def _die(*x):
-    _orig_hook(*x); os._exit(1)
+    _orig_hook(*x); _quit(1)
 __import__("sys").excepthook = _die
 est = load_named_model(a.model, ds).cuda()
 masks = np.load(a.masks)["masks"]
@@ -109,4 +135,4 @@ np.savez_compressed(a.out, T_cam_obj=P, registered=reg, vis_px=masks.sum((2, 3))
 print("wrote %s: %d estimates over %d frames in %.0f s (%.2f s each), peak GPU %.1f GB" % (
     a.out, n_est, T, sec, sec / max(n_est, 1), torch.cuda.max_memory_allocated() / 1e9), flush=True)
 import sys
-sys.stdout.flush(); os._exit(0)      # the panda3d renderer workers do not stop on their own: without this the script never returns
+sys.stdout.flush(); _quit(0)         # the panda3d renderer workers do not stop on their own: without this the script never returns

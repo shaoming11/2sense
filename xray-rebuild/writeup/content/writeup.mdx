@@ -42,7 +42,7 @@ It runs end to end. It is not finished, and it is not millimetre-accurate yet. O
   ["124 mm", "median hand-joint error, 16 held-out clips (all frames, seen and hidden)", [["the goal", 10, "10 mm"], ["today", 124, "124 mm"]]],
   ["16.9 → 1.2", "acceleration error after the whole-clip solve, mm/frame², 23 clips", [["frame by frame", 16.9, "16.9"], ["whole clip", 1.2, "1.2"]]],
   ["286 → 164 mm", "hands out of view, 16 held-out clips, after retraining the motion prior on OakInk2", [["before", 286, "286 mm"], ["retrained", 164, "164 mm"]]],
-  ["93 min", "for a 36 s clip, every stage, on one rented GPU box", [["the clip", 0.6, "36 s"], ["compute", 93, "93 min"]]],
+  ["228 min", "for a 34 s clip, all 43 steps, on one rented GPU box", [["the clip", 0.57, "34 s"], ["compute", 228, "228 min"]]],
 ]} />
 
 ## Defining the project
@@ -157,9 +157,7 @@ Hands are where "mm" can apply at all. Egocentric full-body methods are around 1
 
 This is offline video processing. Nobody is waiting on the result in real time, so I don't care how long a clip takes. I care how close it gets to the truth. That choice is what lets the pipeline do things a live tracker can't: look at the whole clip before deciding any frame, run several big models one after another, and solve over all frames at once.
 
-The heavy models (SLAM, segmentation, 3D mesh generation, pose estimation, the vision-language model) need a GPU and run on a rented cloud GPU box. The rest (fitting, smoothing, the motion prior, the simulation) only needs a CPU; the same command runs it on the box or on my laptop. For reference: one 36-second clip through every stage took **93 minutes**, and 16 clips took about **8 hours**.
-
-<Todo kind="number">A cleaner speed number: seconds of compute per second of video, split GPU and CPU, and the $ per clip at the box's hourly rate.</Todo>
+The heavy models (SLAM, segmentation, 3D mesh generation, pose estimation, the vision-language model) need a GPU and run on a rented cloud GPU box. The rest (fitting, smoothing, the motion prior, the simulation) only needs a CPU; the same command runs it on the box or on my laptop. For reference: one 34-second clip through all 43 steps took **228 minutes** on the box, 175 in the steps that use the GPU and 53 in the CPU-only ones. That is about 400 seconds of compute for each second of video (305 GPU, 93 CPU), or **7.57 USD a clip** at the box's 1.99 USD an hour. The slowest step is choosing each object's mesh out of five candidates: 60 minutes. This is one run on one clip. An earlier, shorter chain of 20 steps took 93 minutes for a 36-second clip, and 16 clips through it took about 8 hours.
 
 ### Against ground truth
 

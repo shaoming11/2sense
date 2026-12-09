@@ -4,6 +4,50 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-09 (end of day): X-Ray rebuild. The whole runner from scratch on one clip: 43 steps, 228 minutes; pose workers that kept the GPU
+
+**The user:** "can u wire the entire pipeline together first", "make sure it includes EVERYthing we talked about". This is the run that checks it: `run_clip.py` on the rack clip (OakInk2 `scene_03__A007_847bac76`, 1,031 frames, 34.4 s) in an empty folder, `scratch/chain/full/` on the box, nothing reused.
+
+**Steps.** 43 done, 1 absent (`unseen_wrists_from_body`, a row that is not built), 2 skipped because they are off by default (`masks_to_slam`, `elbows_2d`). The first pass ended with 41 done: `action_segments` failed and `action_cleanup` was blocked behind it.
+
+**Why the action step failed.** CUDA out of memory: the VLM asked for 17.7 GB and 14.6 GB was free. Twenty MegaPose renderer workers were still alive, 4 from `obj_pose` and 16 from `pick_mesh` (four pose runs), parent gone, holding 25 GB between them an hour after their steps had ended. `box/components/megapose/run_clip.py` ends with `os._exit` because those workers never stop on their own; `os._exit` lets the script return but leaves them running. This is the same leftover the user had me clear earlier in the day ("Yes, clear them"), now traced to its cause. **Fix:** the script's exits go through `_quit()`, which stops every process below it first. Checked on the box: the same pose command on every 30th frame exits 0 with no worker left and 0 MiB on the GPU **[bench]**. The 20 leftovers were stopped, then `--only action_segments,action_cleanup` and `--only score --force` ran clean.
+
+**Time [bench: 1 clip, 1 run].** 13,702 s of steps, 228 minutes: 10,497 s (175 min) in steps that use the GPU and 3,205 s (53 min) in CPU-only ones. Per second of video: 399 s (305 GPU, 93 CPU) **[calc]**. At $1.99 an hour **[src: gpu-workflow.md]** that is $7.57 a clip **[calc]**. The largest steps: `pick_mesh` 60 min (five meshes per object, each posed and fitted), Dyn-HaMR 33 min, the object finder 17 min, `obj_pose` 14 min, `mask_fit` 13 min, `mask_fit_first` 12 min. The "GPU" figure is whole steps, and several of them also do CPU work.
+
+**Scores against the truth [bench: 1 clip].**
+
+| | value | bar |
+|---|---|---|
+| hands, final, all / in view / out of view | 90 / 85 / 113 mm | |
+| hands after stage 6, seen frames | 74 mm (wrist depth +58 mm) | 50 mm, within 20 |
+| HaWoR / Dyn-HaMR alone, seen frames | 100 / 110 mm | 50 mm |
+| camera path, rigid error / scale | 20 mm / 0.79 | 30 mm, 0.8 to 1.2 (scale missed) |
+| gravity angle | 2.9° | 3° |
+| left/right, Dyn-HaMR, wrong side / longest run | 1.00% / 10 frames | 0.5%, 5 frames (missed) |
+| left/right check, no truth: disputed share | 0.67% of seen hand-frames, 1 flag | |
+| contact per frame, fingertip distance (5.5): precision / recall / F1 | 0.91 / 0.35 / 0.50 | F1 0.7 (missed) |
+| contact per frame, the segments the run keeps (L.1) | 0.89 / 0.80 / 0.85 | F1 0.7 |
+| contact segments F1@0.5; grasp/release timing | 0.40; 22 and 32 frames off | 0.7; 5 frames (missed) |
+| touched object right | 0 of 4 true segments | |
+| action segments, no names, F1@0.25 | 0.80 (8 found, 7 true) | 0.6 |
+| elbows, body solve / after the tie | 100 / 74 mm | |
+
+The earlier figure for this clip's hands (95 mm) came from a run that reused older object steps; through the whole current chain it is 90 mm.
+
+**Objects on this run.**
+- *Mesh choice.* Five views for each of four objects; only the clamp's pick changed (view 2, overlap 0.515 against 0.489 for view 0, margin 0.02). Track 2 was dropped upstream as seeded on two objects.
+- *The clamp (object 0).* **No hinge found: "no wedge-shaped gap between two arms in its mesh; left rigid".** The mesh the picker chose has no gap between the arms, so the clamp does not open in this run. Its fitted mesh covers its mask at 0.52 (median overlap).
+- *The tube (object 4).* Read as see-through (0.94), stands in the rack on frames 0 to 150 and 746 to 1030, distance taken from the holding hand on 534 frames. Where it stands at the end 100% of its mask lies on the drawn tube; at the start 56%. Over all its frames the overlap is 0.22, the worst of the four.
+- *Rack and block (objects 1, 3).* 0.72 and 0.61.
+
+**Sim.** One standing pose, arms only, limits on: elbows 0.3° to 146°, collarbones to 29.8° (cap 30). The arm's centre line is inside a body box on 0 / 0 frames; points of the hand are on 284 / 11 frames (left / right), up to 36 mm deep, since the hand's term is the soft one (`--hand_clear 1`). Wrist-to-hand gap on seen frames p50 / p90 / max: left 16 / 108 / 170 mm, right 0.1 / 149 / 176 mm. MuJoCo's joints match the solver's to 0.006 mm.
+
+**Writeup.** The last pink box is filled with the time and cost above, and the TL;DR's "93 min for a 36 s clip" card now reads 228 min for a 34 s clip, since "every stage" no longer described a 20-step run.
+
+**Proposed, not done.** (1) The mesh picker scores only mask overlap, so it can trade away a mesh with a usable hinge for one that overlaps 0.03 better; it could prefer a view where the hinge test passes when the overlaps are within a few points. (2) `pick_mesh` is a quarter of the run; fewer views, or posing candidates on a coarser stride, would cut it.
+
+---
+
 ## 2026-12-09 (late night, later): X-Ray rebuild. The writeup's open boxes filled: world-frame error, a focal-length check, two videos
 
 **The user:** "can u fill in all the pink boxes" (the writeup's seven `<Todo>` placeholders), then "i dont have hot3d access so just get rid of that one".
