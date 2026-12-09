@@ -1,23 +1,114 @@
 # X-Ray rebuild
 
-Monocular egocentric video to 3D hands and body, through occlusion, replayed in MuJoCo. It's a personal rebuild of Markov Robotics' X-Ray (27 Nov 2026). Two hand candidates (HaWoR, MINT) have been run and scored against ground truth on a small OakInk2 sample, and the metric code reproduces HaWoR's published DexYCB row to within 0.06 mm (xray-rebuild-project.md, Stage E; gpu-workflow.md, sections 10 and 11). The chain runs stages 0b to 6 on OakInk2 clips; stage 7 (the MuJoCo scene with kinematic playback, `pipeline/stage7_scene.py`) has run on three of them; stage 8 (physics) has not been run.
+One head-camera video in; out come both hands in 3D for every frame (also while they are hidden), the objects they handle, when each hand touches what, what action is going on, and the whole thing replayed on a human in MuJoCo. A personal rebuild of Markov Robotics' X-Ray (27 Nov 2026), from colour video alone: no depth sensor, no IMU.
 
-**Rule:** no tool is chosen for any stage. Each stage lists candidates, and the eval picks.
+**Rule:** no tool is chosen for any stage. Each stage lists candidates and the eval picks ([pipeline-spec.md](pipeline-spec.md) has every row: default, candidates, check, bar, status).
 
-| File | What it is |
+The story with pictures is the writeup ([writeup/](writeup/), one page). What was tried and what came of it, dated, is [../docs/notebook.md](../docs/notebook.md). Where things stand today is [../docs/HANDOFF.md](../docs/HANDOFF.md).
+
+## What it does today
+
+- **Runs end to end from one command** on a clip folder: 45 steps, from the camera path to the MuJoCo playback (`pipeline/run_clip.py`).
+- **Hands:** Dyn-HaMR with its motion prior, then a repair for hidden hands that follows the forearm. Truly hidden hand-frames: 57 mm (HaWoR) to 40 mm (Dyn-HaMR) to 31 mm (with the repair) **[bench: 3 ARCTIC clips, 8 Dec]**.
+- **Whole chain against the old one:** final hand error 123 to 95 mm, median of 8 OakInk2 clips **[bench, 8 Dec; measured before the object steps changed and not redone]**.
+- **Left and right:** checked on every clip. The default hands are on the wrong side on 0.8% of seen hand-frames, in short runs where hands cross **[bench: 8 OakInk2 clips, 9 Dec]**. The check reports; it does not fix.
+- **Objects:** a mesh from one or several frames (SAM 3D), posed by MegaPose, then matched to its mask over the clip. On the hardest clip tried (five objects, a clear tube, a clamp) the tube ends 84 mm from the truth **[bench: 1 clip, 9 Dec]**. Object pose is the weakest part.
+- **Labels over time:** contact with grasp and release; open-vocabulary action segments from a vision-language model. Action boundaries F1@0.25 0.69 (16 clips) and 0.76 (8 held out) **[bench, 8 Dec]**.
+- **Sim:** kinematic playback in MuJoCo. The body stands in one fixed pose; only the arms move, inside joint limits and outside boxes around the body. The cost is reach: the arm stops over 50 mm short of the hand on about an eighth of frames **[bench: 1 clip, 9 Dec]**.
+
+**Not built:** physics in the sim (stage 8), deformable objects in the sim, camera intrinsics from the video (they must be given), acting on a left/right dispute.
+
+## Run it
+
+Everything heavy runs on a rented GPU box with the layout under `~/xray` that [box/setup.sh](box/setup.sh) and the folders in [box/components/](box/components/) build (one environment or container per tool; [gpu-workflow.md](gpu-workflow.md)). MANO and SMPL-X are licensed: download them yourself and point the run at them. Nothing in this repo contains them.
+
+A clip is a folder under `~/xray/scratch/` holding `video.mp4` and `inputs.json`:
+
+```json
+{
+  "K": [fx, fy, cx, cy],
+  "mano_dir": "/path/to/mano",
+  "cam_to_head": "cam_to_head.npy",
+  "hand_betas": "hand_betas_given.npy",
+  "object_labels": {"found_2": "deformable"},
+  "sim_leave_out": ["found_3"],
+  "truth": "/path/to/dataset/sequence"
+}
+```
+
+Only `K` and `mano_dir` are required. Without `cam_to_head` (a handheld phone) the run stops before the body and the sim. `truth` is read by the last step only.
+
+```bash
+. ~/xray/env.sh
+python pipeline/run_clip.py ~/xray/scratch/<clip>            # everything
+python pipeline/run_clip.py --steps                          # list the steps
+python pipeline/run_clip.py <clip> --from mask_fit           # from one step on
+python pipeline/run_clip.py <clip> --only sim,overlay --force
+```
+
+A step whose outputs exist is skipped unless `--force`. `manifest.json` in the clip folder records, per step: done, blocked (an input is missing), failed or absent (not built), with the command that ran. `--hands hawor` runs the older hand chain; `--mesh-views 1` takes one mesh per object instead of the best of five.
+
+To look at a run: `overlay.mp4` (hands, objects and labels over the video), `mesh_vs_mask.jpg` (each object's mesh against its mask), `scene3d.mp4` (the scene from outside with the camera's path), `sim/playback.mp4` (source, the sim through the head camera, the sim from outside), `left_right.json`, and with `truth` given `eval_chain.txt` and `eval_labels.txt`.
+
+## The steps, in order
+
+Taken from `run_clip.py --steps`. "Row" is the row of [pipeline-spec.md](pipeline-spec.md).
+
+| Step | Row | What it does |
+|---|---|---|
+| `intrinsics` | 1.2 | Given in `inputs.json`; estimating them is not built |
+| `hawor` | 1.1, 2.1 | HaWoR: the camera path (metric, from its SLAM) and a first set of hands and hand boxes |
+| `find_objects` | 4.1, 4.2 | Hands23 finds what the hands touch; SAM 2 follows each object through the clip |
+| `masks_to_slam` | 0b.3 | SLAM again with hands and objects hidden. Off: measured worse |
+| `kp2d` | 2.2 | MediaPipe 2D hand keypoints |
+| `dynhamr` | 2.1 | Dyn-HaMR with its motion prior, on HaWoR's camera: the default hands |
+| `hand_masks`, `arm_masks` | 0b.1, 2.4 | SAM 2 masks of the hands and of the forearms |
+| `hidden_hands` | 2.4 | Where no hand shows: fingers held, the hand kept on the forearm's line and sized to the forearm; no forearm in the picture means the hand is out of it |
+| `stage6` | 6.1 to 6.3 | One fit over the whole clip: keypoints, outline, one hand size, smooth in time |
+| `gravity`, `support_surfaces` | 1.5 to 1.7, 4.5 | Which way is down and where the table is, from tracked points |
+| `metric_depth` | 1.3 | Metric3D depth per frame, rescaled to the camera path's scale |
+| `left_right` | 2.5 | Each seen hand's left/right label against three independent sources; reports disputes |
+| `classify_objects` | 4.2b | Rigid, hinged or deformable; a towel or a bag gets no mesh |
+| `mesh` | 4.3 | SAM 3D Objects mesh per rigid object, from up to five frames |
+| `obj_pose`, `objects_in_solve` | 4.4, 6.5 | MegaPose per frame; poses put into the hand solve's world |
+| `clean_tracks` | 4.2c | Object tracks cleaned (look-alikes cut, one pixel one object) |
+| `mask_fit_first` | 6.6 | First pass: each mesh fitted to its mask over the clip |
+| `pick_mesh` | 4.3c | Best of the several meshes by outline overlap. *In the working tree, not committed (9 Dec)* |
+| `see_through` | 6.6c | A clear object is followed again from its first sighting and takes its distance from what holds it |
+| `shape_match`, `mask_fit` | 6.6 | The mesh turned and cut to match its mask; the final fit |
+| `obj_rest_drop`, `obj_glass_hinge` | 6.6e, 6.6f | An object that did not move gets one pose; duplicates and arms dropped; a clear tube pinned in its rack; a hinge found and opened |
+| `hand_mask_size` | 6.2b | Each hand moved along its ray until its mesh fills its mask |
+| `hands_from_boxes` | 2.1 | Hands the estimator missed, placed from Hands23's boxes |
+| `stage5` | 5.1 to 5.4 | A hidden hand that holds an object follows the object |
+| `motion_prior` | 5.6 | A learnt motion prior fills what is still missing |
+| `hidden_in_containers` | 5.7, 5.8 | Towel and bag rules: an object taken into or out of one stays with the hand. *In the working tree, not committed (9 Dec)* |
+| `contact_labels`, `contact_segments` | 5.5, L.1 | Which hand touches which object, per frame, then as segments with grasp and release |
+| `action_segments`, `action_cleanup` | L.2 | A vision-language model names what each hand does and when; idle segments dropped |
+| `body_inputs`, `body` | 3.1, 3.2 | OmniEgoCap body from the head's path and the wrists |
+| `hand_reach`, `wrist_body_tie` | 6.4 | An unseen hand is kept within arm's reach; the body's wrists tied to the hands |
+| `left_right_final` | 2.5 | The left/right check again on the final hands |
+| `sim` | 7 | MuJoCo scene and kinematic playback: fixed standing body, arms with joint limits, kept out of the body |
+| `overlay`, `scene3d` | view | The videos and the mesh-against-mask sheet |
+| `score` | E | Only with `truth`: every row against the dataset, and the labels against its labels |
+
+Off by default, measured worse: `masks_to_slam` (`--masked-slam`) and `elbows_2d` (`--image-elbows`). Recorded as decided against, never runs: `unseen_wrists_from_body`.
+
+## Where things are
+
+| Path | What it is |
 |---|---|
-| [xray-rebuild-pipeline.md](xray-rebuild-pipeline.md) | The pipeline on one page: stages, candidates, which stage backs which claim |
-| [xray-rebuild-candidates.md](xray-rebuild-candidates.md) | Every candidate per stage checked against the plan: gap, extra layer needed, fit. Plus corrections to the project doc |
-| [xray-rebuild-project.md](xray-rebuild-project.md) | Full scope: what exists, each stage in detail, who does what, open questions, sources |
-| [gpu-workflow.md](gpu-workflow.md) | Working with the rented GPU boxes: which box per stage, what to save where, Claude login on a box, alerts |
-| [box/](box/) | Scripts for a GPU box: `push.sh` (Mac to box), `setup.sh` (base layer), `run_job.sh` (log and alert on failure), `idle_check.sh`, `notify.sh`, and one folder per component under `components/` |
-| [pipeline/](pipeline/) | The per-clip data format (`clipdata.py`, Proposed), the metric code (`metrics.py`, `world_metrics.py`), the clip scorer (`eval_clip_hands.py`) and a reprojection check, all numpy only. Also a hands-only first version of stage 6 (`stage6_hands.py`, Proposed) with its 2D keypoint detector, a plain-PyTorch MANO and a side-by-side renderer; those need PyTorch and run on the Mac. Stage 1: `gravity_plane.py`, `regravity_clip.py`. Stage 5: `fill_baselines.py`. Viewing the world frame: `view_scene3d.py` (depth lifted into 3D with the camera, table, hands, objects) `render_depth.py` (the depth maps as a video beside the source, one panel per depth file) and `render_scene3d.py` (the same 3D scene as a video from a third-person viewpoint, with the camera moving through it). Also `refocus_clip.py` for candidates that cannot be given intrinsics |
-| [xray-rebuild-post.md](xray-rebuild-post.md) | Draft plan for the X thread |
-| [xray-rebuild-blog.md](xray-rebuild-blog.md) | The blog post (the user writes it) |
-| [research/defining-metrics.md](research/defining-metrics.md) | Research notes on what each claim means as a number, plus the test suite |
-| [research/occlusion-datasets.md](research/occlusion-datasets.md) | Which datasets have a fully hidden, in-view hand with 3D ground truth, and substitutes for HOT3D |
-| [research/bibliography.md](research/bibliography.md) | Every source, with how far it was read |
-| [research/markov-xray/](research/markov-xray/) | Markov's thread verbatim, notes on their videos, frames. The videos themselves are gitignored |
+| [pipeline/](pipeline/) | The runner and every CPU step; `clipdata.py` is the per-clip file format; `eval_*.py` are the scorers; `analysis/` holds one-off measurements and views |
+| [box/](box/) | What runs on the GPU box: `setup.sh`, `push.sh`, alerts, `components/<tool>/` (build and run scripts per tool), `datasets/<set>/` (truth made into one format) |
+| [pipeline-spec.md](pipeline-spec.md) | Every row: default, candidates, datasets, check, bar, status |
+| [writeup/](writeup/) | The writeup site (Next.js, one MDX file, media under `public/media/`) |
+| [outputs/](outputs/) | Videos and sheets pulled from the box; not in the repo |
+| [research/](research/) | Metric definitions, datasets with hidden hands, bibliography, Markov's thread |
+| [gpu-workflow.md](gpu-workflow.md), [run-feasibility.md](run-feasibility.md) | Working on the rented boxes |
+| [xray-rebuild-pipeline.md](xray-rebuild-pipeline.md), [xray-rebuild-candidates.md](xray-rebuild-candidates.md) | The early one-page plan and candidate review; the spec has superseded them where they differ |
+| [xray-rebuild-project.md](xray-rebuild-project.md), [next-steps.md](next-steps.md), [presentation-notes.md](presentation-notes.md) | Full scope and open questions; what was planned next; notes for presenting it |
+| [xray-rebuild-post.md](xray-rebuild-post.md), [xray-rebuild-blog.md](xray-rebuild-blog.md) | Drafts for the thread and the blog post |
+
+Truth is used only by the scorers and by `score`; no step the output depends on reads it. Datasets: OakInk2 (24 pilot sequences), ARCTIC, DexYCB (to check the metric code against a published number only).
 
 ## Decisions
 
