@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 export function Figure({
   src,
   video,
+  youtube,
   poster,
   alt = "",
   caption,
@@ -12,6 +13,8 @@ export function Figure({
 }: {
   src?: string;
   video?: string;
+  /** a YouTube video id: the player is embedded, not linked */
+  youtube?: string;
   poster?: string;
   alt?: string;
   caption?: ReactNode;
@@ -22,6 +25,15 @@ export function Figure({
     <figure className={`figure${wide ? " wide" : ""}`}>
       {video ? (
         <video src={video} poster={poster} controls muted loop playsInline preload="metadata" />
+      ) : youtube ? (
+        <iframe
+          src={`https://www.youtube-nocookie.com/embed/${youtube}`}
+          title={alt || "YouTube video"}
+          loading="lazy"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allowFullScreen
+        />
       ) : src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={alt} loading="lazy" />

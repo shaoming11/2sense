@@ -114,6 +114,7 @@ a:hover { text-decoration-color: var(--ink); }
 }
 .figure img, .figure video, .figure svg { display: block; width: 100%; height: auto; border-radius: 8px; }
 .figure video, .figure img { background: #111; }
+.figure iframe { display: block; width: 100%; aspect-ratio: 16 / 9; height: auto; border: 0; border-radius: 8px; background: #111; }
 .figure .diagram { background: #fff; border: 1px solid var(--rule); border-radius: 10px; padding: 18px; }
 .figure .diagram svg { border-radius: 0; }
 .figure figcaption { font-size: 13.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }

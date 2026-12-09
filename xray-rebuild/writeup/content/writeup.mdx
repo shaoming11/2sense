@@ -21,7 +21,19 @@ import Retarget from "@/components/diagrams/Retarget";
 
 ## tl;dr
 
-I wanted to see what it takes to turn ordinary egocentric video into robot training data, so I rebuilt a mocap pipeline from open research models. One phone or head camera goes in. Out come 3D hands, the objects they handle, contact and action labels over time, and a MuJoCo scene that replays the task. The hard part, and the point of the project, is keeping the hands tracked when the camera can't see them.
+The motivation for this started at HackPrinceton, where [Marcus](https://www.linkedin.com/in/marcusyuca/), [Joseph](https://x.com/rustybubbel), and I built [Nothingburger](https://devpost.com/software/nothingburger). The thesis was cheap modular robots plus one-shot data collection: show a chore once, wearing a Meta Quest headset and a pair of force-sensing gloves, and software designs the cheapest robot that can do that chore in that building. The gloves were a force sensor on each fingertip, hand-soldered to an ESP32 and streamed over Bluetooth.
+
+<Figure src="/media/nothingburger-gloves.jpg" alt="Two white cotton gloves on a desk: one with a microcontroller, a battery and loose wiring taped to the back, the other with a round force sensor taped to each fingertip" caption={<><b>The Nothingburger gloves.</b> Left: the back of one, with the ESP32, the battery and the hand-soldered resistors. Right: the palm side of the other, a force sensor on each fingertip.</>} />
+
+It didn't really work well, and we didn't win anything. I still believed the thesis.
+
+Then Markov Robotics posted [X-Ray](https://x.com/markovrobotics/status/2126389768267419793)<Cite k="markov" />: 3D hand pose from any egocentric video, tracked straight through occlusion, replayed by simulated humans. Around the same time I watched this Generalist demo, and I was genuinely astonished and a little worried.
+
+<Figure youtube="7LcKFxQHFLc" alt="Generalist demo video" caption={<><b>A Generalist demo.</b></>} />
+
+I wanted to go deeper into the part the hackathon had skipped over: to learn what the data pipeline behind a robot foundation model actually looks like, and where it breaks.
+
+So I rebuilt a mocap pipeline from open research models, to see what it takes to turn ordinary egocentric video into robot training data. One phone or head camera goes in. Out come 3D hands, the objects they handle, contact and action labels over time, and a MuJoCo scene that replays the task. The hard part, and the point of the project, is keeping the hands tracked when the camera can't see them.
 
 It runs end to end. It is not finished, and it is not millimetre-accurate yet. On 16 benchmark clips that no setting was tuned on, the mean hand-joint error is **124 mm** (median clip). The rest of this post is how I got there, what each stage does, what I measured against ground truth, and what didn't work.
 
@@ -32,19 +44,11 @@ It runs end to end. It is not finished, and it is not millimetre-accurate yet. O
   ["93 min", "for a 36 s clip, every stage, on one rented GPU box"],
 ]} />
 
-## motivation
-
-We've seen how capable pi0.7 and generalist1.5 are. They zero-shot a lot of tasks, and they also tell us what data is most useful for robotics right now: egocentric video. It's cheap to collect at scale, and it shows people doing real work with their hands.
-
-Then Markov Robotics posted [X-Ray](https://x.com/markovrobotics/status/2126389768267419793)<Cite k="markov" />: 3D hand pose from any egocentric video, tracked straight through occlusion, replayed by simulated humans. I wanted to rebuild that with open-source tools, to learn what the data pipeline behind a robot foundation model actually looks like and where it breaks.
-
-<Todo kind="your call">Link the pi0.7 and generalist1.5 posts, and decide how to style their names. I kept your wording.</Todo>
-
 ## defining the project
 
 ### the goal
 
-**Turn egocentric video from any single camera into 3D hand pose that never drops out.**
+**Turn egocentric video from any monocular camera into 3D hand pose that never drops out.**
 
 <IO
   input={["egocentric video from one RGB camera (no depth sensor, no IMU)", "the camera's focal length, from phone metadata or a calibration"]}
@@ -61,7 +65,7 @@ What "works" should mean, and where each one stands today:
 |---|---|---|
 | tracks under full occlusion | a hand behind an object or out of the frame still gets a pose on every frame | <Pill kind="open">partly</Pill> every frame gets a pose; hidden hands are 153 to 164 mm off |
 | no jitter | predicted motion no shakier than real mocap | <Pill kind="open">not measured this way</Pill> acceleration error 16.9 → 1.2 mm/frame²; the jerk ratio against mocap isn't computed yet |
-| rivals stereo depth | single-camera depth within a few cm of a stereo rig | <Pill kind="miss">no</Pill> seen hands still 5 to 20% too far |
+| rivals stereo depth | monocular depth within a few cm of a stereo rig | <Pill kind="miss">no</Pill> seen hands still 5 to 20% too far |
 | mm accurate | world-frame joint error (W-MPJPE) under 10 mm | <Pill kind="miss">no</Pill> 124 mm median clip, camera frame |
 | works in the worst conditions | blur, gloves, low light, clutter | <Pill kind="open">not tested</Pill> |
 
@@ -80,8 +84,21 @@ Occlusion is when something blocks the camera's line of sight to the end effecto
   <OcclusionTypes />
 </Figure>
 
-<Todo kind="video">In-frame occlusion clip: a hand under or behind an object, raw footage next to the overlay.</Todo>
-<Todo kind="video">Out-of-frustum clip: closing a jar. You look at the jar while the other hand grabs the lid off-screen.</Todo>
+<Figure wide video="/media/occ-in-box-left.mp4" poster="/media/occ-in-box-left.jpg" caption={<><b>In-frame occlusion</b> (ARCTIC<Cite k="arctic" />, box clip). Left: the head camera. Right: the same frames with the dataset's true hands drawn on: green where the hand can be seen, red where it is in the picture but behind the box.</>} />
+
+<Figure wide video="/media/occ-out-phone.mp4" poster="/media/occ-out-phone.jpg" caption={<><b>Out of frustum</b> (ARCTIC, phone clip). The left hand drops out of the picture while the right keeps working. The red arrow at the edge points to where the true hand is.</>} />
+
+<More summary="four more examples from the dataset">
+
+<Figure wide video="/media/occ-in-box-right.mp4" poster="/media/occ-in-box-right.jpg" caption={<><b>In frame, behind the box:</b> the right hand, same clip.</>} />
+
+<Figure wide video="/media/occ-in-microwave.mp4" poster="/media/occ-in-microwave.jpg" caption={<><b>In frame, behind the microwave door:</b> the left hand (ARCTIC, microwave clip).</>} />
+
+<Figure wide video="/media/occ-out-laptop.mp4" poster="/media/occ-out-laptop.jpg" caption={<><b>Out of frustum:</b> the left hand (ARCTIC, laptop clip).</>} />
+
+<Figure wide video="/media/occ-out-capsule.mp4" poster="/media/occ-out-capsule.jpg" caption={<><b>Out of frustum:</b> the right hand (ARCTIC, capsule machine clip).</>} />
+
+</More>
 
 A detector can't find a hand it can't see, so the answer has to come from somewhere else. That somewhere is a **motion prior**: a model of how hands and objects move, learned from mocap. The object still moves while the hand is hidden, the forearm still points somewhere, and the hand has to come back out where it is next seen. The prior uses all of that to fill the gap.
 
@@ -111,11 +128,13 @@ With one camera, depth can't be recovered from geometry alone. A small hand clos
   <DepthAmbiguity />
 </Figure>
 
-So I need a source of metric information:
+One camera can't tell a big hand far away from a small hand up close. To get real distances I need something measured in metres. I use three sources, together, each for a different job:
 
-- **known hand size**: if I know how big the hand is, its size on screen gives its distance;
-- **scene geometry**: the table is a flat plane at a fixed height, and hands rest on it rather than inside it;
-- **a learned depth network**: useful, but it guesses, and on my clips its scale is off by 0.83× to 1.34× per clip.
+- **The hand's real size** sets how far the hand is. A hand of known length that looks half as big is twice as far away.
+- **The table** is a check. It's flat, a hand resting on it is exactly where its line of sight meets the table, and no hand can be inside it.
+- **A depth network** covers what has no known size, like the objects. It predicts distance per pixel from one image, but it guesses: on my clips its scale is off by a different factor each time, from 0.83× to 1.34×.
+
+These aren't alternatives. A second camera or a depth sensor would replace all three, and my rig has neither.
 
 #### mm accuracy
 
@@ -264,7 +283,7 @@ Everything later is placed in a world frame, so first I need to know where the c
 
 #### camera path: DROID-SLAM
 
-I use the copy of DROID-SLAM<Cite k="droid" /> bundled inside HaWoR. It tracks dense optical flow between frames and solves for every camera pose and per-pixel depth together (bundle adjustment). On its own, a single-camera SLAM knows the shape of the path but not its size, so HaWoR scales it with **Metric3D**<Cite k="metric3d metric3dv2" />, which predicts depth in metres from a single image.
+I use the copy of DROID-SLAM<Cite k="droid" /> bundled inside HaWoR. It tracks dense optical flow between frames and solves for every camera pose and per-pixel depth together (bundle adjustment). On its own, a monocular SLAM knows the shape of the path but not its size, so HaWoR scales it with **Metric3D**<Cite k="metric3d metric3dv2" />, which predicts depth in metres from a monocular image.
 
 I compared it against two other camera-path methods on four clips chosen in advance (two easy, two hard). HaWoR's SLAM met the bar (path error under 30 mm, scale within 0.8 to 1.2) on 3 of 4, NVIDIA's ViPE<Cite k="vipe" /> on 1, Meta's VGGT<Cite k="vggt" /> on none: VGGT has no real-world scale at all. Across all 23 OakInk2 clips the path is 2 to 57 mm off after alignment (median 12 mm), with the scale in range on 18 of 23.
 
@@ -293,7 +312,7 @@ Once I have the plane of the table, I have up, and I have the surface the object
 
 <More summary="Why not just use a depth network?">
 
-Other proposed solutions include using a depth network. A model like Metric3D predicts, from a single image, how far away every pixel is. With the focal length, each pixel becomes a 3D point. Mask out the hands and objects, fit a plane through the points on the table with RANSAC, and the plane's normal is up. Doing that on every frame and averaging, or fusing the points from many frames along the camera path, should wash out the noise.
+Other proposed solutions include using a depth network. A model like Metric3D predicts, from a monocular image, how far away every pixel is. With the focal length, each pixel becomes a 3D point. Mask out the hands and objects, fit a plane through the points on the table with RANSAC, and the plane's normal is up. Doing that on every frame and averaging, or fusing the points from many frames along the camera path, should wash out the noise.
 
 It doesn't work, and I measured why. On 8 OakInk2 clips, each frame on its own came out 2.8 to 5.2° off (median per clip), and fusing frames along the camera path didn't help: 3.1 to 9.9°. The error isn't noise, it's bias. A depth network guesses depth from how the image looks, one image at a time, and it tilts flat surfaces by a few degrees in a consistent direction. Averaging the normal over every frame of a clip still left the table 1.6 to 6.4° off. As with jitter, averaging removes noise and leaves bias where it is. The bar is 3°, and that's tight: at 3°, a 0.5 m reach is already 26 mm out of level.
 
