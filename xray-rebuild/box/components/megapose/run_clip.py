@@ -46,6 +46,11 @@ info = NAMED_MODELS[a.model]
 if info["requires_depth"]:
     raise SystemExit("%s needs depth; the rig has no depth sensor (spec, 4 Dec)" % a.model)
 objs = json.load(open(a.objects))
+if not objs:                                                # a clip with nothing rigid to pose (a towel): an empty file, so the later steps run
+    import numpy as _np
+    _m = _np.load(a.masks)["masks"]; _T = _m.shape[1] if _m.ndim == 4 else 0
+    _np.savez_compressed(a.out, T_cam_obj=_np.zeros((0, _T, 4, 4)), registered=_np.zeros((0, _T), bool), vis_px=_np.zeros((0, _T)), obj_ids=_np.array([], dtype=str), seconds=0.0, model="none: no objects")
+    print("no objects: wrote an empty %s" % a.out, flush=True); os._exit(0)
 objs = objs["objects"] if isinstance(objs, dict) else objs
 labels = [str(o.get("id", i)) for i, o in enumerate(objs)]
 ds = RigidObjectDataset([RigidObject(label=labels[i], mesh_path=Path(os.path.abspath(o["mesh"])), mesh_units=o.get("mesh_units", "m"))
