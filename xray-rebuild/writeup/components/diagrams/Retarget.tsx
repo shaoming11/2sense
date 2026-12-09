@@ -121,7 +121,7 @@ export default function Retarget() {
       />
 
       {/* deformable objects: classified upstream, not in the sim yet */}
-      <Box x={390} y={400} w={327} h={70} n={6} title="deformable objects" lines={["a towel or a bag: mask + depth only, no mesh;", "left out of the scene. Cloth in sim: not built yet"]} dashed />
+      <Box x={390} y={400} w={327} h={70} n={6} title="deformable objects" lines={["a towel or a bag: a cloth sheet over its footprint,", "held where the hand grasps it. Not built yet"]} dashed />
 
       {/* scene + next */}
       <Box x={744} y={160} w={148} h={105} n={7} title="the scene" lines={["one MuJoCo model", "per clip + a pose", "for every frame"]} />

@@ -528,7 +528,7 @@ To replay a clip in simulation, everything the pipeline estimated has to become 
 3. **Hands.** Each MANO hand becomes a MuJoCo body with a joint at every finger joint, so the clip's finger angles drive it directly.
 4. **Human.** An SMPL-X body is sized to the clip and solved so its wrists land on the hands. The hands never move to meet the arms.
 5. **Rigid objects.** Each rigid object becomes a box or a closed mesh with collision pieces.
-6. **Deformable objects.** A towel or a bag has no mesh to turn into a body, so today it is left out of the scene. Not built yet.
+6. **Deformable objects.** A towel or a bag becomes a sheet of cloth laid over its footprint on the table, held by the hand where the contact labels say so. Not built yet: today it is left out of the scene.
 7. **Scene.** All of it is written out as one MuJoCo model plus a pose for every frame, and played back as video.
 
 <Figure wide caption={<><b>From estimates to a MuJoCo scene.</b> The steps match the parts below. Thumbnails and the playback strip are from one OakInk2 clip.</>}>
@@ -553,9 +553,21 @@ Objects become a box if their points lie on the smallest box around them, otherw
 
 #### deformable objects
 
-A towel or a bag never gets a mesh or a pose (see [classify as rigid or deformable](#classify-as-rigid-or-deformable)), so there is nothing to hand MuJoCo as a body. Right now the scene simply omits them: on the towel clip the simulated hand would reach under nothing.
+<Callout label="not built yet">
+This part is the design, not a result. Today a towel or a bag is left out of the simulated scene.
+</Callout>
 
-What the pipeline does have for a deformable object is its mask and the depth surface under it on every frame, which is enough to know where it lies on the table and roughly how big it is. The plan is to build it in MuJoCo as cloth: a flat grid of connected points (a flex body) laid over that footprint, pinned to the hand wherever the contact labels say the hand holds it. That gives something a hand can lift, fold and reach under, without pretending to recover the cloth's true shape frame by frame. None of this is built, and it needs the physics tracker below to mean anything, because cloth only moves when something pushes it.
+A towel or a bag never gets a mesh or a pose (see [classify as rigid or deformable](#classify-as-rigid-or-deformable)), so there's no body to hand MuJoCo. What the pipeline does keep for it, on every frame, is its mask and the depth surface under that mask. The build goes from those:
+
+1. **Footprint.** On a frame where no hand is on it, lift the depth points under the mask into the world frame. Their outline on the table is the cloth's shape at rest, and their extent is its size.
+2. **Cloth body.** Fill that outline with a flat grid of points about 2 cm apart, joined to their neighbours, as a MuJoCo flex body: thin, light, and free to bend. Stiffness and mass start from typical fabric values, since one camera can't measure them.
+3. **Starting shape.** Set each grid point to the height the depth map gives it, then let the sim settle it under gravity onto the table and whatever it's draped over.
+4. **Hands move it.** Where the contact labels say a hand holds the cloth, tie the nearest grid points to the fingertips; at the release, let go. In between, the cloth follows the hand and folds on its own.
+5. **Check it against the video.** Draw the simulated cloth through the camera and compare its outline with the mask, and its surface with the depth, frame by frame. That's the same mesh-against-mask score the rigid objects get, and it's how the stiffness gets tuned.
+
+A bag is the harder case: it's a closed shell with an opening, and things go inside it. The first version would treat it as a sheet too, which gets the hand hidden under it right and the inside wrong.
+
+Two things this depends on. The contact labels have to say when the cloth is held and let go, and they're currently off by tens of frames. And cloth only moves when something pushes it, so this needs the physics tracker below; with kinematic playback the hand would pass straight through.
 
 <Todo kind="video">Sim playback of one of my own clips (the runs so far are on benchmark clips; my handheld clips have no head mount, so no body yet).</Todo>
 
