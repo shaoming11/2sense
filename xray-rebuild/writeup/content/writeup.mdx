@@ -11,6 +11,7 @@ import EvalLoop from "@/components/diagrams/EvalLoop";
 import MotionPrior from "@/components/diagrams/MotionPrior";
 import ObjectTracking from "@/components/diagrams/ObjectTracking";
 import Retarget from "@/components/diagrams/Retarget";
+import LeftRightCheck from "@/components/diagrams/LeftRightCheck";
 
 <Figure
   wide
@@ -377,17 +378,13 @@ Hands23<Cite k="hands23" /> is a second hand detector, and it finds most of the 
 
 #### Which hand is which
 
-Identity has to hold, especially when hands cross: if "left" turns into the right hand halfway through, every label downstream (who is holding what) is wrong. I first checked this the cheap way, on HaWoR: swapping left and right for a whole clip is worse on all 8 clips (185 to 340 mm against 35 to 114), so the assignment isn't backwards. That test can't see a short swap, and I ran it before changing hand estimators. Dyn-HaMR gives one label to a whole track, and when the hands cross a track can come out with the wrong one.
+If the pipeline can't tell the hands apart when they cross, every label downstream is on the wrong hand. So a check runs on every clip. For each hand the pipeline says it saw, it looks at three models that never saw the pipeline's own label: Hands23, MediaPipe and HaWoR. If more of them say the other side than agree, that frame is disputed.
 
-So there is a check now, and it runs on every clip. For every hand the pipeline says it saw, it asks three sources that never saw the pipeline's label: Hands23's own left/right for the box on that hand, MediaPipe's handedness, and HaWoR's label for the hand it drew in the same place. When more of them say the other side than agree, that frame is disputed. MediaPipe's label had to be flipped first: it assumes a selfie, and as given it named the true side on 0 to 7% of frames.
+<Figure wide caption={<><b>The left/right check</b> (schematic). The hand that reached across from the right has been labelled left. Two of the three other models see a right hand there and none sees a left one, so the frame is disputed.</>}>
+  <LeftRightCheck />
+</Figure>
 
-Against truth on 8 OakInk2 clips, Dyn-HaMR's hands are on the wrong side on 57 of 7,324 seen hand-frames (0.8%), in runs of up to 15 frames. The bar is 0.5% with no run over 5 frames, and 4 of the 8 clips miss it. The check disputes 48 of those 57 and 9 of the 7,267 correct ones. On 3 ARCTIC clips: 29 of 4,060 wrong, 18 caught, 13 false alarms (two of those clips had no Hands23, so less to vote with). It only reports. Dropping or relabelling the disputed frames is the next step and isn't built.
-
-On my handheld clips there's a different problem: the hand holding the phone is never in view. A hand seen on under 15% of frames, while the other is seen twice as often, is treated as the camera hand and parked at the camera.
-
-<Callout label="limit">
-Still no objective depth. A large hand far away looks the same as a small hand close up, and the hand's size is assumed rather than measured. Seen hands on the held-out clips still sit 5 to 20% too far.
-</Callout>
+On 8 OakInk2 clips Dyn-HaMR's hands are on the wrong side on 0.8% of the frames where a hand is seen, in runs of up to 15 frames, and the check catches 48 of those 57.
 
 ### Object tracking
 
