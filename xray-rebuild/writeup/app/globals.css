@@ -197,7 +197,7 @@ a:hover { text-decoration-color: var(--ink); }
 .cite-ref { position: relative; }
 .cite-box { pointer-events: none; }
 
-/* ---------- section bar + progress ---------- */
+/* ---------- section bar, contents list + progress ---------- */
 /* a floating bar at the bottom of the window, once past the title block: the part being read, previous and next,
    and the contents opening upward on a click (Toc.tsx) */
 .secnav {
@@ -244,12 +244,26 @@ a:hover { text-decoration-color: var(--ink); }
 .prose > h2, .prose > h3, .prose > h4 { scroll-margin-top: 28px; }
 @media (prefers-reduced-motion: reduce) { .secnav, .sn-list, .sn-list.open { transition: none; } }
 
+/* the contents list in the left margin (wide windows only; see the width rule below) */
+.toc {
+  position: fixed; top: 96px; left: 24px; width: 210px; font-size: 12.5px; line-height: 1.5;
+}
+.toc ol { list-style: none; margin: 0; padding: 0; }
+.toc li { margin: 0; }
+.toc a { display: block; padding: 3px 0 3px 12px; color: var(--muted); text-decoration: none; border-left: 1px solid transparent; }
+.toc a:hover { color: var(--ink); }
+.toc a.active { color: var(--ink); border-left-color: var(--ink); }
+.toc .sub a { padding-left: 24px; font-size: 12px; }
+.toc .sub2 a { padding-left: 36px; font-size: 11.5px; }
+
 .ticks { position: fixed; right: 18px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 7px; }
 .ticks a { display: block; height: 1px; width: 10px; background: #c9cbc3; margin-left: auto; transition: width .2s, background .2s; }
 .ticks a.sub { width: 6px; }
 .ticks a.done { background: #8d9188; }
 .ticks a.active { background: var(--seen); width: 18px; }
 
+/* the contents list sits in the left margin; below this width a wide figure (--wide, 900px) would run under it */
+@media (max-width: 1400px) { .toc { display: none; } }
 @media (max-width: 720px) {
   .ticks { display: none; }
   .io-row { grid-template-columns: 1fr; gap: 2px; }

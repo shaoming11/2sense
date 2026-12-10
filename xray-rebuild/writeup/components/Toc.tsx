@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 type H = { id: string; text: string; level: number };
 
 /**
- * The floating section bar and the right-edge progress ticks, built from the article's own headings
+ * The floating section bar, the contents list in the left margin and the right-edge progress ticks, built from the article's own headings
  * (h2, h3, h4 that are direct children of the article; notebook entry titles are not).
  * The bar shows the part being read, steps to the previous or next one, and opens the contents on a click:
  * every h2, with the h3s under the h2 being read and the h4s under the h3 being read.
@@ -130,6 +130,17 @@ export default function Toc() {
                 tabIndex={open ? 0 : -1}
                 onClick={() => setOpen(false)}
               >
+                {h.text}
+              </a>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <nav className="toc" aria-label="contents, in the margin">
+        <ol>
+          {visible.map((h) => (
+            <li key={h.id} className={h.level === 3 ? "sub" : h.level === 4 ? "sub2" : ""}>
+              <a href={`#${h.id}`} className={onPath(h.id) ? "active" : ""}>
                 {h.text}
               </a>
             </li>
