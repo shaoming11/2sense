@@ -17,7 +17,7 @@ export default function Page() {
         </p>
         <div className="byline">
           <span>Shaoming Wu</span>
-          <span>8 Dec 2026</span>
+          <span>10 Dec 2026</span>
         </div>
       </header>
       <Toc />

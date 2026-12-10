@@ -486,27 +486,20 @@ The biggest mistake each stage still makes:
 
 ## What I learned
 
-1. **Build the whole chain before fixing any stage.** The first full run was 20 steps on one clip, and one stage (the object finder, returning the cutting mat as a handled object) broke three others. Tuning stages one at a time would never have shown that. Fixing it took the clip from 118 to 72 mm.
-2. **Measure where the error is before choosing what to fix.** Object pose missed its bar on every clip and was first on my list. With the dataset's true object poses swapped in, the final hand error moved from 166 to 164 mm. Hands out of view were 80 mm of it.
-3. **A fix is a hypothesis until it holds on clips it wasn't shaped on.** Four fixes looked good on 8 clips. On 16 new ones the depth fix shrank from 74 → 46 mm to 104 → 98 mm. The retrained prior held (286 → 164 mm).
-4. **Smoothing removes noise, not bias.** The whole-clip solve took the acceleration error from 16.9 to 1.2 mm/frame², and seen hands are still 5 to 20% too far away. A smooth hand in the wrong place looks more convincing than a shaky one, so jitter and accuracy need separate numbers.
-5. **Check a result in a view that didn't produce it.** The overlay redraws everything through the same camera that made it, so it can't show a wrong world frame. Lifting the depth into 3D and looking from the side showed a second table sheet under the first.
-6. **A wrong input is worse than a missing one.** Object pose on DexYCB: 4 mm with true depth, 98 mm with estimated depth, 26 mm with no depth at all.
+The first thing I learned is to build the whole chain before fixing any stage. My first full run was 20 steps on one clip, and one stage (the object finder, returning the cutting mat as a handled object) broke three others. I would never have seen that by tuning stages one at a time, and fixing it took the clip from 118 to 72 mm.
+
+I also learned to measure where the error is before choosing what to fix. Object pose missed its bar on every clip and was first on my list, but when I swapped in the dataset's true object poses the final hand error only moved from 166 to 164 mm. Hands out of view were 80 mm of it. And I stopped trusting a fix until it held on clips it wasn't shaped on: four fixes looked good on 8 clips, and on 16 new ones the depth fix shrank from 74 → 46 mm to 104 → 98 mm, while the retrained prior held (286 → 164 mm).
+
+Some things surprised me. Smoothing removes noise, not bias: the whole-clip solve took the acceleration error from 16.9 to 1.2 mm/frame², and seen hands are still 5 to 20% too far away. A smooth hand in the wrong place looks more convincing than a shaky one, so I now keep separate numbers for jitter and accuracy. I learned to check a result in a view that didn't produce it: the overlay redraws everything through the same camera that made it, so it can't show a wrong world frame, and it was only by lifting the depth into 3D and looking from the side that I saw a second table sheet under the first. And a wrong input turned out to be worse than a missing one: object pose on DexYCB is 4 mm with true depth, 98 mm with estimated depth, and 26 mm with no depth at all.
 
 ## What's next
 
-- **Depth on seen hands**, the biggest piece left: measure the hand once (a photo against a ruler) instead of assuming its size, and check a depth network against it.
-- **Physics in MuJoCo**: a tracker that has to actually move the objects.
-- **The missing clips**: two-hand crossover and gloves.
-- **HOT3D**, for the stereo comparison and out-of-view hands labelled by mocap.
-- **Naming actions**: crops of the found objects, or a larger model.
+Next I want to fix depth on seen hands, the biggest piece left: I'll measure my hand once, with a photo against a ruler, instead of assuming its size, and check a depth network against it. After that comes physics in MuJoCo, with a tracker that has to actually move the objects. I still need to record the missing clips, the two-hand crossover and the gloves, and to get HOT3D for the stereo comparison and for out-of-view hands labelled by mocap. For naming actions I'll try crops of the found objects, or a larger model.
 
 ## Notebook
 
 I made a notebook for this as well, tracking the day-to-day log of my work. It's on its own page: [the notebook](/notebook), 12 entries, newest first. Each one is what I noticed, what it broke, what I changed, and how much it moved.
 
 ## Bibliography
-
-Numbered in the order they are first cited. Every link was opened and checked against the paper's title.
 
 <Bibliography />

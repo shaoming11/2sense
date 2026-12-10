@@ -225,29 +225,23 @@ a:hover { text-decoration-color: var(--ink); }
   .hero { padding-top: 64px; }
 }
 
-/* expandable aside */
-.more { margin: 20px 0 24px; border: 1px solid var(--rule); border-radius: 10px; background: #fff; }
+/* expandable aside: a row with a rule above and below, no box, so what opens under it is laid out like
+   the rest of the article (a wide figure breaks out of the column as it does anywhere else) */
+.more { margin: 20px 0 24px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.more + .more { margin-top: -25px; }   /* a run of them shares its rules */
 .more > summary {
-  cursor: pointer; list-style: none; padding: 11px 16px; font-weight: 600; color: var(--ink); font-size: 15px;
+  cursor: pointer; list-style: none; padding: 12px 0; font-weight: 600; color: var(--ink); font-size: 15.5px;
   display: flex; align-items: center; gap: 10px;
 }
 .more > summary::-webkit-details-marker { display: none; }
 .more > summary::before {
   content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
-  transform: rotate(-45deg); transition: transform .15s; flex: none;
+  transform: rotate(-45deg); transition: transform .15s; flex: none; margin: 0 3px;
 }
 .more[open] > summary::before { transform: rotate(45deg); }
-.more > summary:hover { background: var(--surface); border-radius: 10px; }
-.more-body { padding: 2px 18px 6px; font-size: 15.5px; }
-/* an open aside that holds a wide figure grows to the figure's width, so the figure sits inside the box;
-   its heading and text keep the prose column */
-.more .figure.wide { margin-left: 0; margin-right: 0; }
-.more[open]:has(.figure.wide) {
-  margin-left: min(0px, calc((100% - min(var(--wide), 100vw - 40px)) / 2));
-  margin-right: min(0px, calc((100% - min(var(--wide), 100vw - 40px)) / 2));
-}
-.more[open]:has(.figure.wide) > summary { max-width: var(--col); margin-left: auto; margin-right: auto; }
-.more[open]:has(.figure.wide) > .more-body > :not(.figure) { max-width: calc(var(--col) - 38px); margin-left: auto; margin-right: auto; }
+.more > summary:hover::before { border-color: var(--ink); }
+.more-body { padding: 0 0 10px; }
+.more-body > :first-child { margin-top: 4px; }
 
 /* clickable term */
 .term { position: relative; display: inline; }
