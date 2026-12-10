@@ -148,11 +148,7 @@ Occlusion is when something blocks the camera's line of sight to the end effecto
 
 </More>
 
-**Ground truth.** The mocap datasets: they kept recording each hand while the head camera couldn't see it. The clips above are that truth drawn on the video, not anything my pipeline produced.
-
-**Metric.** Hand-joint error for each of the three cases in the diagram, reported separately and never as one average: visible (on screen, 0 to 50% covered), heavily occluded (on screen, 50 to 100% covered) and out of sight (outside the camera's view).
-
-**Test.** Clips whose task hides a hand completely: reaching into a bag or a box, a hand behind or under an object (a towel, a lid), the second hand out of view, hand over hand (assembly, tying, folding), and tool use where the tool covers the fingers.
+The ground truth for occlusion comes from the mocap datasets, which kept recording each hand while the head camera couldn't see it; the clips above are that truth drawn on the video, not anything my pipeline produced. The metric is hand-joint error for each of the three cases in the diagram, reported separately and never as one average: visible (on screen, 0 to 50% covered), heavily occluded (on screen, 50 to 100% covered) and out of sight (outside the camera's view). To test it, the clips have to contain tasks that hide a hand completely: reaching into a bag or a box, a hand behind or under an object (a towel, a lid), the second hand out of view, hand over hand (assembly, tying, folding), and tool use where the tool covers the fingers.
 
 A detector can't find a hand it can't see, so the answer has to come from somewhere else. That somewhere is a **motion prior**: a model of how hands and objects move, learned from mocap. The object still moves while the hand is hidden, the forearm still points somewhere, and the hand has to come back out where it is next seen. The prior uses all of that to fill the gap.
 
@@ -166,9 +162,7 @@ There are two kinds of error mixed together. Random error averages out over many
   <JitterDiagram />
 </Figure>
 
-**Ground truth.** The mocap's own motion. "No jitter" can't mean zero, because real hands accelerate. So the bar is that **predicted motion is no jerkier than the ground-truth mocap, under the same formula, on the same clip**.
-
-**Metric.** Three formulas go by "jitter" in the literature, and they're not interchangeable:
+The ground truth for jitter is the mocap's own motion. "No jitter" can't mean zero, because real hands accelerate, so the bar is that **predicted motion is no jerkier than the ground-truth mocap, under the same formula, on the same clip**. For the metric, three formulas go by "jitter" in the literature, and they're not interchangeable:
 
 **Jitter (WHAM<Cite k="wham" />):** the third difference of joint positions (jerk), from the prediction alone:
 
@@ -184,7 +178,7 @@ $$
 
 **Jitter (ACE):** the mean second difference of the predicted joints, in mm/frame², with no truth needed.
 
-**Test.** Both a jitter and the acceleration error on the same clip. A low jitter with a high acceleration error means over-smoothing: fast motion lags behind, and reporting both catches it. The jerk ratio against mocap isn't computed yet. For scale, on the HOT3D<Cite k="hot3d" /> benchmark HaWoR reports 5.41 m/s² acceleration error and ACE-Ego-Hand<Cite k="ace" /> reports 3.16 mm/frame² jitter.
+The test is to report both a jitter and the acceleration error on the same clip: a low jitter with a high acceleration error means over-smoothing, where fast motion lags behind, and reporting both catches it. The jerk ratio against mocap isn't computed yet. For scale, on the HOT3D<Cite k="hot3d" /> benchmark HaWoR reports 5.41 m/s² acceleration error and ACE-Ego-Hand<Cite k="ace" /> reports 3.16 mm/frame² jitter.
 
 The fixes are smoothing filters or temporal models. I use both: a whole-clip optimisation with a smoothness term (the global solve, in the hand-tracking section), and a smoother picked against ground truth for the simulation.
 
@@ -210,24 +204,20 @@ To get real distances I need something measured in metres. I use three sources, 
 
 These aren't alternatives. A second camera or a depth sensor would replace all three, and my rig has neither.
 
-**Ground truth.** A stereo pair triangulating the same joints on the same frames.
-
-**Metric.** The gap between the two, in the **camera frame** (how far along the line of sight is the hand?) and the **world frame** (where is it in the room, once the camera's own motion is included?), since errors in the camera path add to the second.
-
-**Test.** Not run. It needs a dataset with paired cameras and labels for out-of-view hands (HOT3D), and I don't have access to it. The nearest evidence I have is DexYCB: object pose with a real depth sensor is 9 mm off, with a learned depth network 98 mm.
+The ground truth for depth would be a stereo pair triangulating the same joints on the same frames, and the metric is the gap between the two, in the **camera frame** (how far along the line of sight is the hand?) and the **world frame** (where is it in the room, once the camera's own motion is included?), since errors in the camera path add to the second. I haven't run this test. It needs a dataset with paired cameras and labels for out-of-view hands (HOT3D), and I don't have access to it. The nearest evidence I have is DexYCB: object pose with a real depth sensor is 9 mm off, with a learned depth network 98 mm.
 
 #### Millimetre accuracy
 
 Mocap studios get sub-millimetre accuracy from dozens of cameras and markers. One RGB camera can't reach that through geometry. It can only get there by stacking priors, and each prior brings its own error. Right now the biggest error is distance along the camera's line of sight: the finger shapes are usually right, but the whole hand sits a few centimetres too far away.
 
-**Ground truth.** Mocap. The markers themselves are good to about 0.2 to 0.3 mm, but fitting a MANO<Cite k="mano" /> hand to markers adds more than that. Nothing can be judged more accurate than its ground truth, so about 1 to 2 mm is the floor (my estimate).
+The ground truth here is mocap. The markers themselves are good to about 0.2 to 0.3 mm, but fitting a MANO<Cite k="mano" /> hand to markers adds more than that. Nothing can be judged more accurate than its ground truth, so about 1 to 2 mm is the floor (my estimate).
 
-**Metric.** "mm accurate" has to name its alignment, because the same hand can be 8 mm or 120 mm off depending on what you subtract first:
+For the metric, "mm accurate" has to name its alignment, because the same hand can be 8 mm or 120 mm off depending on what you subtract first:
 
 - **After full alignment (PA-MPJPE):** rotate, scale and shift the predicted hand onto the true one, then measure. This only scores finger shape. The pipeline is at 7 to 8 mm here already.
 - **In the world frame (W-MPJPE):** 100-frame segments, aligned on the first two frames only, the protocol HaWoR<Cite k="hawor" /> and SLAHMR use. This is the one that matters for a robot, so it's the bar: **"mm accurate" means W-MPJPE under 10 mm.** The best published number I found is HaWoR's 33 mm.
 
-**Test.** The 16 held-out clips, every frame, hidden ones included. Today the whole chain's W-MPJPE is **89 mm** on the median clip, about nine times the 10 mm bar.
+The test is the 16 held-out clips, every frame, hidden ones included. Today the whole chain's W-MPJPE is **89 mm** on the median clip, about nine times the 10 mm bar.
 
 Hands are where "mm" can apply at all. Egocentric full-body methods are around 120 to 170 mm<Cite k="egoallo" />, because most of the body is never in view.
 
@@ -235,7 +225,7 @@ Hands are where "mm" can apply at all. Egocentric full-body methods are around 1
 
 Hand models are trained and scored on clean footage. Real footage has blur, gloves, low light and clutter, and each one breaks a different part of the pipeline.
 
-**Ground truth.** Partly missing. Low light, gloves and transparent or shiny objects have no benchmark I could find:
+The ground truth for these is partly missing: low light, gloves and transparent or shiny objects have no benchmark I could find:
 
 | Condition | Why it breaks ego video | Dataset that tests it |
 |---|---|---|
@@ -248,9 +238,7 @@ Hand models are trained and scored on clean footage. Real footage has blur, glov
 | unseen domain (kitchen, workshop) | train/test gap | HOI4D<Cite k="hoi4d" />; EPIC-KITCHENS (no ground truth) |
 | long sequences | drift | none with ground truth beyond minutes |
 
-**Metric.** No new one: the hand error above, split by condition.
-
-**Test.** Not run. Markov's demo scenes make a good checklist for my own clips: a bag over the hand, thick rubber gloves, black gloves on snow, steam, a dim orange-lit console, overlapping hands, tool use. Testing those needs my own clips with a reference: a stereo or depth camera mounted rigidly next to the main camera. That gives relative ground truth, not mocap-grade.
+There is no new metric: it's the hand error above, split by condition. None of it is tested yet. Markov's demo scenes make a good checklist for my own clips: a bag over the hand, thick rubber gloves, black gloves on snow, steam, a dim orange-lit console, overlapping hands, tool use. Testing those needs my own clips with a reference: a stereo or depth camera mounted rigidly next to the main camera. That gives relative ground truth, not mocap-grade.
 
 ## The pipeline
 
@@ -362,7 +350,7 @@ This was the first stage the end-to-end run exposed. On the first clip it found 
 
 #### Classify as rigid or deformable
 
-A rigid object (a bottle, a jar) is one solid body with one pose per frame. A towel or a bag has no single shape and no single pose: treat it as rigid and the pose estimator returns nonsense that the hand and contact steps then trust. So each object is sorted first, and a deformable one gets no mesh and no pose. It keeps its mask and the depth surface under it, and serves as an occluder a hidden hand can be behind.
+A rigid object (a bottle, a jar) is one solid body with one pose per frame. A towel or a bag has no single shape and no single pose, so I treated it as rigid and the pose estimator returns nonsense that the hand and contact steps then trust. So each object is sorted first, and a deformable one gets no mesh and no pose. It keeps its mask and the depth surface under it, and serves as an occluder a hidden hand can be behind.
 
 For now a label decides which is which. The automatic check follows points on the object's surface and asks how many of them one rigid motion can't explain. It scores my towel 0.088 against the laptop's 0.005, but a rigid mug from OakInk2 (0.035) scores above my plastic bag (0.029), so no threshold separates the two kinds yet.
 
@@ -387,7 +375,7 @@ This is where most of the error lives. In the first sweep, hands out of view wer
 
 #### A learned prior
 
-No released model fills hidden hands from the head and object paths; the closest published one, WHOLE<Cite k="whole" />, hadn't released code when I checked on 4 Dec. So I trained my own: a small diffusion model over wrist and finger motion, conditioned on the head path and the object paths. It fills the gap between the last and next seen frame. I first trained it on ARCTIC only; it worked first time on an OakInk2 clip it had never seen (367 → 172 mm on empty-hand unseen frames). Retrained on OakInk2's annotations (626 sequences, with the test ones held out) plus ARCTIC: 395 → 153 mm on the 8 clips, and on the 16 held-out clips 286 → 164 mm, better on 15 of 16. It's the one fix that carried over cleanly, and the one that was trained on other data rather than tuned on these clips.
+No released model fills hidden hands from the head and object paths, so I trained my own: a small diffusion model over wrist and finger motion, conditioned on the head path and the object paths. It fills the gap between the last and next seen frame. I first trained it on ARCTIC only; it worked first time on an OakInk2 clip it had never seen (367 → 172 mm on empty-hand unseen frames). Retrained on OakInk2's annotations (626 sequences, with the test ones held out) plus ARCTIC: 395 → 153 mm on the 8 clips, and on the 16 held-out clips 286 → 164 mm, better on 15 of 16. It's the one fix that carried over cleanly, and the one that was trained on other data rather than tuned on these clips.
 
 <Figure wide caption={<><b>How the motion prior works.</b> It never sees pixels: only how the camera moved, which way is up, where the objects are, and the hand wherever it was seen. Filling starts from noise and is cleaned up in 50 steps; the seen frames are written back after every step, so the invented part has to join up with them. The curve in part 3 is illustrative.</>}>
   <MotionPrior />
@@ -395,13 +383,13 @@ No released model fills hidden hands from the head and object paths; the closest
 
 #### The forearm places the hand
 
-A hidden hand's forearm is usually still in view. SAM 2 tracks hand and forearm as one object, the forearm is lifted to a 3D line, and where that line ends, inside the bag or behind the object, is where the wrist has to be. The prior runs through those forearm keyframes and the trusted sightings; the fingers hold their last seen pose, or follow one path to the grasp when the hand comes back out holding something. On my bag clip the wrist's jump where a seen frame meets a filled one went from 162 to 16 mm (median). On 3 ARCTIC clips, on top of Dyn-HaMR<Cite k="dynhamr" /> (a hand model that fits the whole clip at once), hands behind an object went from 40 to 31 mm. Both numbers come from the clips the thresholds were set on.
+A hidden hand's forearm is usually still in view. SAM 2 tracks hand and forearm as one object, the forearm is lifted to a 3D line, and where that line ends, inside the bag or behind the object, is where the wrist has to be. The prior runs through those forearm keyframes and the trusted sightings; the fingers hold their last seen pose, or follow one path to the grasp when the hand comes back out holding something.
 
 <Figure
   wide
   video="/media/bag-overlay-arm.mp4"
   poster="/media/bag-overlay-arm.jpg"
-  caption={<><b>The eraser clip, with the forearm keys.</b> My hand goes into a plastic bag, pulls out an eraser and puts it back. Blue is a hand the camera saw, magenta a hand filled by the motion prior, pink a hand on the path to a hidden grasp.</>}
+  caption={<><b>The eraser clip, with the forearm keys.</b> My hand goes into a plastic bag, pulls out an eraser and puts it back. Blue is a hand the camera saw, magenta a hand filled by the motion prior, pink a hand on the path to a hidden grasp. On this clip the wrist's jump where a seen frame meets a filled one went from 162 to 16 mm (median). On 3 ARCTIC clips, on top of Dyn-HaMR<Cite k="dynhamr" /> (a hand model that fits the whole clip at once), hands behind an object went from 40 to 31 mm. Both numbers come from the clips the thresholds were set on.</>}
 />
 
 ### Action and contact labels
