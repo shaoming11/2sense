@@ -16,6 +16,7 @@ export default function Toc() {
   const [shown, setShown] = useState(false); // past the title block
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLElement>(null);
+  const list = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
     const SEL = ".prose > h2[id], .prose > h3[id], .prose > h4[id]";
@@ -26,7 +27,14 @@ export default function Toc() {
       // re-query each time: the article can re-render (hot reload) and leave old nodes detached
       const live = Array.from(document.querySelectorAll<HTMLElement>(SEL));
       let cur = live[0]?.id ?? "";
-      for (const e of live) if (e.getBoundingClientRect().top < 140) cur = e.id;
+      // the part being read: the last heading scrolled past the top, or the first one sitting in the top of the window
+      // (so a section title and the subsection right under it read as the section, not the subsection)
+      for (const e of live) {
+        const t = e.getBoundingClientRect().top;
+        if (t >= 140) break;
+        cur = e.id;
+        if (t >= 0) break;
+      }
       setActive(cur);
       setShown(!!live[0] && live[0].getBoundingClientRect().top < 140);
     };
@@ -34,6 +42,13 @@ export default function Toc() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // opening the contents brings the part being read into view inside the list
+  useEffect(() => {
+    const el = list.current;
+    const cur = el?.querySelector<HTMLElement>("[data-here]");
+    if (open && el && cur) el.scrollTop = cur.offsetTop - el.clientHeight / 2 + cur.offsetHeight / 2;
+  }, [open]);
 
   // the contents close on Escape or a press anywhere else
   useEffect(() => {
@@ -79,6 +94,10 @@ export default function Toc() {
   const tickIdx = ticks.findIndex((h) => h.id === tickActive);
 
   const here = activeIdx >= 0 ? heads[activeIdx] : undefined; // the deepest heading being read
+  // previous and next step through the main sections only (the top heading level the page has: h2 on the post)
+  const topLevel = heads.reduce((m, h) => Math.min(m, h.level), 9);
+  const mains = heads.filter((h) => h.level === topLevel);
+  const mainIdx = mains.findIndex((h) => h.id === ancestor(topLevel));
   const go = (h?: H) => {
     if (!h) return;
     setOpen(false);
@@ -89,27 +108,33 @@ export default function Toc() {
   return (
     <>
       <nav ref={bar} className={`secnav${shown && here ? " shown" : ""}`} aria-label="contents">
-        <button type="button" className="sn-arrow" aria-label="previous section" disabled={activeIdx <= 0} onClick={() => go(heads[activeIdx - 1])}>
+        <button type="button" className="sn-arrow" aria-label="previous section" disabled={mainIdx <= 0} onClick={() => go(mains[mainIdx - 1])}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
         </button>
         <button type="button" className="sn-title" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h10" /></svg>
           <span>{here?.text}</span>
         </button>
-        <button type="button" className="sn-arrow" aria-label="next section" disabled={activeIdx >= heads.length - 1} onClick={() => go(heads[activeIdx + 1])}>
+        <button type="button" className="sn-arrow" aria-label="next section" disabled={mainIdx < 0 || mainIdx >= mains.length - 1} onClick={() => go(mains[mainIdx + 1])}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
         </button>
-        {open && (
-          <ol className="sn-list">
-            {visible.map((h) => (
-              <li key={h.id} className={h.level === 3 ? "sub" : h.level === 4 ? "sub2" : ""}>
-                <a href={`#${h.id}`} className={onPath(h.id) ? "active" : ""} onClick={() => setOpen(false)}>
-                  {h.text}
-                </a>
-              </li>
-            ))}
-          </ol>
-        )}
+        {/* always in the page so it can ease open and shut; data-lenis-prevent lets the wheel scroll it on a site
+            that runs the Lenis smooth scroller, which otherwise takes every wheel event for the page */}
+        <ol ref={list} className={`sn-list${open ? " open" : ""}`} aria-hidden={!open} data-lenis-prevent>
+          {visible.map((h) => (
+            <li key={h.id} className={h.level === 3 ? "sub" : h.level === 4 ? "sub2" : ""}>
+              <a
+                href={`#${h.id}`}
+                className={onPath(h.id) ? "active" : ""}
+                data-here={h.id === active ? "" : undefined}
+                tabIndex={open ? 0 : -1}
+                onClick={() => setOpen(false)}
+              >
+                {h.text}
+              </a>
+            </li>
+          ))}
+        </ol>
       </nav>
       <div className="ticks" aria-hidden>
         {ticks.map((h, i) => (
