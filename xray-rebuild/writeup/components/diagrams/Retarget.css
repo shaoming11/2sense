@@ -1,0 +1,26 @@
+/* Retarget: one 12 s cycle. Steps light in the order the text gives them: inputs 0 s; arrow to "one world" 1.0 s, then
+   the box at 1.6 s; arrow to "smooth" 2.2 s, box 3.0 s; the three branches hands 4.0 s, human 4.8 s, objects 5.6 s
+   (each arrow draws in, then its box rings at 4.6, 5.4, 6.2 s); the three arrows into the scene 6.8 s, the scene 7.4 s;
+   the arrow to the playback strip 8.2 s, the strip 8.8 s; hold to 12 s. Not-built parts (the physics tracker, the
+   deformable object and their dashed arrows) never move. The rings and arrows sit at opacity 0 until their keyframes
+   show them, and each delay comes from the style set in Retarget.tsx. */
+.rt-ring, .rt-draw { opacity: 0; }
+
+.rt-ring { animation: rt-ring 12s linear infinite both; animation-delay: var(--d, 0s); }
+.rt-draw {
+  stroke-dasharray: 1;
+  animation: rt-draw 12s linear infinite both;
+  animation-delay: var(--d, 0s);
+}
+
+/* a ring comes up over 0.36 s, holds for about 0.6 s and goes out over 0.4 s */
+@keyframes rt-ring { 0%, 100% { opacity: 0; } 3%, 8% { opacity: 1; } 12% { opacity: 0; } }
+
+/* the arrow draws in over 0.6 s, holds, then fades */
+@keyframes rt-draw {
+  0% { opacity: 0; stroke-dashoffset: 1; }
+  1% { opacity: 1; }
+  5% { opacity: 1; stroke-dashoffset: 0; }
+  9% { opacity: 1; stroke-dashoffset: 0; }
+  12%, 100% { opacity: 0; stroke-dashoffset: 0; }
+}

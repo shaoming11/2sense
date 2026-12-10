@@ -1,5 +1,9 @@
 // Fitting a 3D mesh's drawn outline to a 2D segmentation mask, iteratively:
 // render the mesh, compare its outline to the mask, adjust pose and scale.
+// The motion is in OutlineFit.css: in each panel after the first, an outline travels from the previous panel's pose
+// to this one, and lands on the static outline.
+
+import "./OutlineFit.css";
 
 const SANS = "var(--font-sans)";
 const MONO = "var(--font-mono)";
@@ -22,7 +26,7 @@ const STEPS: Step[] = [
   { title: "converged", overlap: "0.63", x: 98, y: 112, r: -10, s: 0.985 },
 ];
 
-function Panel({ step, first }: { step: Step; first: boolean }) {
+function Panel({ step, first, ghost }: { step: Step; first: boolean; ghost?: string }) {
   return (
     <>
       <rect x={0} y={10} width={PANEL_W} height={212} rx={8} fill="#fff" stroke="var(--rule)" strokeWidth={1} />
@@ -61,6 +65,19 @@ function Panel({ step, first }: { step: Step; first: boolean }) {
         strokeLinejoin="round"
         vectorEffect="non-scaling-stroke"
       />
+      {/* the previous step's outline, travelling to this one (its pose is in OutlineFit.css) */}
+      {ghost && (
+        <path
+          className={ghost}
+          aria-hidden="true"
+          d={BLOB}
+          fill="none"
+          stroke="var(--inferred)"
+          strokeWidth={1.75}
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
       {first && (
         <text textAnchor="middle" fontSize={12} fill="var(--inferred)" fontFamily={SANS}>
           <tspan x={PANEL_W / 2} y={174}>
@@ -124,7 +141,7 @@ export default function OutlineFit() {
 
       {STEPS.map((step, i) => (
         <g key={step.title} transform={`translate(${PANEL_X[i]} ${PANEL_Y})`}>
-          <Panel step={step} first={i === 0} />
+          <Panel step={step} first={i === 0} ghost={i === 0 ? undefined : `of-g${i}`} />
         </g>
       ))}
 

@@ -1,0 +1,36 @@
+/* Outline fit loop, one 12 s cycle. The four panels are the same snapshots as before. In each panel after the first, a
+   copy of the previous step's outline (aria-hidden, opacity 0 at rest) travels to this panel's pose over about 4 s, sits
+   on the static outline, fades out, and resets while invisible. So the picture is the fit growing and shifting into
+   place, one iteration after another. The poses below are the STEPS values in OutlineFit.tsx, so each travel ends
+   exactly on the static outline. */
+.of-g1 { opacity: 0; animation: of-g1 12s ease-in-out infinite; }
+.of-g2 { opacity: 0; animation: of-g2 12s ease-in-out infinite; }
+.of-g3 { opacity: 0; animation: of-g3 12s ease-in-out infinite; }
+
+/* iter 0 to iter 5 */
+@keyframes of-g1 {
+  0%      { opacity: 0; transform: translate(72px, 96px) rotate(4deg) scale(0.55); }
+  10%     { opacity: 1; transform: translate(72px, 96px) rotate(4deg) scale(0.55); }
+  45%     { opacity: 1; transform: translate(86px, 104px) rotate(-3deg) scale(0.76); }
+  80%     { opacity: 1; transform: translate(86px, 104px) rotate(-3deg) scale(0.76); }
+  92%     { opacity: 0; transform: translate(86px, 104px) rotate(-3deg) scale(0.76); }
+  100%    { opacity: 0; transform: translate(72px, 96px) rotate(4deg) scale(0.55); }
+}
+/* iter 5 to iter 20 */
+@keyframes of-g2 {
+  0%      { opacity: 0; transform: translate(86px, 104px) rotate(-3deg) scale(0.76); }
+  10%     { opacity: 1; transform: translate(86px, 104px) rotate(-3deg) scale(0.76); }
+  45%     { opacity: 1; transform: translate(95px, 110px) rotate(-8deg) scale(0.91); }
+  80%     { opacity: 1; transform: translate(95px, 110px) rotate(-8deg) scale(0.91); }
+  92%     { opacity: 0; transform: translate(95px, 110px) rotate(-8deg) scale(0.91); }
+  100%    { opacity: 0; transform: translate(86px, 104px) rotate(-3deg) scale(0.76); }
+}
+/* iter 20 to converged */
+@keyframes of-g3 {
+  0%      { opacity: 0; transform: translate(95px, 110px) rotate(-8deg) scale(0.91); }
+  10%     { opacity: 1; transform: translate(95px, 110px) rotate(-8deg) scale(0.91); }
+  45%     { opacity: 1; transform: translate(98px, 112px) rotate(-10deg) scale(0.985); }
+  80%     { opacity: 1; transform: translate(98px, 112px) rotate(-10deg) scale(0.985); }
+  92%     { opacity: 0; transform: translate(98px, 112px) rotate(-10deg) scale(0.985); }
+  100%    { opacity: 0; transform: translate(95px, 110px) rotate(-8deg) scale(0.91); }
+}

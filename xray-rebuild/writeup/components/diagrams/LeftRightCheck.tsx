@@ -1,3 +1,5 @@
+import "./LeftRightCheck.css";
+
 // The left/right check in three steps: the hands cross and the pipeline's label is in doubt;
 // three sources that never saw that label say which side they see; the votes are counted.
 
@@ -124,18 +126,28 @@ export default function LeftRightCheck() {
           image frame
         </text>
         <Hand pts={B} elbow={[62, 216]} color={RIGHT} faint />
-        <Hand pts={A} elbow={[238, 216]} color={LEFT} />
-        <line x1={150} y1={78} x2={104} y2={104} stroke={LEFT} strokeWidth={1} />
-        <Tag x={150} y={58} w={108} text="pipeline: left" fg="#1d4ed8" bg="#dbe7fd" />
+        <g className="lr-hand">
+          <Hand pts={A} elbow={[238, 216]} color={LEFT} />
+        </g>
+        <g className="lr-tag">
+          <line x1={150} y1={78} x2={104} y2={104} stroke={LEFT} strokeWidth={1} />
+          <Tag x={150} y={58} w={108} text="pipeline: left" fg="#1d4ed8" bg="#dbe7fd" />
+        </g>
       </Panel>
 
       <line x1={292} y1={134} x2={307} y2={134} stroke="var(--ink)" strokeWidth={1.4} markerEnd="url(#lr-arrow)" />
 
       {/* 2. three sources that never saw the label */}
       <Panel x={310} n={2} title="ask three other models" caption="none of them saw the pipeline's label">
-        <Source y={50} name="Hands23" what="its left/right for the box on this hand" verdict="right" />
-        <Source y={108} name="MediaPipe" what="handedness of the keypoints on it" verdict="none" />
-        <Source y={166} name="HaWoR" what="its label for the hand it drew here" verdict="right" />
+        <g className="lr-row">
+          <Source y={50} name="Hands23" what="its left/right for the box on this hand" verdict="right" />
+        </g>
+        <g className="lr-row lr-r2">
+          <Source y={108} name="MediaPipe" what="handedness of the keypoints on it" verdict="none" />
+        </g>
+        <g className="lr-row lr-r3">
+          <Source y={166} name="HaWoR" what="its label for the hand it drew here" verdict="right" />
+        </g>
       </Panel>
 
       <line x1={592} y1={134} x2={607} y2={134} stroke="var(--ink)" strokeWidth={1.4} markerEnd="url(#lr-arrow)" />
@@ -153,19 +165,23 @@ export default function LeftRightCheck() {
         <text x={634} y={106} fontFamily={FONT} fontSize={13} fill="var(--body)">
           say “right”
         </text>
-        <circle cx={800} cy={102} r={7} fill={RIGHT} />
-        <circle cx={822} cy={102} r={7} fill={RIGHT} />
-        <text x={862} y={107} textAnchor="end" fontFamily={FONT} fontSize={15} fontWeight={600} fill="var(--ink)">
-          2
-        </text>
+        <g className="lr-vote">
+          <circle cx={800} cy={102} r={7} fill={RIGHT} />
+          <circle cx={822} cy={102} r={7} fill={RIGHT} />
+          <text x={862} y={107} textAnchor="end" fontFamily={FONT} fontSize={15} fontWeight={600} fill="var(--ink)">
+            2
+          </text>
+        </g>
         <line x1={634} y1={124} x2={866} y2={124} stroke="var(--rule)" strokeWidth={1} />
-        <rect x={634} y={138} width={232} height={44} rx={10} fill="#f6e3e3" />
-        <text x={750} y={158} textAnchor="middle" fontFamily={FONT} fontSize={15} fontWeight={600} fill="#8b2020">
-          disputed
-        </text>
-        <text x={750} y={174} textAnchor="middle" fontFamily={FONT} fontSize={11.5} fill="#8b2020">
-          more say the other side than agree
-        </text>
+        <g className="lr-dis">
+          <rect x={634} y={138} width={232} height={44} rx={10} fill="#f6e3e3" />
+          <text x={750} y={158} textAnchor="middle" fontFamily={FONT} fontSize={15} fontWeight={600} fill="#8b2020">
+            disputed
+          </text>
+          <text x={750} y={174} textAnchor="middle" fontFamily={FONT} fontSize={11.5} fill="#8b2020">
+            more say the other side than agree
+          </text>
+        </g>
         <text x={750} y={206} textAnchor="middle" fontFamily={FONT} fontSize={12} fill="var(--muted)">
           otherwise the label stands
         </text>

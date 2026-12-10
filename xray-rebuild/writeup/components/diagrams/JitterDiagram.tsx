@@ -1,5 +1,9 @@
 // Per-frame estimates jitter and are biased; solving over the whole clip
 // removes the jitter but keeps the bias. Synthetic, deterministic signal.
+// The lines draw themselves in when the figure scrolls into view (JitterDiagram.css).
+
+import type { CSSProperties } from "react";
+import "./JitterDiagram.css";
 
 const FONT = "var(--font-sans)";
 const MONO = "var(--font-mono)";
@@ -109,18 +113,19 @@ export default function JitterDiagram() {
       </text>
 
       {/* per-frame estimate: noisy and biased */}
-      <path d={EST_D} fill="none" stroke="var(--muted)" strokeWidth={1} strokeOpacity={0.45} />
+      <path className="jd-est dg-once" pathLength={1} d={EST_D} fill="none" stroke="var(--muted)" strokeWidth={1} strokeOpacity={0.45} />
       {EST.map((v, i) => (
-        <circle key={i} cx={X(i)} cy={Y(v)} r={2} fill="var(--muted)" fillOpacity={0.8} />
+        <circle key={i} className="jd-dot dg-once" style={{ "--i": i } as CSSProperties} cx={X(i)} cy={Y(v)} r={2} fill="var(--muted)" fillOpacity={0.8} />
       ))}
 
       {/* ground truth */}
-      <path d={TRUTH_D} fill="none" stroke="var(--truth)" strokeWidth={1.2} />
+      <path className="jd-truth dg-once" pathLength={1} d={TRUTH_D} fill="none" stroke="var(--truth)" strokeWidth={1.2} />
 
       {/* solved over the whole clip: smooth, still biased */}
-      <path d={SOLVED_D} fill="none" stroke="var(--seen)" strokeWidth={1.6} strokeLinejoin="round" />
+      <path className="jd-solved dg-once" pathLength={1} d={SOLVED_D} fill="none" stroke="var(--seen)" strokeWidth={1.6} strokeLinejoin="round" />
 
       {/* bias bracket */}
+      <g className="jd-note b dg-once">
       <g stroke="var(--ink)" strokeWidth={1.2}>
         <line x1={BX} y1={B_SOLVED_Y + 3} x2={BX} y2={B_TRUTH_Y - 3} />
         <line x1={BX - 5} y1={B_SOLVED_Y + 3} x2={BX + 5} y2={B_SOLVED_Y + 3} />
@@ -138,8 +143,10 @@ export default function JitterDiagram() {
       <text x={BX - 14} y={238} fontFamily={FONT} fontSize={13} fill="var(--ink)">
         bias stays (smoothing can’t fix it)
       </text>
+      </g>
 
       {/* noise callout */}
+      <g className="jd-note dg-once">
       <line
         x1={286}
         y1={52}
@@ -152,6 +159,7 @@ export default function JitterDiagram() {
       <text x={292} y={56} fontFamily={FONT} fontSize={13} fill="var(--ink)">
         frame-to-frame noise
       </text>
+      </g>
 
       {/* legend */}
       <g fontFamily={FONT} fontSize={13} fill="var(--body)">

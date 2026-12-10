@@ -1,6 +1,8 @@
 // Three kinds of hidden hand, seen from the head camera: fully visible,
 // occluded inside the frame (hand in a bag), and outside the frame altogether.
+// The motion is in OcclusionTypes.css: panel 2's inferred part fades in and its dashes march; panel 3's hand sways.
 
+import "./OcclusionTypes.css";
 import type { ReactNode } from "react";
 
 type Pt = [number, number];
@@ -34,9 +36,11 @@ const FONT = "var(--font-sans)";
 function Skeleton({
   pts,
   hidden,
+  inf,
 }: {
   pts: Pt[];
   hidden: (j: number) => boolean;
+  inf?: { line?: string; dot?: string };
 }) {
   return (
     <g>
@@ -45,6 +49,7 @@ function Skeleton({
         return (
           <line
             key={k}
+            className={h ? inf?.line : undefined}
             x1={pts[a][0]}
             y1={pts[a][1]}
             x2={pts[b][0]}
@@ -60,6 +65,7 @@ function Skeleton({
         hidden(j) ? (
           <circle
             key={j}
+            className={inf?.dot}
             cx={x}
             cy={y}
             r={3.4}
@@ -190,7 +196,7 @@ export default function OcclusionTypes() {
         >
           bag
         </text>
-        <Skeleton pts={P2} hidden={P2_HIDDEN} />
+        <Skeleton pts={P2} hidden={P2_HIDDEN} inf={{ line: "oc-p2-line", dot: "oc-p2-dot" }} />
       </Panel>
 
       {/* 3. out of frustum */}
@@ -226,18 +232,21 @@ export default function OcclusionTypes() {
         >
           jar
         </text>
-        {/* lid and hand, outside the frame */}
-        <ellipse
-          cx={846}
-          cy={95}
-          rx={26}
-          ry={7}
-          fill="none"
-          stroke="var(--inferred)"
-          strokeWidth={1.2}
-          strokeDasharray="3 3"
-        />
-        <Skeleton pts={P3} hidden={() => true} />
+        {/* lid and hand, outside the frame; they sway together while unseen */}
+        <g className="oc-drift">
+          <ellipse
+            className="oc-march"
+            cx={846}
+            cy={95}
+            rx={26}
+            ry={7}
+            fill="none"
+            stroke="var(--inferred)"
+            strokeWidth={1.2}
+            strokeDasharray="3 3"
+          />
+          <Skeleton pts={P3} hidden={() => true} inf={{ line: "oc-march" }} />
+        </g>
         <text
           x={846}
           y={78}

@@ -1,0 +1,21 @@
+/* Depth ambiguity loop, one 12 s cycle. Left panel: an outlined hand travels along the viewing cone from the small, near
+   hand to the big, far one and back. It is scaled about the camera (78, 130), so at every point it exactly fills the
+   cone and projects to the same image silhouette. Right panel: the two rays from the cameras draw in to the point,
+   then the depth arrow fades in. Everything returns to its start state at the seam. */
+.da-ghost { opacity: 0; transform-box: view-box; transform-origin: 78px 130px; animation: da-ghost 12s ease-in-out infinite; }
+.da-ray   { stroke-dasharray: 1; animation: da-ray 12s ease-in-out infinite; }
+.da-z     { animation: da-z 12s ease-in-out infinite; }
+
+/* the far hand is 302 / 127 = 2.378 times the near one: the cone's width grows in proportion to distance from the camera */
+@keyframes da-ghost {
+  0%     { opacity: 0; transform: scale(1); }
+  6%     { opacity: 1; transform: scale(1); }
+  12%    { opacity: 1; transform: scale(1); }
+  38%    { opacity: 1; transform: scale(2.378); }
+  50%    { opacity: 1; transform: scale(2.378); }
+  76%    { opacity: 1; transform: scale(1); }
+  88%    { opacity: 1; transform: scale(1); }
+  94%,100% { opacity: 0; transform: scale(1); }
+}
+@keyframes da-ray { 0% { stroke-dashoffset: 1; } 16%, 88% { stroke-dashoffset: 0; } 100% { stroke-dashoffset: 1; } }
+@keyframes da-z   { 0%, 30% { opacity: 0; } 40%, 88% { opacity: 1; } 96%, 100% { opacity: 0; } }

@@ -1,3 +1,5 @@
+import "./ObjectTracking.css";
+
 /**
  * Object tracking as a flow of real panels from one OakInk2 run (frame 360), each titled after the subsection
  * that explains it and linking there. Panels: public/media/obj/*.jpg, made from the run's saved masks, depth,
@@ -152,6 +154,31 @@ export default function ObjectTracking() {
           <tspan fill="var(--muted)">{k.padEnd(9, " ")}</tspan>
           {v}
         </text>
+      ))}
+
+      {/* the order of the stages: each numbered panel's outline lights in turn (ObjectTracking.css) */}
+      {[
+        [COL[0], R1, IH, 1],
+        [COL[1], R1, IH, 2],
+        [COL[1], R2, IH, 3],
+        [COL[0], R2, IH, 4],
+        [COL[2], R1, IH, 5],
+        [COL[3], R1, IH, 6],
+        [COL[3], R2, 150, 7],
+      ].map(([x, y, h, n]) => (
+        <rect
+          key={n}
+          className={`ot-hl ot-h${n}`}
+          x={x - 4}
+          y={y - 4}
+          width={W + 8}
+          height={h + 8}
+          rx={9}
+          fill="none"
+          stroke="var(--ink)"
+          strokeWidth={2}
+          aria-hidden="true"
+        />
       ))}
 
       {/* arrows */}

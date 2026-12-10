@@ -4,6 +4,29 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 ---
 
+## 2026-12-09 (end of day, later): X-Ray rebuild. Eighteen comments from the design canvas applied to the writeup and the home page
+
+**The user:** "Apply all 18". The comments were left on the Claude Design canvas of the home page and the post (all from the user's own account). Twelve are on the post, six on the home page.
+
+**The post** (source in `xray-rebuild/writeup`, then copied to the website's working copy):
+
+- **TL;DR opens with the goal, then the result** (comment: "make it clear what the GOAL and RESULT are"). The four stat cards are introduced as the results. The motivation (Nothingburger, X-Ray) moved, unchanged, to a new section "Why I built it" right after.
+- **Notebook on its own page**, `/notebook` (`content/notebook.mdx`, `app/notebook/page.tsx`): the 12 entries, grouped under a heading per day. The post keeps a two-sentence pointer. The post went from 12,587 to about 10,400 words **[calc: `wc -w`]**.
+- **A new section "What I learned"**, six points, drafted from the notebook's own lessons. Every number in it was already in the post. It is a draft for the user to rewrite.
+- **Diagrams move.** The jitter graph draws itself in when it scrolls into view; nine diagrams loop a CSS animation of what they explain; the motion-prior diagram already animated. Rules (top of `components/diagrams/motion.css`): the still picture is always the complete diagram, one cycle length per diagram, only transform, opacity and stroke-dashoffset. `components/InView.tsx` holds them until the figure is on screen; reduced-motion readers get the still. The stat bars grow in. `scripts/diagram_frames.py` saves stills at chosen times so the motion can be checked without watching it.
+- **Citations show the reference on hover** (`components/CiteRef.tsx`); a click still goes to the bibliography.
+- **The top video's caption is one line**; the rest opens on a click (`Figure`'s new `more`).
+- **A "Home" link** top left. Table headers and the criteria table's first column in normal capitals (the stylesheet had forced lowercase).
+- **The in/out block** ("having tags here is weird", "explore 5 variations and then you'll pick one"): five options, A to E, are on the canvas as their own artboard. **Proposed:** A (two plain rows between hairlines, no cards, no tags) is what the post uses until the user picks.
+
+**The home page** (`personal-website`, working copy only): project pictures 4:5 instead of 12:5; link icons drawn with a 1.3 stroke instead of 1.8; the experience text as wide as the three project columns; normal capitals everywhere (name, nav, headings, roles, project titles); writings is a section on the home page and `/writings` redirects there. The page no longer locks to one screen, because the taller pictures don't fit in 900 px.
+
+**Copying to the website is now a script:** `python3 xray-rebuild/writeup/scripts/port_to_site.py <site folder>`.
+
+**Not done.** Nothing is pushed: the live site and the Notion page still show the old version. The diagram loops were checked as stills at several times each, not watched end to end on a phone.
+
+---
+
 ## 2026-12-09 (end of day): X-Ray rebuild. The whole runner from scratch on one clip: 43 steps, 228 minutes; pose workers that kept the GPU
 
 **The user:** "can u wire the entire pipeline together first", "make sure it includes EVERYthing we talked about". This is the run that checks it: `run_clip.py` on the rack clip (OakInk2 `scene_03__A007_847bac76`, 1,031 frames, 34.4 s) in an empty folder, `scratch/chain/full/` on the box, nothing reused.

@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
+import InView from "./InView";
+import "./diagrams/motion.css";
 
-/** A figure: an image, a video, or a diagram (children). `wide` breaks out of the prose column. */
+/**
+ * A figure: an image, a video, or a diagram (children). `wide` breaks out of the prose column.
+ * `more` is the long part of a caption: it stays folded under the caption until the reader clicks it.
+ */
 export function Figure({
   src,
   video,
@@ -8,6 +13,7 @@ export function Figure({
   poster,
   alt = "",
   caption,
+  more,
   wide,
   children,
 }: {
@@ -18,6 +24,7 @@ export function Figure({
   poster?: string;
   alt?: string;
   caption?: ReactNode;
+  more?: ReactNode;
   wide?: boolean;
   children?: ReactNode;
 }) {
@@ -38,9 +45,18 @@ export function Figure({
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt={alt} loading="lazy" />
       ) : (
-        <div className="diagram">{children}</div>
+        <InView className="diagram">{children}</InView>
       )}
-      {caption ? <figcaption>{caption}</figcaption> : null}
+      {caption && more ? (
+        <figcaption>
+          <details className="cap-more">
+            <summary>{caption}</summary>
+            <div>{more}</div>
+          </details>
+        </figcaption>
+      ) : caption ? (
+        <figcaption>{caption}</figcaption>
+      ) : null}
     </figure>
   );
 }
@@ -64,28 +80,23 @@ export function Callout({ label, children }: { label?: string; children: ReactNo
   );
 }
 
-/** Input and output of a stage, side by side. */
+/** What a stage takes in and what it gives back: two plain rows, each with its label in the left margin. */
 export function IO({ input, output }: { input: string[]; output: string[] }) {
   return (
-    <div className="io">
-      <div className="io-card in">
-        <span className="k">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h8M7 4.5 10.5 8 7 11.5M13.5 3v10" /></svg>
-          takes in
-        </span>
-        <ul>{input.map((x) => <li key={x}>{x}</li>)}</ul>
+    <dl className="io">
+      <div className="io-row">
+        <dt>Takes in</dt>
+        <dd>
+          <ul>{input.map((x) => <li key={x}>{x}</li>)}</ul>
+        </dd>
       </div>
-      <span className="io-arrow" aria-hidden="true">
-        <svg viewBox="0 0 16 16"><path d="M3 8h10M9.5 4.5 13 8l-3.5 3.5" /></svg>
-      </span>
-      <div className="io-card out">
-        <span className="k">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 3v10M6 8h8M11 4.5 14.5 8 11 11.5" /></svg>
-          gives back
-        </span>
-        <ul>{output.map((x) => <li key={x}>{x}</li>)}</ul>
+      <div className="io-row out">
+        <dt>Gives back</dt>
+        <dd>
+          <ul>{output.map((x) => <li key={x}>{x}</li>)}</ul>
+        </dd>
       </div>
-    </div>
+    </dl>
   );
 }
 
@@ -97,7 +108,7 @@ export function IO({ input, output }: { input: string[]; output: string[] }) {
 type Bar = [name: string, value: number, text: string];
 export function Stats({ items }: { items: [string, string, [Bar, Bar]?][] }) {
   return (
-    <div className="stats">
+    <InView className="stats">
       {items.map(([v, l, bars]) => {
         const max = bars ? Math.max(bars[0][1], bars[1][1]) : 1;
         return (
@@ -120,7 +131,7 @@ export function Stats({ items }: { items: [string, string, [Bar, Bar]?][] }) {
           </div>
         );
       })}
-    </div>
+    </InView>
   );
 }
 

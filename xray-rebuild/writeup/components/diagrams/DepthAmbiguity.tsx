@@ -1,4 +1,7 @@
 // Why one camera cannot tell size from distance, and how two cameras can.
+// The motion is in DepthAmbiguity.css: a hand slides along the viewing cone and the two rays draw in.
+
+import "./DepthAmbiguity.css";
 
 const FONT = "var(--font-sans)";
 
@@ -44,6 +47,7 @@ function Hand({
   stroke = "var(--ink)",
   fill = "#fff",
   sw = 1.2,
+  vectorEffect,
 }: {
   cx: number;
   cy: number;
@@ -51,13 +55,14 @@ function Hand({
   stroke?: string;
   fill?: string;
   sw?: number;
+  vectorEffect?: "non-scaling-stroke";
 }) {
   const p = handParts(cx, cy, h);
   const shapes = (paint: { fill: string; stroke?: string; strokeWidth?: number }) => (
     <g {...paint}>
-      <rect x={p.palm.x} y={p.palm.y} width={p.palm.w} height={p.palm.h} rx={p.palm.r} />
+      <rect x={p.palm.x} y={p.palm.y} width={p.palm.w} height={p.palm.h} rx={p.palm.r} vectorEffect={vectorEffect} />
       {p.fingers.map((f, i) => (
-        <rect key={i} x={f.x} y={f.y} width={f.w} height={f.h} rx={f.r} />
+        <rect key={i} x={f.x} y={f.y} width={f.w} height={f.h} rx={f.r} vectorEffect={vectorEffect} />
       ))}
       <rect
         x={p.thumb.x}
@@ -66,6 +71,7 @@ function Hand({
         height={p.thumb.h}
         rx={p.thumb.r}
         transform={p.thumb.rot}
+        vectorEffect={vectorEffect}
       />
     </g>
   );
@@ -167,6 +173,10 @@ export default function DepthAmbiguity() {
       <text x={BIG_X} y={220} textAnchor="middle" fontFamily={FONT} fontSize={13} fill="var(--body)">
         big, far
       </text>
+      {/* a hand that travels along the cone, scaled about the camera so it fills the cone at every distance */}
+      <g className="da-ghost" aria-hidden="true">
+        <Hand cx={SMALL_X} cy={C[1]} h={2 * half(SMALL_X)} stroke="var(--seen)" vectorEffect="non-scaling-stroke" />
+      </g>
 
       <text x={227} y={245} textAnchor="middle" fontFamily={FONT} fontSize={14} fontWeight={500} fill="var(--ink)">
         same pixels: small &amp; near = big &amp; far
@@ -181,8 +191,8 @@ export default function DepthAmbiguity() {
       <Hand cx={P[0]} cy={R_HAND_CY} h={R_HAND_H} />
 
       {/* rays from both camera centres to the same point */}
-      <line x1={CAM1[0]} y1={CAM1[1]} x2={P[0]} y2={P[1]} stroke="var(--seen)" strokeWidth={1.3} />
-      <line x1={CAM2[0]} y1={CAM2[1]} x2={P[0]} y2={P[1]} stroke="var(--seen)" strokeWidth={1.3} />
+      <line className="da-ray" pathLength={1} x1={CAM1[0]} y1={CAM1[1]} x2={P[0]} y2={P[1]} stroke="var(--seen)" strokeWidth={1.3} />
+      <line className="da-ray" pathLength={1} x1={CAM2[0]} y1={CAM2[1]} x2={P[0]} y2={P[1]} stroke="var(--seen)" strokeWidth={1.3} />
       <circle cx={P[0]} cy={P[1]} r={4.5} fill="var(--seen)" />
 
       <Camera cx={CAM1[0]} cy={CAM1[1]} />
@@ -200,6 +210,7 @@ export default function DepthAmbiguity() {
 
       {/* depth Z */}
       <line
+        className="da-z"
         x1={CAM1[0] + 4}
         y1={208}
         x2={P[0]}
@@ -209,7 +220,7 @@ export default function DepthAmbiguity() {
         markerStart="url(#da-arrow)"
         markerEnd="url(#da-arrow)"
       />
-      <line x1={P[0]} y1={164} x2={P[0]} y2={214} stroke="var(--muted)" strokeWidth={1} strokeDasharray="3 3" />
+      <line className="da-z" x1={P[0]} y1={164} x2={P[0]} y2={214} stroke="var(--muted)" strokeWidth={1} strokeDasharray="3 3" />
       <rect x={652} y={198} width={20} height={20} fill="#fff" />
       <text x={662} y={213} textAnchor="middle" fontFamily={FONT} fontSize={15} fontStyle="italic" fill="var(--ink)">
         Z

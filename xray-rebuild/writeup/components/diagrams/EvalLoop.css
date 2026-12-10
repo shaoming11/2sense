@@ -1,0 +1,66 @@
+/* Evaluation loop: one 12 s cycle. The overlays (rings, dots, the fix line) sit at opacity 0 and only their keyframes show
+   them; the boxes and arrows never move. Timeline: the video dot drops in 0-1 s; the six stages light in turn (delays set
+   in EvalLoop.tsx, 1 s apart from 1 s); the mocap truth crosses the bypass 1-4 s; the estimate reaches the score 5.8-6.3 s
+   and the score lights at 6.2 s; the truth drops into the swap test 7.6-8.3 s and its box lights at 8.3 s; the estimate
+   reaches the result 9.4-9.8 s and it lights at 9.8 s; the fix line draws itself 10.7-11.9 s; then the loop restarts. */
+.ev-ring, .ev-video, .ev-truth, .ev-hop1, .ev-down, .ev-hop2, .ev-fix { opacity: 0; }
+
+.ev-ring  { animation: ev-ring 12s linear infinite both; animation-delay: var(--d, 0s); }
+.ev-video { animation: ev-video 12s linear infinite both; }
+.ev-truth { animation: ev-truth 12s linear infinite both; }
+.ev-hop1  { animation: ev-hop1 12s linear infinite both; }
+.ev-down  { animation: ev-down 12s linear infinite both; }
+.ev-hop2  { animation: ev-hop2 12s linear infinite both; }
+.ev-fix   { stroke-dasharray: 1; animation: ev-fix 12s linear infinite both; }
+
+/* a box lights up and goes out again: 0.36 s in, 0.6 s held, 0.36 s out */
+@keyframes ev-ring { 0%, 100% { opacity: 0; } 3%, 8% { opacity: 1; } 11% { opacity: 0; } }
+
+/* the video dot: down the bracket to the pipeline's input arrow (0-1 s), then fades */
+@keyframes ev-video {
+  0% { opacity: 0; transform: translate(0, 0); }
+  1% { opacity: 1; }
+  6% { opacity: 1; transform: translate(0, 60px); }
+  8.33% { opacity: 1; transform: translate(13px, 60px); }
+  9% { opacity: 0; }
+  100% { opacity: 0; transform: translate(13px, 60px); }
+}
+
+/* the mocap truth: along its own arrow, 435 user units from the bracket to the score (1-4 s) */
+@keyframes ev-truth {
+  0%, 8% { opacity: 0; transform: translate(0, 0); }
+  8.5% { opacity: 1; }
+  34% { opacity: 1; transform: translate(435px, 0); }
+  35% { opacity: 0; }
+  100% { opacity: 0; transform: translate(435px, 0); }
+}
+
+/* the estimate: one short hop from the last box into the score, and from the swap row into the result */
+@keyframes ev-hop1 {
+  0%, 47% { opacity: 0; transform: translate(0, 0); }
+  48% { opacity: 1; }
+  52% { opacity: 1; transform: translate(23px, 0); }
+  53%, 100% { opacity: 0; transform: translate(23px, 0); }
+}
+@keyframes ev-hop2 {
+  0%, 77% { opacity: 0; transform: translate(0, 0); }
+  78% { opacity: 1; }
+  81% { opacity: 1; transform: translate(23px, 0); }
+  82%, 100% { opacity: 0; transform: translate(23px, 0); }
+}
+
+/* the truth dropping into the swap test's objects stage, down the dashed arrow (7.6-8.3 s) */
+@keyframes ev-down {
+  0%, 62% { opacity: 0; transform: translate(0, 0); }
+  63% { opacity: 1; }
+  69% { opacity: 1; transform: translate(0, 64px); }
+  70%, 100% { opacity: 0; transform: translate(0, 64px); }
+}
+
+/* the fix line draws itself over the feedback arrow (10.7-11.9 s); the base arrow stays under it */
+@keyframes ev-fix {
+  0%, 88% { opacity: 0; stroke-dashoffset: 1; }
+  89% { opacity: 1; }
+  95% { opacity: 1; stroke-dashoffset: 0; }
+  99%, 100% { opacity: 0; stroke-dashoffset: 0; }
+}

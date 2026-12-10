@@ -1,8 +1,15 @@
 // How every stage is evaluated: datasets give rgb video and mocap truth; only
 // the video goes through the pipeline; the score compares estimate to truth.
 // The swap test replaces one stage with truth to price that stage.
+// The overlays (rings, dots, the fix line) are added for the loop in EvalLoop.css.
+
+import type { CSSProperties } from "react";
+import "./EvalLoop.css";
 
 const SANS = "var(--font-sans)";
+
+// animation-delay for an overlay, in seconds from the start of the cycle
+const at = (s: number) => ({ "--d": `${s}s` }) as CSSProperties;
 
 type Dataset = { name: string; lines: string[]; dim?: boolean };
 const DATASETS: Dataset[] = [
@@ -34,7 +41,7 @@ function Chip({ x, y, w, label, color }: { x: number; y: number; w: number; labe
   );
 }
 
-function StageRow({ y, swap }: { y: number; swap: boolean }) {
+function StageRow({ y, swap, lit }: { y: number; swap: boolean; lit?: "stages" | "swap" }) {
   const cy = y + 24;
   return (
     <g>
@@ -57,6 +64,12 @@ function StageRow({ y, swap }: { y: number; swap: boolean }) {
               strokeWidth={isTruth ? 1.5 : 1}
               strokeDasharray={isTruth ? "4 3" : undefined}
             />
+            {lit === "stages" && (
+              <rect aria-hidden className="ev-ring" style={at(1 + i * 0.9)} x={x} y={y} width={BOX_W} height={48} rx={8} fill="none" stroke="var(--seen)" strokeWidth={2} />
+            )}
+            {lit === "swap" && isTruth && (
+              <rect aria-hidden className="ev-ring" style={at(8.3)} x={x} y={y} width={BOX_W} height={48} rx={8} fill="none" stroke="var(--truth)" strokeWidth={2} />
+            )}
             {isTruth ? (
               <text textAnchor="middle" fontFamily={SANS}>
                 <tspan x={x + BOX_W / 2} y={cy - 3} fontSize={12} fill="var(--muted)">
@@ -139,9 +152,12 @@ export default function EvalLoop() {
       })}
       {/* bracket gathering the three datasets */}
       <path d="M275 40 H282 V258 H275" fill="none" stroke="var(--muted)" strokeWidth={1} />
+      {/* a video dot drops from the datasets into the pipeline */}
+      <circle aria-hidden className="ev-video" cx={282} cy={44} r={3.5} fill="var(--seen)" />
 
       {/* feedback loop: score -> pipeline */}
       <path d="M820 50 C820 26 560 26 560 50" fill="none" stroke="var(--ink)" strokeWidth={1.25} markerEnd="url(#ev-arrow-ink)" />
+      <path aria-hidden className="ev-fix" pathLength={1} d="M820 50 C820 26 560 26 560 50" fill="none" stroke="var(--seen)" strokeWidth={2.25} />
       <text x={690} y={18} textAnchor="middle" fontSize={13} fill="var(--ink)" fontFamily={SANS}>
         fix the stage that costs most, re-run, repeat
       </text>
@@ -151,20 +167,23 @@ export default function EvalLoop() {
       <text x={FRAME_X + 10} y={70} fontSize={12} fill="var(--muted)" fontFamily={SANS}>
         pipeline · sees rgb video only
       </text>
-      <StageRow y={80} swap={false} />
+      <StageRow y={80} swap={false} lit="stages" />
 
       {/* rgb video in, estimate out */}
       <line x1={282} y1={104} x2={295} y2={104} stroke="var(--seen)" strokeWidth={1.5} markerEnd="url(#ev-arrow-seen)" />
       <line x1={694} y1={104} x2={717} y2={104} stroke="var(--seen)" strokeWidth={1.5} markerEnd="url(#ev-arrow-seen)" />
+      <circle aria-hidden className="ev-hop1" cx={694} cy={104} r={3.5} fill="var(--seen)" />
 
       {/* truth bypass */}
       <line x1={282} y1={160} x2={717} y2={160} stroke="var(--truth)" strokeWidth={1.5} markerEnd="url(#ev-arrow-truth)" />
+      <circle aria-hidden className="ev-truth" cx={282} cy={160} r={3.5} fill="var(--truth)" />
       <text x={500} y={154} fontSize={12} fill="var(--truth)" fontFamily={SANS}>
         mocap truth skips the pipeline
       </text>
 
       {/* score */}
       <rect x={718} y={50} width={170} height={130} rx={8} fill="#fff" stroke="var(--ink)" strokeWidth={1.25} />
+      <rect aria-hidden className="ev-ring" style={at(6.2)} x={718} y={50} width={170} height={130} rx={8} fill="none" stroke="var(--ink)" strokeWidth={2} />
       <g fontFamily={SANS} fontSize={13} fill="var(--body)">
         <text x={730} y={74} fontSize={14} fontWeight={600} fill="var(--ink)">
           score
@@ -187,10 +206,13 @@ export default function EvalLoop() {
       <text x={FRAME_X + 10} y={216} fontSize={13} fontWeight={600} fill="var(--ink)" fontFamily={SANS}>
         swap test
       </text>
-      <StageRow y={226} swap={true} />
+      <StageRow y={226} swap={true} lit="swap" />
       <line x1={truthX} y1={161} x2={truthX} y2={225} stroke="var(--truth)" strokeWidth={1.25} strokeDasharray="4 3" markerEnd="url(#ev-arrow-truth)" />
+      <circle aria-hidden className="ev-down" cx={truthX} cy={161} r={3.5} fill="var(--truth)" />
       <line x1={694} y1={250} x2={717} y2={250} stroke="var(--seen)" strokeWidth={1.5} markerEnd="url(#ev-arrow-seen)" />
+      <circle aria-hidden className="ev-hop2" cx={694} cy={250} r={3.5} fill="var(--seen)" />
       <rect x={718} y={196} width={170} height={90} rx={8} fill="#fff" stroke="var(--ink)" strokeWidth={1.25} />
+      <rect aria-hidden className="ev-ring" style={at(9.8)} x={718} y={196} width={170} height={90} rx={8} fill="none" stroke="var(--ink)" strokeWidth={2} />
       <g fontFamily={SANS} fontSize={13} fill="var(--body)">
         <text x={730} y={220} fontWeight={600} fill="var(--ink)">
           final error drops

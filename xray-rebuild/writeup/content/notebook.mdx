@@ -1,0 +1,117 @@
+import { Figure, Entry } from "@/components/blocks";
+
+What I noticed, what it broke, what I changed, and how much it moved. Newest first. My own words are in quotes. Clips marked OakInk2 or DexYCB are benchmark footage; the rest are mine.
+
+### 7 Dec
+
+<Entry date="7 Dec" title="The hidden hand jumps when it comes back into view">
+
+> "between frames the real hand (blue) and the motion model hand jump. the motion model needs limits... track the forearm and the visible arm. u can extend the forearm to map the hand"
+
+**Observed:** on the bag clip the wrist jumped 162 mm (median, 582 max) where a seen frame met a filled one. 77 of 78 jumps were next to a frame my free-space rule had moved. Many "sightings" were also wrong, including one that was a person on the monitor behind the desk. **Changed:** a sighting only counts in a run of 3+ frames with a hand mask near its wrist; SAM 2 tracks the forearm into the bag, and its end gives keyframes; speed limits and an 8-frame ease. **Result:** edge jump 162 → 16 mm median, 582 → 123 mm max. Cost: 205 of 371 filled frames would now be visible, mostly right next to a sighting.
+
+<Figure wide video="/media/nb/forearm.mp4" poster="/media/nb/forearm.jpg" caption={<><b>Left: before. Right: after.</b> Around 6 s the filled hand on the left floats below the bag; on the right it sits where the forearm goes in. Still wrong near 8 s, where the arm track is lost under the blurred plastic.</>} />
+
+</Entry>
+
+<Entry date="7 Dec" title="The eraser's points don't sit on the eraser">
+
+**Observed:** the drawn eraser didn't line up with the eraser. Two causes: its mesh was built from a frame where the track had leaked onto the bag (so SAM 3D meshed a piece of bag), and a later step overwrote the fitted rotation with "hand × grip". **Changed:** mesh frame from the object's longest sighting; a carried object follows the hand's whole turn, not just its twist about vertical. **Result:** overlap of the drawn outline with the mask 0.34 → 0.63 median, share of frames above 0.5 from 0.04 to 0.77. Building a model from all frames instead of one gave no gain (0.58 to 0.59).
+
+<Figure wide src="/media/bag-sheet.jpg" alt="Twelve frames of the bag clip with the eraser and hand drawn on" caption={<><b>Bag clip, frames 200 to 520.</b> Cyan points: the eraser where it's seen. Magenta: where it's inferred, resting in the bag or carried hidden. Pink hand: the hidden-grasp path.</>} />
+
+</Entry>
+
+<Entry date="7 Dec" title="A second hand floating next to the bottle">
+
+**Observed:** on the orange-juice clip, the motion prior drew a hand floating beside the bottle: the hand holding the phone. The prior was trained on head-camera footage, where both hands work on the table. **Changed:** a hand nobody saw must be where the image could hide it, and on a handheld clip the rarely seen hand is the camera hand. **Result:** on the towel clip, 246 filled hand-frames would have been visible on bare table; after the rule they're under the towel or out of the picture.
+
+<Figure wide src="/media/towel-sheet.jpg" alt="Fifteen frames of the towel clip with the hand drawn on" caption={<><b>Towel clip after the rule.</b> Where the real hand is out of the picture, the filled hand is too; under the folded towel it stays hidden behind it.</>} />
+
+</Entry>
+
+<Entry date="7 Dec" title="The simulated human">
+
+> "it looks like a glob" · "at the end of the video the human starts tweaking out" · "a human doesn't do that; the hands should just go out of frame or rest on the hip" · "bro what is this" · "it should be standing straight... only control the motion of the arms"
+
+**Observed and changed, one at a time:** the glob was the shape fit (all ten shape values at 4 to 9 standard deviations), so only two are fitted now. The tweaking was the hands jumping up to 914 mm in a frame, then the head flipping between equal IK answers, so: a robust smoother and an acceleration term. The arms-out pose turned out to be real: it's the dataset's calibration T-pose, and resting at the hip was the worst option measured (690 to 910 mm off). The twisted torso was real, fixed with a rule read off 24 clips: the torso faces within 30° of where the camera points. **Result:** standing still with only arms moving scored better on every clip: knees 186 → 128 mm, pelvis 138 → 106 mm.
+
+**The glob.** The first human that came back had a pointed head, a sagging belly and bent legs. I had asked for it without meaning to. To make the body's bones the same lengths as the clip's, I let the fit move all ten of SMPL-X's shape values, with almost nothing holding them near an average person. It bought a few millimetres of bone length by pushing those values 4 to 9 standard deviations out (one reached −8 on this clip), and a body that far from average doesn't look like a body. I fixed it by fitting only the first two values, overall size and build, held within ±2, and giving the skeleton the clip's bone lengths directly, since the skin's shape was never needed for that. Clothes and hair came in the same pass, so it stops reading as a mannequin.
+
+<Figure wide src="/media/sim-glob.jpg" alt="The same frame of one clip in simulation twice: a grey, hunched figure with a pointed head labelled before, an upright person in a blue shirt labelled after" caption={<><b>The glob, before and after.</b> The same frame of the same OakInk2 clip. Before is re-rendered from that day's code; after is today's.</>} />
+
+<Figure wide video="/media/nb/sim-playback.mp4" poster="/media/nb/sim-playback.jpg" caption={<><b>Kinematic playback in MuJoCo</b> (OakInk2 clip). Left: the source. Middle: the sim through the head camera. Right: the sim from outside.</>} />
+
+<Figure src="/media/nb/true-body-tpose.jpg" alt="The true body from the dataset in a T-pose" caption={<><b>Why the arms go out at the end.</b> The dataset's true body at the start and end of every clip: a calibration T-pose. The "impossible" pose was what the subject did.</>} />
+
+</Entry>
+
+### 6 Dec
+
+<Entry date="6 Dec" title="The glass tube was drawn far too small">
+
+**Observed:** the tube in the rack was placed 1.8 to 3.1× too far, because its mask is a thin sliver and the depth network reads through glass. I first tried boosting contrast so SAM 2 could see the glass: it helped one stage's own score and made the end result worse (135 mm against 93). **Changed:** seed SAM 2 on the tube's first sighting, and take its position from what it's attached to (rack slot, holding hand). **Result:** pose on 1,029 of 1,031 frames (was 568), centre error 367 → 93 mm.
+
+<Figure wide video="/media/nb/tube.mp4" poster="/media/nb/tube.jpg" caption={<><b>Left: before the glass fixes. Right: after</b> (OakInk2 clip). Watch the tube in the rack at the start and end, and in the hand in between.</>} />
+
+</Entry>
+
+<Entry date="6 Dec" title="Looking at the world frame in 3D">
+
+**Observed:** the overlay can't show whether the world frame is right, because it redraws everything through the same camera that made it. **Changed:** every depth map lifted into the world and merged, with the camera path, the table plane and the truth drawn in. **Result:** the camera was fine (9 mm, scale 1.03, up 3.7° off), but the side view showed a second table sheet under the first. 50 frames had no tracked points, so their depth scale was copied from a neighbour, and the copy switched halfway. Filling those frames from the table plane: object surface error there 8.5% → 2.6%, object centres 159 → 109 mm.
+
+<Figure wide video="/media/nb/world-3d.mp4" poster="/media/nb/world-3d.jpg" caption={<><b>The world frame in 3D</b> (OakInk2 clip). Red: estimated camera and its path; grey: truth. Bright points: this frame's depth; dim: the whole clip merged. The grid is the fitted table.</>} />
+
+</Entry>
+
+### 5 Dec
+
+<Entry date="5 Dec" title="The objects shake">
+
+**Observed:** in the overlays the objects jitter, even ones lying still. **Measured first:** a still object moved 46 mm per step on the worst tenth of steps; the camera path alone accounted for 4. The pose estimator made a fresh guess every 5th frame, and look-alike guesses differ in 3D. **Changed:** follow points on the object with optical flow and solve the pose from them; lighten the smoothing that had been pulling steady poses off the pixels. **Result:** image step 11.7 → 5.6 px on 14 clips. On 7 frozen clips, smaller: 11.9 → 8.0 px.
+
+<Figure wide video="/media/nb/objects-shake.mp4" poster="/media/nb/objects-shake.jpg" caption={<><b>Left: before. Right: after</b> (OakInk2 clip). Cyan points are the object meshes at their estimated poses.</>} />
+
+</Entry>
+
+<Entry date="5 Dec" title="Sixteen clips nothing was tuned on">
+
+**Observed:** four fixes looked good on 8 clips. On 16 new clips, one held and two didn't. The prior (trained on other data) held: 286 → 164 mm. The depth fix shrank from 74 → 46 to 104 → 98 mm. **Lesson:** a fix that meets its bar on the clips it was shaped on is a hypothesis.
+
+</Entry>
+
+<Entry date="5 Dec" title="The stage that looks worst is not the one that costs most">
+
+**Observed:** object pose missed its bar on every clip and was first on my fix list. **Measured:** with the dataset's true object poses swapped in, the final hand error moved from 166 to 164 mm. Hands out of view were 80 mm of it. **Changed:** the fix order. Depth from hand size and placing missed hands from a second detector took the mean from 182 to 140 mm.
+
+</Entry>
+
+### 4 Dec
+
+<Entry date="4 Dec" title="One stage broke three others">
+
+**Observed:** the first full run, 20 steps on one clip, 93 minutes, 118 mm. The object finder returned the cutting mat as a handled object. That hid half the image from SLAM, made the camera path worse, and gave the contact step a surface to push hands off. **Changed:** a size cap on object tracks, contact push off. **Result:** 118 → 72 mm. Then masked SLAM turned out to tilt gravity 13 to 20°, so it went off too (78 mm, gravity 0.9°).
+
+<Figure wide src="/media/nb/first-full-pass.jpg" alt="Four frames of the first full pass" caption={<><b>The first full pass</b> (OakInk2 clip). Green hands are seen, magenta filled by the prior, cyan points are object meshes, blue lines are SAM 2 masks. The big blue outline is the cutting mat, returned as a "handled object".</>} />
+
+</Entry>
+
+### 3 Dec
+
+<Entry date="3 Dec" title="The drawn hand was too small">
+
+**Observed:** fingertips and finger edges showed past the mesh in the overlay. Across 24 clips the hand was placed about 15% too far, so it drew about 9% small. Four fixes that only used 2D keypoints all left it at 0.91 to 0.92 of the right size: keypoints don't measure hand size. **Changed:** SAM 2 masks of each hand, and a term that pulls the drawn mesh to fill its mask. **Result:** on the tuning clip, size on screen 0.93 → 1.00, camera-frame error 84 → 57 mm; across the 23 other clips, 112 → 100 mm, about a third of the gap.
+
+<Figure wide src="/media/nb/sam2-hand-masks.jpg" alt="SAM 2 hand masks on six frames" caption={<><b>SAM 2 hand masks</b> on six frames of the tuning clip (OakInk2).</>} />
+
+<Figure wide src="/media/nb/stage6-outline-before-after.jpg" alt="HaWoR, the global solve before, the global solve with the outline term" caption={<><b>Left to right: HaWoR, the solve before, the solve with the outline term</b> (OakInk2, frame 120). An outline still can't tell a bigger hand farther away from a smaller one nearer.</>} />
+
+</Entry>
+
+<Entry date="3 Dec" title="Object pose works when the depth is right">
+
+**Question:** how much of the object pose survives when the depth is estimated instead of measured? **Measured** (true meshes and masks, only the depth changes), median object error on DexYCB: true depth 4 mm, a real depth sensor 9 mm, Metric3D 98 mm, no depth at all 26 mm. **Lesson:** the pose network isn't the weak part, the depth is, and a wrong depth image is worse than none. Even with a sensor, an object lifted by the hand is lost on most tracks.
+
+<Figure wide src="/media/nb/dexycb-true-vs-sensor-depth.jpg" alt="DexYCB object poses with perfect depth and with sensor depth" caption={<><b>Top: perfect depth. Bottom: a real depth sensor</b> (DexYCB, CC BY-NC 4.0; frames 0, 30, 60). With sensor depth, the box's estimate stays on the table while the hand carries the box away.</>} />
+
+</Entry>

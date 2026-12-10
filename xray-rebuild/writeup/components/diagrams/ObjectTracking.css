@@ -1,0 +1,17 @@
+/* The stages in the order of their numbers, one 14 s loop. Each numbered panel gets an outline that lights for
+   1.26 s (fade in, hold, fade out), one after another: 1 video, 2 masks, 3 classify, 4 depth, 5 mesh, 6 pose,
+   7 output. The outlines are added elements (base opacity 0, aria-hidden), so the panels, labels and captions are
+   always fully visible. The delays are the steps, 1.26 s apart; after 7 the picture holds to the loop. */
+.ot-hl { opacity: 0; animation: ot-hl 14s infinite; }
+@keyframes ot-hl {
+  0% { opacity: 0; }
+  3%, 6% { opacity: 1; }
+  9%, 100% { opacity: 0; }
+}
+.ot-h1 { animation-delay: 0s; }
+.ot-h2 { animation-delay: 1.26s; }
+.ot-h3 { animation-delay: 2.52s; }
+.ot-h4 { animation-delay: 3.78s; }
+.ot-h5 { animation-delay: 5.04s; }
+.ot-h6 { animation-delay: 6.3s; }
+.ot-h7 { animation-delay: 7.56s; }

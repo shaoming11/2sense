@@ -1,0 +1,54 @@
+/* The four steps of the gravity figure, one 12 s loop. Percentages of the cycle:
+   1 track   0-11   the tracked corners drift out along their trails and back
+   2 rays   11-17   the camera rays draw in to the points (dashes march along them)
+   3 plane  16-22   the table plane fades in through the points; outliers stay off it
+   4 axes   22-27   the three world axes grow from the origin (z, y, x in turn)
+   hold     27-94   the full picture
+   reset    94-100  everything fades out, so the loop starts from the first frame */
+
+.gp-pt { animation: gp-pt 12s infinite; }
+@keyframes gp-pt {
+  0%, 11%, 100% { transform: translate(0, 0); }
+  5.5% { transform: translate(7px, -2.3px); }
+}
+
+.gp-ray { animation: gp-ray 12s infinite; }
+@keyframes gp-ray {
+  0%, 11% { opacity: 0; stroke-dashoffset: 18; }
+  14.5%, 94% { opacity: 1; stroke-dashoffset: 0; }
+  100% { opacity: 0; stroke-dashoffset: 0; }
+}
+
+.gp-plane { animation: gp-plane 12s infinite; }
+@keyframes gp-plane {
+  0%, 16% { opacity: 0; }
+  22%, 94% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.gp-ax-x, .gp-ax-y, .gp-ax-z { transform-box: fill-box; }
+.gp-ax-x { transform-origin: 0 100%; animation: gp-ax-x 12s infinite; }
+.gp-ax-y { transform-origin: 0 100%; animation: gp-ax-y 12s infinite; }
+.gp-ax-z { transform-origin: 50% 100%; animation: gp-ax-z 12s infinite; }
+@keyframes gp-ax-x {
+  0%, 22% { transform: scale(0); opacity: 0; }
+  25%, 94% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+@keyframes gp-ax-y {
+  0%, 23% { transform: scale(0); opacity: 0; }
+  26%, 94% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+@keyframes gp-ax-z {
+  0%, 24% { transform: scale(0); opacity: 0; }
+  27%, 94% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+.gp-ax-lbl { animation: gp-ax-lbl 12s infinite; }
+@keyframes gp-ax-lbl {
+  0%, 24% { opacity: 0; }
+  27%, 94% { opacity: 1; }
+  100% { opacity: 0; }
+}

@@ -1,0 +1,14 @@
+/* Occlusion diagram loop, one 12 s cycle. Panel 2: the inferred joints and bones fade in after the observed hand is
+   already there, and their dashes march (the model is filling in what it cannot see). Panel 3: the hand and the lid
+   outside the frame sway a few pixels, as if still moving, and the dashes march. Every element returns to its start
+   state at the seam; the panel 2 inferred part fades out first, so the reset is hidden. */
+.oc-march  { animation: oc-march 12s linear infinite; }
+.oc-p2-line { animation: oc-march 12s linear infinite, oc-inf 12s ease-in-out infinite; }
+.oc-p2-dot  { animation: oc-inf 12s ease-in-out infinite; }
+.oc-drift   { animation: oc-drift 12s ease-in-out infinite; }
+
+/* dash pattern is 3 3, period 6: 12 units is exactly two periods, so the seam matches */
+@keyframes oc-march { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 12; } }
+@keyframes oc-inf   { 0%, 10% { opacity: 0; } 30%, 88% { opacity: 1; } 96%, 100% { opacity: 0; } }
+/* sway is 8 px left and 4 px down at mid-cycle, which keeps the hand (x about 804 to 876) outside the frame edge at 790 */
+@keyframes oc-drift { 0%, 100% { transform: translate(0px, 0px); } 50% { transform: translate(-8px, 4px); } }

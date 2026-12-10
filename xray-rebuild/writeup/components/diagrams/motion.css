@@ -1,0 +1,27 @@
+/* Motion shared by the diagrams and the stat bars. Each diagram keeps its own keyframes and classes in Name.css next
+   to Name.tsx, with a prefix of its own, because keyframe names are global.
+
+   Rules every diagram follows:
+   - With no animation the picture is the complete diagram. Animations only move, fade or draw what is already there,
+     so a reader who asked for reduced motion (or a browser that runs none of this) loses nothing.
+   - Every animation in one diagram has the same duration (the diagram's cycle). Steps are offset with keyframe
+     percentages or animation-delay, so the steps stay in step when the cycle repeats.
+   - Only transform, opacity and stroke-dashoffset are animated.
+
+   InView (components/InView.tsx) sets data-armed once the page's script is running and data-run while the block is on
+   screen: armed and not running holds every animation at its first frame. */
+[data-armed]:not([data-run]) * { animation-play-state: paused !important; }
+
+/* A step that plays once on the page (a graph drawing in). data-preview makes it repeat: the design canvas has no
+   scrolling to trigger it, so there it loops. */
+.dg-once { animation-iteration-count: 1 !important; }
+[data-preview] .dg-once { animation-iteration-count: infinite !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .diagram *, .stats * { animation: none !important; }
+}
+
+/* the stat bars grow from the left when the cards scroll into view */
+@keyframes dg-grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.stats .fill { transform-origin: left center; animation: dg-grow 0.9s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.stats .bar-row.b .fill { animation-delay: 0.25s; }

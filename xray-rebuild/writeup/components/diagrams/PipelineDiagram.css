@@ -1,0 +1,21 @@
+/* Pipeline: one 14 s cycle. The stages light in order (a soft highlight on each box's panel, from the delay set in
+   PipelineDiagram.tsx); the data-flow arrows show dashes marching while they are lit. Overlays sit at opacity 0 and only
+   their keyframes show them. Order: input 0 s; stage 1 at 1.6 s; 2 at 3.2 s; 3 at 4.4 s; 4 at 5.8 s; 5 at 7.2 s; 6 at
+   8.6 s; the two outputs at 10 and 10.6 s; the ground-truth band at 11.6 s; hold to 14 s. */
+.pl-lit, .pl-flow { opacity: 0; }
+
+.pl-lit  { animation: pl-lit 14s linear infinite both; animation-delay: var(--d, 0s); }
+.pl-flow {
+  stroke-dasharray: 4 6;
+  animation: pl-flow 14s linear infinite both, pl-march 14s linear infinite;
+  animation-delay: var(--d, 0s), 0s;
+}
+
+/* a highlight comes up over 0.4 s, holds for about 0.6 s, and goes out over 0.4 s */
+@keyframes pl-lit { 0%, 100% { opacity: 0; } 3%, 7% { opacity: 1; } 10% { opacity: 0; } }
+
+/* the arrow lights for about 1.2 s; its dashes keep moving the whole cycle (pl-march) */
+@keyframes pl-flow { 0%, 100% { opacity: 0; } 2%, 8% { opacity: 1; } 11% { opacity: 0; } }
+
+/* 280 user units is 28 dash-and-gap pairs (4 + 6), so the cycle's seam lands on the same dash phase */
+@keyframes pl-march { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -280px; } }

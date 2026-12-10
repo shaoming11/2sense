@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { REFS } from "./refs";
+import CiteRef from "./CiteRef";
 
 /**
  * Citation numbers follow the order of each key's first <Cite k="..."> in the post.
@@ -31,9 +32,7 @@ export function Cite({ k }: { k: string }) {
       {nums.map(({ key, n }, i) => (
         <span key={key}>
           {i > 0 ? ", " : ""}
-          <a href={`#ref-${key}`} title={REFS[key].title}>
-            {n}
-          </a>
+          <CiteRef n={n} href={`#ref-${key}`} title={REFS[key].title} authors={REFS[key].authors} note={REFS[key].note} />
         </span>
       ))}
       ]

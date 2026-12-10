@@ -1,3 +1,5 @@
+import "./GravityPlane.css";
+
 // Gravity from video alone: track corners, triangulate them with the SLAM
 // camera path, fit a plane, and call the plane's normal "up".
 
@@ -98,7 +100,7 @@ export default function GravityPlane() {
         <path d="M14 94 L182 88 L182 186 L14 186 Z" fill="var(--surface)" stroke="none" />
         <line x1={14} y1={94} x2={182} y2={88} stroke="var(--rule)" strokeWidth={1} />
         {KEPT.map(([x, y], i) => (
-          <g key={i}>
+          <g key={i} className="gp-pt">
             <line x1={x} y1={y} x2={x - 9} y2={y + 3} stroke="var(--seen)" strokeOpacity={0.45} strokeWidth={1.5} strokeLinecap="round" />
             <circle cx={x} cy={y} r={2.5} fill="var(--seen)" />
           </g>
@@ -129,6 +131,7 @@ export default function GravityPlane() {
         {CAMS.map((c, i) =>
           PTS.map(([px, py], j) => (
             <line
+              className="gp-ray"
               key={`${i}-${j}`}
               x1={c.x}
               y1={c.y}
@@ -157,7 +160,9 @@ export default function GravityPlane() {
       {/* 3 fit a plane */}
       <g transform={`translate(${PANEL_X[2]} 0)`}>
         <Card n={3} title="fit a plane" />
-        <path d="M20 158 L130 158 L178 108 L68 108 Z" fill="var(--seen)" fillOpacity={0.08} stroke="var(--seen)" strokeWidth={1.25} strokeLinejoin="round" />
+        <g className="gp-plane">
+          <path d="M20 158 L130 158 L178 108 L68 108 Z" fill="var(--seen)" fillOpacity={0.08} stroke="var(--seen)" strokeWidth={1.25} strokeLinejoin="round" />
+        </g>
         {INLIERS.map(([x, y], i) => (
           <circle key={i} cx={x} cy={y} r={3} fill="var(--seen)" />
         ))}
@@ -175,17 +180,17 @@ export default function GravityPlane() {
         <Card n={4} title="world frame" />
         <path d="M20 170 L130 170 L178 120 L68 120 Z" fill="var(--surface)" stroke="var(--muted)" strokeWidth={1} strokeLinejoin="round" />
         <path d="M99 136 L108 136 L108 145" fill="none" stroke="var(--muted)" strokeWidth={1} />
-        <line x1={99} y1={145} x2={146} y2={145} stroke="var(--ink)" strokeWidth={1.5} markerEnd="url(#gp-arrow-ink)" />
-        <line x1={99} y1={145} x2={126} y2={117} stroke="var(--ink)" strokeWidth={1.5} markerEnd="url(#gp-arrow-ink)" />
-        <line x1={99} y1={145} x2={99} y2={66} stroke="var(--seen)" strokeWidth={2} markerEnd="url(#gp-arrow-seen)" />
+        <line className="gp-ax-x" x1={99} y1={145} x2={146} y2={145} stroke="var(--ink)" strokeWidth={1.5} markerEnd="url(#gp-arrow-ink)" />
+        <line className="gp-ax-y" x1={99} y1={145} x2={126} y2={117} stroke="var(--ink)" strokeWidth={1.5} markerEnd="url(#gp-arrow-ink)" />
+        <line className="gp-ax-z" x1={99} y1={145} x2={99} y2={66} stroke="var(--seen)" strokeWidth={2} markerEnd="url(#gp-arrow-seen)" />
         <circle cx={99} cy={145} r={2.5} fill="var(--ink)" />
-        <text x={108} y={74} fontSize={14} fontWeight={600} fill="var(--seen)" fontFamily={SANS}>
+        <text className="gp-ax-lbl" x={108} y={74} fontSize={14} fontWeight={600} fill="var(--seen)" fontFamily={SANS}>
           z
         </text>
-        <text x={150} y={150} fontSize={14} fontWeight={600} fill="var(--ink)" fontFamily={SANS}>
+        <text className="gp-ax-lbl" x={150} y={150} fontSize={14} fontWeight={600} fill="var(--ink)" fontFamily={SANS}>
           x
         </text>
-        <text x={130} y={115} fontSize={14} fontWeight={600} fill="var(--ink)" fontFamily={SANS}>
+        <text className="gp-ax-lbl" x={130} y={115} fontSize={14} fontWeight={600} fill="var(--ink)" fontFamily={SANS}>
           y
         </text>
         <Caption lines={["z = table normal = up"]} />

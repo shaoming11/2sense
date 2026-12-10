@@ -1,0 +1,50 @@
+/* The left/right check, one 14 s loop. The diagram is one frame, so this animates what is there: the hand that
+   reached across, the pipeline's tag, the three verdicts in turn, then the count and the verdict.
+   Percentages of the cycle:
+   hand    0-8     the right hand (the one the pipeline labelled left) comes in from the right to its place
+   tag     7-11    "pipeline: left" and its pointer appear
+   rows   13-26    the three model verdicts appear one after another (rows 2 and 3 are delayed 0.7 s and 1.4 s)
+   votes  27-30    the two "right" votes are counted
+   dispute 29-32   the disputed box appears
+   hold    32-95   the full picture
+   reset   95-100  everything fades out, so the loop starts from the first frame
+   The model names and captions stay up for the whole cycle. */
+
+.lr-hand { animation: lr-hand 14s infinite; }
+@keyframes lr-hand {
+  0% { transform: translate(30px, 0); opacity: 0; }
+  3% { opacity: 1; }
+  8%, 95% { transform: translate(0, 0); opacity: 1; }
+  100% { transform: translate(0, 0); opacity: 0; }
+}
+
+.lr-tag { animation: lr-tag 14s infinite; }
+@keyframes lr-tag {
+  0%, 7% { opacity: 0; }
+  11%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* both: a delayed row holds its first frame (hidden) until its delay has passed */
+.lr-row { animation: lr-row 14s both infinite; }
+.lr-r2 { animation-delay: 0.7s; }
+.lr-r3 { animation-delay: 1.4s; }
+@keyframes lr-row {
+  0%, 13% { opacity: 0; transform: translate(0, 6px); }
+  16%, 95% { opacity: 1; transform: translate(0, 0); }
+  100% { opacity: 0; transform: translate(0, 0); }
+}
+
+.lr-vote { animation: lr-vote 14s infinite; }
+@keyframes lr-vote {
+  0%, 27% { opacity: 0; }
+  30%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.lr-dis { animation: lr-dis 14s infinite; }
+@keyframes lr-dis {
+  0%, 29% { opacity: 0; }
+  32%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}

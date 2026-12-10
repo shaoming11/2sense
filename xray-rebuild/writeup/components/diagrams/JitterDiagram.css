@@ -1,0 +1,17 @@
+/* The jitter graph draws itself in once: truth, then the per-frame estimates left to right, then the whole-clip
+   solve, then the two notes. One 9 s cycle; everything after 5 s is a hold. */
+.jd-truth, .jd-est, .jd-solved { stroke-dasharray: 1; }
+.jd-truth  { animation: jd-truth 9s both; }
+.jd-est    { animation: jd-est 9s both; }
+.jd-dot    { animation: jd-dot 9s both; animation-delay: calc(0.9s + var(--i) * 14ms); }
+.jd-solved { animation: jd-solved 9s both; }
+.jd-note   { animation: jd-note 9s both; }
+.jd-note.b { animation-name: jd-note-b; }
+
+@keyframes jd-truth  { 0% { stroke-dashoffset: 1; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); } 13%, 100% { stroke-dashoffset: 0; } }
+/* linear, so the line keeps pace with the dots appearing along it (0.9 s to 2.6 s) */
+@keyframes jd-est    { 0%, 10% { stroke-dashoffset: 1; animation-timing-function: linear; } 29%, 100% { stroke-dashoffset: 0; } }
+@keyframes jd-dot    { 0% { opacity: 0; } 1.5%, 100% { opacity: 1; } }
+@keyframes jd-solved { 0%, 31% { stroke-dashoffset: 1; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); } 50%, 100% { stroke-dashoffset: 0; } }
+@keyframes jd-note   { 0%, 28% { opacity: 0; } 33%, 100% { opacity: 1; } }
+@keyframes jd-note-b { 0%, 51% { opacity: 0; } 56%, 100% { opacity: 1; } }
