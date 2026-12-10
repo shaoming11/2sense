@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 type H = { id: string; text: string; level: number };
 
 /**
- * Left table of contents and right-edge progress ticks, built from the article's own headings
+ * The floating section bar and the right-edge progress ticks, built from the article's own headings
  * (h2, h3, h4 that are direct children of the article; notebook entry titles are not).
- * h3s show under the h2 being read, h4s under the h3 being read.
+ * The bar shows the part being read, steps to the previous or next one, and opens the contents on a click:
+ * every h2, with the h3s under the h2 being read and the h4s under the h3 being read.
  */
 export default function Toc() {
   const [heads, setHeads] = useState<H[]>([]);
   const [active, setActive] = useState<string>("");
+  const [shown, setShown] = useState(false); // past the title block
+  const [open, setOpen] = useState(false);
+  const bar = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const SEL = ".prose > h2[id], .prose > h3[id], .prose > h4[id]";
@@ -24,11 +28,25 @@ export default function Toc() {
       let cur = live[0]?.id ?? "";
       for (const e of live) if (e.getBoundingClientRect().top < 140) cur = e.id;
       setActive(cur);
+      setShown(!!live[0] && live[0].getBoundingClientRect().top < 140);
     };
     onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // the contents close on Escape or a press anywhere else
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const onDown = (e: PointerEvent) => !bar.current?.contains(e.target as Node) && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
 
   const activeIdx = heads.findIndex((h) => h.id === active);
   const ancestor = (level: number) => {
@@ -60,18 +78,38 @@ export default function Toc() {
   const tickActive = activeH3 || activeH2;
   const tickIdx = ticks.findIndex((h) => h.id === tickActive);
 
+  const here = activeIdx >= 0 ? heads[activeIdx] : undefined; // the deepest heading being read
+  const go = (h?: H) => {
+    if (!h) return;
+    setOpen(false);
+    document.getElementById(h.id)?.scrollIntoView({ block: "start" });
+    history.replaceState(null, "", `#${h.id}`);
+  };
+
   return (
     <>
-      <nav className="toc" aria-label="contents">
-        <ol>
-          {visible.map((h) => (
-            <li key={h.id} className={h.level === 3 ? "sub" : h.level === 4 ? "sub2" : ""}>
-              <a href={`#${h.id}`} className={onPath(h.id) ? "active" : ""}>
-                {h.text}
-              </a>
-            </li>
-          ))}
-        </ol>
+      <nav ref={bar} className={`secnav${shown && here ? " shown" : ""}`} aria-label="contents">
+        <button type="button" className="sn-arrow" aria-label="previous section" disabled={activeIdx <= 0} onClick={() => go(heads[activeIdx - 1])}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" /></svg>
+        </button>
+        <button type="button" className="sn-title" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h10" /></svg>
+          <span>{here?.text}</span>
+        </button>
+        <button type="button" className="sn-arrow" aria-label="next section" disabled={activeIdx >= heads.length - 1} onClick={() => go(heads[activeIdx + 1])}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
+        </button>
+        {open && (
+          <ol className="sn-list">
+            {visible.map((h) => (
+              <li key={h.id} className={h.level === 3 ? "sub" : h.level === 4 ? "sub2" : ""}>
+                <a href={`#${h.id}`} className={onPath(h.id) ? "active" : ""} onClick={() => setOpen(false)}>
+                  {h.text}
+                </a>
+              </li>
+            ))}
+          </ol>
+        )}
       </nav>
       <div className="ticks" aria-hidden>
         {ticks.map((h, i) => (
