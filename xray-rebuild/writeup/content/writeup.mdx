@@ -287,19 +287,25 @@ Hands are tracked in five steps:
 4. **Catch what was missed: <Term t="hands23">Hands23</Term>.** On about 15% of hand-frames a hand was plainly in view and HaWoR reported nothing. A second detector, Hands23, catches most of these.
 5. **Which hand is which.** Each hand's left or right label has to stay on the same physical hand for the whole video, even when the hands cross. A check compares every label with three sources that never saw it.
 
-#### Per-frame 3D hands: HaWoR
+<More summary="Per-frame 3D hands: HaWoR">
 
 HaWoR is a transformer that takes a crop around each hand and outputs <Term t="mano">MANO</Term> parameters directly (wrist pose, 15 finger joint rotations, hand shape); frames where it finds the hand are marked **observed**. It gets finger shape right (7.9 mm after alignment) and places the wrist about 6 cm too far, which is the main thing the rest of this stage fights.
 
-#### 2D keypoints: MediaPipe
+</More>
+
+<More summary="2D keypoints: MediaPipe">
 
 MediaPipe Hands<Cite k="mediapipe" /> gives 21 joints per hand in pixels. It's a separate model, so its mistakes aren't HaWoR's and fitting to it can actually correct HaWoR; it pins down where the fingers are on screen, but not how big the hand is.
 
-#### Hand masks: SAM 2.1
+</More>
+
+<More summary="Hand masks: SAM 2.1">
 
 SAM 2.1<Cite k="sam2" /> outlines each hand on every frame, prompted with that frame's box from HaWoR's detector. The mask is the only evidence in this stage that measures the hand's size on screen.
 
-#### The global solve
+</More>
+
+<More summary="The global solve">
 
 MANO is fitted over the whole clip at once rather than frame by frame. It's an optimisation: start from HaWoR's hands and nudge every frame's pose and position, plus the one shared hand shape, until five terms are as small as they can get together:
 
@@ -317,17 +323,23 @@ The solve brought acceleration error from 16.9 to 1.2 mm/frame² over 23 clips w
 
 <Figure wide video="/media/accel-strip.mp4" poster="/media/accel-strip.jpg" caption={<><b>Jitter before and after the solve, on one clip</b> (OakInk2, the test-tube clip). Left: HaWoR's hands, each frame on its own. Right: the same hands after the whole-clip solve. The strip under each is the acceleration error on every frame, with its mean as the black line: 13.4 mm/frame² before, 2.1 after on this clip. Gaps are frames where HaWoR gave no hand.</>} />
 
-#### Hands it misses: Hands23
+</More>
+
+<More summary="Hands it misses: Hands23">
 
 Hands23<Cite k="hands23" /> is a second hand detector that finds most of the hands HaWoR misses. A hand only it sees is placed along the ray through its box, at the distance of the nearest frames that had one.
 
-#### Which hand is which
+</More>
+
+<More summary="Which hand is which">
 
 When the hands cross, a label can end up on the wrong hand. So every seen hand is checked against three models that never saw the pipeline's label (Hands23, MediaPipe and HaWoR), and if more of them say the other side than agree, the frame is disputed. On 8 OakInk2 clips the check catches 48 of the 57 wrong-side frames.
 
 <Figure wide caption={<><b>The left/right check</b> (schematic). Two of the three other models see a right hand where the pipeline says left, so the frame is disputed.</>}>
   <LeftRightCheck />
 </Figure>
+
+</More>
 
 ### Object tracking
 
