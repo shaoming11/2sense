@@ -462,7 +462,7 @@ Besides the cloth: physics. Playback is kinematic, so the sim only follows the p
 
 ## Where it stands
 
-End to end on OakInk2, no ground truth after the first frame's prompts:
+After building this, I don't think it's state of the art. I ran it end to end on OakInk2, giving it no ground truth after the first frame's prompts, and compared what came out with the dataset's mocap. These are the errors it produced:
 
 | Run | Clips | Mean hand-joint error (median clip) |
 |---|---|---|
@@ -473,7 +473,16 @@ End to end on OakInk2, no ground truth after the first frame's prompts:
 | after two fixes | 8 | 156 mm |
 | sweep 3, nothing tuned on these | 16 | **124 mm** (47 to 170) |
 
-Where the error goes, on the 16 held-out clips (median of each part's share; medians don't add up to the total): seen hands 56 mm, hands out of view 40 mm, hands in view but missed 7 mm, ghost hands 1 mm. The two biggest pieces are the two problems from the start of this post: depth along the line of sight, and occlusion.
+124 mm is a long way from the 10 mm I set as the bar, and there are a lot of gaps. On the 16 held-out clips the error splits like this (median of each part's share; medians don't add up to the total): seen hands 56 mm, hands out of view 40 mm, hands in view but missed 7 mm, ghost hands 1 mm. The two biggest pieces are the two problems from the start of this post: depth along the line of sight, and occlusion.
+
+The biggest mistake each stage still makes:
+
+- **Camera and world frame.** The path's scale is out of range on 5 of the 23 clips, and on my own clips the focal length was probably a third too short.
+- **Hand tracking.** Seen hands sit 5 to 20% too far from the camera. That one bias is the largest piece of the error.
+- **Object tracking.** Poses are 0.2 to 0.7 m off, and meshes come out at 0.65 to 1.93 of true size.
+- **Hidden hands.** A hand the prior fills in is still 164 mm from the truth on the held-out clips.
+- **Action and contact labels.** The language model misnames what it sees (the test-tube holder becomes "a wooden hammer"), and contact starts tens of frames early.
+- **Retarget in sim.** Playback only follows the poses. There is no physics yet, so hands sit 10 to 12 mm inside the objects they hold.
 
 ## What I learned
 
@@ -494,7 +503,7 @@ Where the error goes, on the 16 held-out clips (median of each part's share; med
 
 ## Notebook
 
-The day-by-day log is on its own page: [the notebook](/notebook), 12 entries, newest first. Each one is what I noticed, what it broke, what I changed, and how much it moved.
+I made a notebook for this as well, tracking the day-to-day log of my work. It's on its own page: [the notebook](/notebook), 12 entries, newest first. Each one is what I noticed, what it broke, what I changed, and how much it moved.
 
 ## Bibliography
 
