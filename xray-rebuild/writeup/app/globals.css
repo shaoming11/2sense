@@ -239,6 +239,15 @@ a:hover { text-decoration-color: var(--ink); }
 .more[open] > summary::before { transform: rotate(45deg); }
 .more > summary:hover { background: var(--surface); border-radius: 10px; }
 .more-body { padding: 2px 18px 6px; font-size: 15.5px; }
+/* an open aside that holds a wide figure grows to the figure's width, so the figure sits inside the box;
+   its heading and text keep the prose column */
+.more .figure.wide { margin-left: 0; margin-right: 0; }
+.more[open]:has(.figure.wide) {
+  margin-left: min(0px, calc((100% - min(var(--wide), 100vw - 40px)) / 2));
+  margin-right: min(0px, calc((100% - min(var(--wide), 100vw - 40px)) / 2));
+}
+.more[open]:has(.figure.wide) > summary { max-width: var(--col); margin-left: auto; margin-right: auto; }
+.more[open]:has(.figure.wide) > .more-body > :not(.figure) { max-width: calc(var(--col) - 38px); margin-left: auto; margin-right: auto; }
 
 /* clickable term */
 .term { position: relative; display: inline; }
