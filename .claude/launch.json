@@ -42,6 +42,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "vision-pipeline/writeup", "run", "dev", "--", "--port", "3460"],
       "port": 3460
+    },
+    {
+      "name": "personal-website",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "../personal-website/.claude/worktrees/writings", "run", "dev", "--", "--port", "3123"],
+      "port": 3123
     }
   ]
 }
