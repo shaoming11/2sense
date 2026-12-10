@@ -197,54 +197,7 @@ a:hover { text-decoration-color: var(--ink); }
 .cite-ref { position: relative; }
 .cite-box { pointer-events: none; }
 
-/* ---------- section bar, contents list + progress ---------- */
-/* a floating bar at the bottom of the window, once past the title block: the part being read, previous and next,
-   and the contents opening upward on a click (Toc.tsx) */
-.secnav {
-  position: fixed; bottom: 18px; left: 50%; transform: translate(-50%, 12px); z-index: 30;
-  display: flex; align-items: center; gap: 2px; width: min(400px, calc(100vw - 24px)); padding: 5px 6px;
-  background: rgba(255, 255, 255, .86); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4);
-  border: 1px solid var(--rule); border-radius: 999px;
-  box-shadow: 0 6px 24px rgba(35, 38, 31, .10), 0 1px 3px rgba(35, 38, 31, .06);
-  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s, transform .2s, visibility 0s .2s;
-}
-.secnav.shown { opacity: 1; visibility: visible; pointer-events: auto; transform: translate(-50%, 0); transition: opacity .2s, transform .2s; }
-.secnav button {
-  appearance: none; border: 0; background: none; font: inherit; cursor: pointer; display: flex; align-items: center;
-  height: 32px; color: var(--ink); border-radius: 999px;
-}
-.secnav button:hover { background: var(--surface); }
-.secnav button:focus-visible { outline: 2px solid var(--seen); outline-offset: 1px; }
-.secnav svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-.sn-arrow { width: 32px; padding: 0; justify-content: center; color: var(--muted); flex: none; }
-.sn-arrow:disabled { opacity: .35; cursor: default; background: none; }
-.sn-title { gap: 8px; padding: 0 12px; min-width: 0; flex: 1; justify-content: center; font-size: 14px; font-weight: 500; }
-.sn-title svg { color: var(--muted); }
-.sn-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sn-list {
-  position: absolute; bottom: calc(100% + 8px); left: 0; right: 0; max-height: min(64vh, 520px);
-  overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
-  margin: 0; padding: 8px; list-style: none; background: #fff; border: 1px solid var(--rule); border-radius: 14px;
-  box-shadow: 0 6px 24px rgba(35, 38, 31, .10), 0 1px 3px rgba(35, 38, 31, .06); font-size: 13.5px; line-height: 1.4;
-  /* shut: it eases up out of the bar when opened and back into it when closed */
-  opacity: 0; visibility: hidden; transform: translateY(10px) scale(.97); transform-origin: 50% 100%;
-  transition: opacity .16s ease, transform .22s cubic-bezier(.22, 1, .36, 1), visibility 0s .22s;
-}
-.sn-list::-webkit-scrollbar { display: none; }
-.sn-list.open {
-  opacity: 1; visibility: visible; transform: none;
-  transition: opacity .16s ease, transform .22s cubic-bezier(.22, 1, .36, 1);
-}
-.sn-list li { margin: 0; }
-.sn-list a { display: block; padding: 6px 10px; border-radius: 8px; color: var(--body); text-decoration: none; }
-.sn-list a:hover { background: var(--surface); color: var(--ink); }
-.sn-list a.active { color: var(--ink); font-weight: 600; }
-.sn-list .sub a { padding-left: 24px; font-size: 13px; }
-.sn-list .sub2 a { padding-left: 38px; font-size: 12.5px; }
-.prose > h2, .prose > h3, .prose > h4 { scroll-margin-top: 28px; }
-@media (prefers-reduced-motion: reduce) { .secnav, .sn-list, .sn-list.open { transition: none; } }
-
-/* the contents list in the left margin (wide windows only; see the width rule below) */
+/* ---------- TOC + progress ---------- */
 .toc {
   position: fixed; top: 96px; left: 24px; width: 210px; font-size: 12.5px; line-height: 1.5;
 }
