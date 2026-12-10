@@ -143,7 +143,7 @@ For long runs: keep the Mac on the charger, keep the lid open (or use an externa
    - The key must be picked on the launch screen. A key added to the dashboard afterwards does not reach a running instance [bench: three launches, 1 Dec 2026].
    - `id_ed25519` has a passphrase. Run `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` once on the Mac so SSH, `scp` and Claude can use it without a prompt. Until then every login fails with `Permission denied (publickey)` even though the box accepts the key [bench].
 2. **Launch** in that region, with the filesystem attached. Image: **GPU Base 22.04** (Proposed). It has the NVIDIA driver, CUDA toolkit, cuDNN and Docker, with no Python frameworks preinstalled. The Lambda Stack images add a system-wide PyTorch, TensorFlow and JAX that the per-component environments don't use [src: docs.lambda.com/public-cloud/on-demand/, 1 Dec 2026]. 22.04 over 24.04 because Lambda's docs report an apt upgrade error on the 24.04 images (as of December 2025) [src], and because older research repos' CUDA builds tend to expect Ubuntu 22.04's GCC 11 and Python 3.10 [est]. It can only be attached at launch, not afterwards [src: Lambda docs, 1 Dec 2026]. Connect with `ssh ubuntu@<ip>` [bench: the user is `ubuntu`, with passwordless `sudo`]. The filesystem is mounted at `/lambda/nfs/<filesystem name>` and linked from the home folder [bench].
-3. **Set up** (I1, first part written, section 10). From the Mac, `xray-rebuild/box/push.sh ubuntu@<ip>` copies the scripts; on the box, `~/xray/box/setup.sh` does the base layer; then each component has its own `box/components/<name>/build.sh`, which loads a saved image from the filesystem if an earlier box built it. You copy in the `.env` (section 7).
+3. **Set up** (I1, first part written, section 10). From the Mac, `vision-pipeline/box/push.sh ubuntu@<ip>` copies the scripts; on the box, `~/xray/box/setup.sh` does the base layer; then each component has its own `box/components/<name>/build.sh`, which loads a saved image from the filesystem if an earlier box built it. You copy in the `.env` (section 7).
 4. **Sign Claude Code in** (section 6) and start it in `tmux`.
 5. **Run.** Outputs go straight to persistent storage, clip by clip. Training saves checkpoints every few minutes and can resume.
 6. **Before terminating, check that:**
@@ -352,7 +352,7 @@ What was actually done, as opposed to what sections 1 to 9 propose. Figures tagg
 - **The idle check counts a compile as idle.** It only reads GPU utilization, and a CUDA compile uses the CPU. During builds its alerts are false alarms.
 - **This image can't run on an H100.** CUDA 11.7 has no `sm_90` target. It is for A100 and A6000 boxes.
 
-**Results.** On the filesystem at `outputs/hawor/demo-video_0/`, with the box's job logs (the source of the [bench] figures here) at `logs/box-20261201/`; the overlay, the input, `hawor_pred.npz` and the converted clip (`clip/`) are also on the Mac in `xray-rebuild/outputs/hawor-demo/` (gitignored).
+**Results.** On the filesystem at `outputs/hawor/demo-video_0/`, with the box's job logs (the source of the [bench] figures here) at `logs/box-20261201/`; the overlay, the input, `hawor_pred.npz` and the converted clip (`clip/`) are also on the Mac in `vision-pipeline/outputs/hawor-demo/` (gitignored).
 
 **Next**, by the order in section 2: the eval harness (I3). Section 11 has what was done on it the following night. (This paragraph first said I3 was waiting on dataset logins; DexYCB and OakInk2 turned out to need none. Only ARCTIC does.)
 

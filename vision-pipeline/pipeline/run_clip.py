@@ -17,7 +17,7 @@ The clip folder holds video.mp4 and inputs.json:
       "truth": "/path/to/dataset/sequence"      optional; the last step (score) reads it, nothing else does
     }
 
-Every step is a row (or rows) of xray-rebuild/pipeline-spec.md and runs that row's current default.
+Every step is a row (or rows) of vision-pipeline/pipeline-spec.md and runs that row's current default.
 A step whose outputs exist is skipped. A step whose row is not built is recorded as ABSENT, never
 filled with something unmeasured. manifest.json in the clip folder says, per step: done, skipped,
 absent (not built), blocked (an input is missing) or failed, with the command that ran.

@@ -4,7 +4,7 @@ Status: **Proposed.** Nothing here has been run.
 
 **Nothing is fixed.** No tool is chosen for any stage. Each stage lists candidates. All of them run behind one interface, and the eval picks, by final pipeline error on the same clips, never by each paper's own tables. Where a doc says "first", it only means the first one wired up to get the harness running. That order does not make it the default. Short version: [xray-rebuild-pipeline.md](xray-rebuild-pipeline.md). Post plan: [xray-rebuild-post.md](xray-rebuild-post.md). Candidates checked against this plan, with the corrections they imply: [xray-rebuild-candidates.md](xray-rebuild-candidates.md). Rented GPU boxes, storage, Claude login on a box and alerts: [gpu-workflow.md](gpu-workflow.md).
 
-Personal project, no commercial use. These files sit in the touchy repo's `xray-rebuild/` folder for now and should move to the project's own repo once it exists. Research notes for the blog are in [research/](research/).
+Personal project, no commercial use. These files sit in the touchy repo's `vision-pipeline/` folder for now and should move to the project's own repo once it exists. Research notes for the blog are in [research/](research/).
 
 Tags: **[src]** read from a source on 29 Nov 2026 (search summaries of the paper or repo, not the full text, unless stated). **[calc]** worked out here. **[est]** a guess. **[bench]** measured. There are no [bench] numbers yet.
 
@@ -1349,7 +1349,7 @@ Candidates for stage 8, with two separate questions: does it avoid Isaac, and do
     - Whether OakInk2 is in MINT's training data was not checked. HaWoR's paper lists HOT3D, ARCTIC, DexYCB and HO3D, not OakInk2 [src: arXiv 2501.02973 v1, Section 8.1].
     - Observed-against-inferred here is each candidate's own flag (HaWoR: detected or not; MINT: its presence score). "Out of view" comes from ground truth: fewer than 11 of the 21 joints project into the image. Fully hidden but in-view hands (I11c) are not separated out yet.
     - OakInk2's video frames are not evenly spaced (the mocap frame step between video frames varies from 2 to 7 ticks of 120 Hz), so nothing about jitter or acceleration is reported.
-    - Scores, clips, ground truth and both candidates' overlay videos are on the filesystem at `outputs/oakink2-pilot/`; three sequences' overlays are on the Mac in `xray-rebuild/outputs/oakink2-pilot/`.
+    - Scores, clips, ground truth and both candidates' overlay videos are on the filesystem at `outputs/oakink2-pilot/`; three sequences' overlays are on the Mac in `vision-pipeline/outputs/oakink2-pilot/`.
 - **Metrics:**
 
 | Metric | What it tells you |

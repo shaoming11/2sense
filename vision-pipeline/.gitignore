@@ -1,2 +1,4 @@
 # Results pulled back from GPU boxes (videos, arrays). Kept on the Mac, not in git.
 outputs
+# Last copy of a GPU box before it was terminated. Kept on the Mac, not in git.
+box-archive

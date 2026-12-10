@@ -1,6 +1,6 @@
 """End-to-end: stages 1, 2, 6, 4 and 5 chained on their own estimates, and the final hands and objects scored.
 
-    python pipeline/end_to_end.py <obj_pose_fp_<cond>.npz> [root=outputs/oakink2-pilot]      (from xray-rebuild/, on the Mac)
+    python pipeline/end_to_end.py <obj_pose_fp_<cond>.npz> [root=outputs/oakink2-pilot]      (from vision-pipeline/, on the Mac)
 
 Protocol: project doc, stage E, "End-to-end on OakInk2". Per sequence the chain reads the stage 6 clip
 (camera path, hands) and a stage 4 pose file. Stage 5 here: on a frame where a hand is not observed,

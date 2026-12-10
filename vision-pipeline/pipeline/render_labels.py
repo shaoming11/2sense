@@ -3,7 +3,7 @@
     python pipeline/render_labels.py <clip folder> [--actions action_segments_clean.json] [--contacts contact_segments.json]
         [--gt <folder with labels_gt.json>] [--out labels_side.mp4] [--fonts outputs/fonts] [--title "..."]
 
-Style follows xray-rebuild/writeup/app/globals.css: page #fbfbf8, cards white with a #e3e3dc hairline and 10 px
+Style follows vision-pipeline/writeup/app/globals.css: page #fbfbf8, cards white with a #e3e3dc hairline and 10 px
 corners, ink #23261f for headings and for ground truth, the observed blue #2563eb for the pipeline's estimate,
 muted #7d837a for labels, pills in the site's met / miss / open colours, Hanken Grotesk for text and JetBrains Mono
 for small uppercase tags. The fonts are the site's own: the Latin variable fonts next/font builds into

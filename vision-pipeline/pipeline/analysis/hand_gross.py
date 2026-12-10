@@ -1,6 +1,6 @@
 """Gross hand failures: how common, and do three tests that read no ground truth catch them?
 
-    python pipeline/analysis/hand_gross.py outputs/oakink2-pilot [clip_hawor_s6]      (from xray-rebuild/, on the Mac)
+    python pipeline/analysis/hand_gross.py outputs/oakink2-pilot [clip_hawor_s6]      (from vision-pipeline/, on the Mac)
 
 Protocol: project doc, stage 2, "Catching gross hand failures". Every hand-frame the clip marks as
 observed (hand_source >= OBSERVED_FROM) with a true wrist. Wrist error in the camera frame.

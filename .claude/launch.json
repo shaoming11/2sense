@@ -33,14 +33,14 @@
         "--bind",
         "127.0.0.1",
         "--directory",
-        "xray-rebuild/outputs"
+        "vision-pipeline/outputs"
       ],
       "port": 8767
     },
     {
       "name": "xray-writeup",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "xray-rebuild/writeup", "run", "dev", "--", "--port", "3460"],
+      "runtimeArgs": ["--prefix", "vision-pipeline/writeup", "run", "dev", "--", "--port", "3460"],
       "port": 3460
     }
   ]

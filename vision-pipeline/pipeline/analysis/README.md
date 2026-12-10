@@ -1,7 +1,7 @@
 # One-off measurements
 
 Scripts that produced numbers quoted in `xray-rebuild-project.md`, kept so the numbers can be
-re-derived. Each is run from `xray-rebuild/` and reads `outputs/oakink2-pilot/` (gitignored;
+re-derived. Each is run from `vision-pipeline/` and reads `outputs/oakink2-pilot/` (gitignored;
 rebuilt by the box scripts and `pipeline/run_pilot_tables.sh`). They are not part of the pipeline.
 
 | Script | What it measures |

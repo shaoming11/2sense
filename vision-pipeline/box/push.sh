@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Copy the box scripts from the Mac to a box. Run it ON THE MAC:
 #
-#   xray-rebuild/box/push.sh ubuntu@<ip>
+#   vision-pipeline/box/push.sh ubuntu@<ip>
 #
 # It copies this folder to ~/xray/box on the box, and ../pipeline to ~/xray/pipeline.
 # It does not copy secrets:

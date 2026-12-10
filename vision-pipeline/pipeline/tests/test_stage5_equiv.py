@@ -32,7 +32,7 @@ def e2e_definitions(work, pose):
     cut = src.index("\nS = [q for q in")
     argv, sys.argv = sys.argv, ["end_to_end.py", pose, work]
     cwd = os.getcwd()
-    os.chdir(os.path.dirname(PIPE))         # end_to_end.py adds 'pipeline' to its path relative to xray-rebuild/
+    os.chdir(os.path.dirname(PIPE))         # end_to_end.py adds 'pipeline' to its path relative to vision-pipeline/
     ns = {"__name__": "e2e_defs"}
     try:
         exec(compile(src[:cut], "end_to_end.py", "exec"), ns)

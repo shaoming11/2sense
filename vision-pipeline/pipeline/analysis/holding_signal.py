@@ -1,6 +1,6 @@
 """Which hand is holding which object when it goes out of view? Rules scored against the truth.
 
-    python pipeline/analysis/holding_signal.py [obj_pose_fp_<cond>.npz]      (from xray-rebuild/, on the Mac)
+    python pipeline/analysis/holding_signal.py [obj_pose_fp_<cond>.npz]      (from vision-pipeline/, on the Mac)
 
 HOLD_ROOT=outputs/arctic-pilot in the environment runs it on another dataset's folder (the
 held-out group is then the part of the sequence name before '__': the scene on OakInk2, the subject

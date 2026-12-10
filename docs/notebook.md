@@ -8,7 +8,7 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **The user:** "Apply all 18". The comments were left on the Claude Design canvas of the home page and the post (all from the user's own account). Twelve are on the post, six on the home page.
 
-**The post** (source in `xray-rebuild/writeup`, then copied to the website's working copy):
+**The post** (source in `vision-pipeline/writeup`, then copied to the website's working copy):
 
 - **TL;DR opens with the goal, then the result** (comment: "make it clear what the GOAL and RESULT are"). The four stat cards are introduced as the results. The motivation (Nothingburger, X-Ray) moved, unchanged, to a new section "Why I built it" right after.
 - **Notebook on its own page**, `/notebook` (`content/notebook.mdx`, `app/notebook/page.tsx`): the 12 entries, grouped under a heading per day. The post keeps a two-sentence pointer. The post went from 12,587 to 10,904 words **[calc: `wc -w` on the MDX]**.
@@ -23,7 +23,7 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **The home page** (`personal-website`, working copy only): project pictures 4:5 instead of 12:5; link icons drawn with a 1.3 stroke instead of 1.8; the experience text as wide as the three project columns; normal capitals everywhere (name, nav, headings, roles, project titles); writings is a section on the home page and `/writings` redirects there. The page no longer locks to one screen, because the taller pictures don't fit in 900 px.
 
-**Copying to the website is now a script:** `python3 xray-rebuild/writeup/scripts/port_to_site.py <site folder>`.
+**Copying to the website is now a script:** `python3 vision-pipeline/writeup/scripts/port_to_site.py <site folder>`.
 
 **Not done.** Nothing is pushed: the live site and the Notion page still show the old version. The diagram loops were checked as stills at several times each and as the reduced-motion still (`scripts/diagram_frames.py Name 0 --reduced`: no animation runs and nothing added for the animation shows, on all ten), not watched end to end on a phone.
 
@@ -467,7 +467,7 @@ The lean the solver picks when allowed one is 63° (42° with the collarbones): 
 
 **Principle.** Build the truth for the thing being argued about. Three rounds of "the axis is wrong" were judged by eye and by hand error, which barely moves with the axis. One table against the real elbow showed where the axes were wrong and what kind of wrong each was.
 
-**Media:** `xray-rebuild/outputs/arctic_s01_forearm_axis_before_after.jpg`, `arctic_s01_hidden_hands_3way_v4.mp4` (local, not in the repo); the writeup's three-way video and grid are rebuilt.
+**Media:** `vision-pipeline/outputs/arctic_s01_forearm_axis_before_after.jpg`, `arctic_s01_hidden_hands_3way_v4.mp4` (local, not in the repo); the writeup's three-way video and grid are rebuilt.
 
 ---
 
@@ -535,7 +535,7 @@ The lean the solver picks when allowed one is 63° (42° with the collarbones): 
 
 **The user:** "Yes, try Dyn-HaMR". After the bag clip: "from the screenshots u show me dyn hamr looks pretty shit", then "can u run it instead on other footage / like the dataset", then "run it with the motion prior on too. use the neewly commited action and contact label stuff".
 
-**Install.** Dyn-HaMR (CVPR 2025, commit `fa9cd74`) is on the box; the steps are in `xray-rebuild/box/components/dynhamr/README.md`. The box has no CUDA 11 compiler, so its SLAM (DROID-SLAM) is not built. Each clip's HaWoR camera goes in as `cameras.npz` instead, so all three hand tracks share one camera.
+**Install.** Dyn-HaMR (CVPR 2025, commit `fa9cd74`) is on the box; the steps are in `vision-pipeline/box/components/dynhamr/README.md`. The box has no CUDA 11 compiler, so its SLAM (DROID-SLAM) is not built. Each clip's HaWoR camera goes in as `cameras.npz` instead, so all three hand tracks share one camera.
 
 **Bag clip first.**
 - **Hidden stretches:** smooth.
@@ -1052,7 +1052,7 @@ So "observed" is not trusted inside hidden stretches (below). A 6.9 s clip is sh
 
 **Principle.** Absence is evidence. Every detector looked at those pixels and found no hand, so an inferred hand or object is allowed only where something could hide it, or out of the picture. Each rule here is that one constraint, applied to a different thing.
 
-Overlays: `xray-rebuild/outputs/own/<clip>/overlay.mp4` (not in git). Run folders on the box: `~/xray/scratch/own/`.
+Overlays: `vision-pipeline/outputs/own/<clip>/overlay.mp4` (not in git). Run folders on the box: `~/xray/scratch/own/`.
 
 ---
 
@@ -1139,7 +1139,7 @@ Timing is two to five times better on both sets; the cost is recall on the held-
 
 **The brief (the user).** Draw the hands, map a human to those hands, and give each object a 3D shape from its points: a box if it is close enough to one, otherwise a custom mesh (a bottle). Inputs: clips that already have the whole chain run, so a world frame, the table, object points and poses, and the hands.
 
-**What was built.** `xray-rebuild/pipeline/stage7_scene.py` and `stage7_objects.py` (both Proposed). One MuJoCo model per clip in the gravity frame, a qpos per frame, a report of checks, and a video: the source, the sim through the head camera, the sim from outside.
+**What was built.** `vision-pipeline/pipeline/stage7_scene.py` and `stage7_objects.py` (both Proposed). One MuJoCo model per clip in the gravity frame, a qpos per frame, a report of checks, and a video: the source, the sim through the head camera, the sim from outside.
 - *Hands.* A body tree per hand with a ball joint at each MANO joint, placed at MANO's rest joints for the clip's hand shape. MANO's joint frames all start aligned with the hand, so the clip's finger rotations go into the ball joints unchanged. Drawn with MANO's own skinning weights.
 - *Human.* SMPL-X with its shape fitted to the clip's bone lengths, then moved by inverse kinematics so its wrists land on the hands. The hands are never moved to meet the arms.
 - *Objects.* A box if the points lie on the smallest box around them. Otherwise a closed surface made from the points, with convex pieces for collision.
@@ -1227,7 +1227,7 @@ After the slide, hand into table (deepest per frame, 90th percentile): 30 to 12 
 
 **The question (the user).** How do I check the world frame, given the overlay cannot show it? Then: can the depth map be drawn in 3D with the camera on it, and analysed there?
 
-**What was built.** `xray-rebuild/pipeline/view_scene3d.py`: every depth map lifted into the world through its frame's camera, merged, with the camera path, the fitted table plane, hands, objects, and truth in grey after one rigid fit of the camera path. One HTML page, side/front/top buttons, a frame slider. Served from `xray-rebuild/outputs` by the `xray-outputs` entry in `.claude/launch.json`.
+**What was built.** `vision-pipeline/pipeline/view_scene3d.py`: every depth map lifted into the world through its frame's camera, merged, with the camera path, the fitted table plane, hands, objects, and truth in grey after one rigid fit of the camera path. One HTML page, side/front/top buttons, a frame slider. Served from `vision-pipeline/outputs` by the `xray-outputs` entry in `.claude/launch.json`.
 
 **First result [bench: one clip, sweep 2 `scene_01__O001_67132180`].** Camera 9 mm RMS, scale 1.03, up 3.7 degrees off: the camera and gravity are fine. The side view showed a second table sheet below the first. Per frame, the table lands within 25 mm of the plane on most frames, 136 mm low on frame 675, with the camera 2 mm from truth there. It is the depth rescale (one factor, 1.08, held across frames 670 to 690), not the camera.
 
@@ -1532,7 +1532,7 @@ Green hands are seen, magenta are filled by the prior, cyan points are object me
 
 ## 2026-12-04: X-Ray rebuild. Three camera-path methods on four clips: the one already in use wins, and none fixes the real problem
 
-About `xray-rebuild/`. Numbers are **[bench]**. Table: `xray-rebuild/xray-rebuild-project.md`, stage 1, "Camera-path candidates, small sweep: results".
+About `vision-pipeline/`. Numbers are **[bench]**. Table: `vision-pipeline/xray-rebuild-project.md`, stage 1, "Camera-path candidates, small sweep: results".
 
 **What was wanted.** The camera's path through the room had only ever come from the SLAM inside HaWoR. It gets the path's size badly wrong on ARCTIC, where a large held object fills the view. The user asked for a very small sweep of other methods before spending box time on a full one.
 
@@ -1548,7 +1548,7 @@ About `xray-rebuild/`. Numbers are **[bench]**. Table: `xray-rebuild/xray-rebuil
 
 ## 2026-12-04: X-Ray rebuild. First end-to-end number, and which stage holds the error
 
-About `xray-rebuild/`. Numbers are **[bench]**. Tables: `xray-rebuild/xray-rebuild-project.md`, stage E, "End-to-end on OakInk2: first results".
+About `vision-pipeline/`. Numbers are **[bench]**. Tables: `vision-pipeline/xray-rebuild-project.md`, stage E, "End-to-end on OakInk2: first results".
 
 **What was wanted.** Until now each stage was scored with the earlier stages replaced by ground truth where that made the question clean. The user asked for the stages chained on their own estimates and the output scored, with the bar and the expected outcome written first.
 
@@ -1566,7 +1566,7 @@ About `xray-rebuild/`. Numbers are **[bench]**. Tables: `xray-rebuild/xray-rebui
 
 ## 2026-12-04: X-Ray rebuild. The work drifted for two days with no spec, and the spec then came back with holes in it
 
-About `xray-rebuild/` and about how the work was run, not about a measurement. Written at the user's request. "I" is Claude.
+About `vision-pipeline/` and about how the work was run, not about a measurement. Written at the user's request. "I" is Claude.
 
 **What the user wanted.** A pipeline where every stage has a named tool, a dataset to check it on and a pass number, written down first; then a session that builds it and runs the tests.
 
@@ -1578,7 +1578,7 @@ About `xray-rebuild/` and about how the work was run, not about a measurement. W
 
 **Then the table itself.** Asked to draft the spec, I wrote 36 rows and left four with no tool ("None yet"), three with candidates but no first pick, one with no dataset and about twelve with a metric but no pass number, and I reported that as a finished draft with a list of "things you need to settle". The user had asked for a filled table. I only filled the empty cells after being asked a second time, angrily. There was no good reason for the first version: the missing cells needed a named candidate and a number, both of which I could propose and mark as Proposed, which is what I then did.
 
-**What exists now.** `xray-rebuild/pipeline-spec.md`: stages 0b to 6 plus an end-to-end row, every row with a default, an alternative, a dataset and a bar. 7 of 36 rows decided, 13 tested but not decided, 16 not built. Five tool names in it are from memory and their repos have not been read; 13 of the bars are mine and unseen by the user; both are marked in the file. The main session has been told to stop its box jobs and work that file row by row, starting with a four-sequence sweep of stage 1 candidates.
+**What exists now.** `vision-pipeline/pipeline-spec.md`: stages 0b to 6 plus an end-to-end row, every row with a default, an alternative, a dataset and a bar. 7 of 36 rows decided, 13 tested but not decided, 16 not built. Five tool names in it are from memory and their repos have not been read; 13 of the bars are mine and unseen by the user; both are marked in the file. The main session has been told to stop its box jobs and work that file row by row, starting with a four-sequence sweep of stage 1 candidates.
 
 **What I would do differently.**
 - Write the whole-pipeline table before the first test, and treat a row with an empty cell as not written.
@@ -1590,19 +1590,19 @@ About `xray-rebuild/` and about how the work was run, not about a measurement. W
 
 ## 2026-12-04: X-Ray rebuild. Two loose ends on the object tracker, and a reset to a written spec
 
-About `xray-rebuild/`. Numbers are **[bench]**. Tables: `xray-rebuild/xray-rebuild-project.md`, stage 4, "Two follow-ups on DexYCB: results".
+About `vision-pipeline/`. Numbers are **[bench]**. Tables: `vision-pipeline/xray-rebuild-project.md`, stage 4, "Two follow-ups on DexYCB: results".
 
 **Both alarms together.** The morning's entry left two ways to notice the tracker had dropped a held object. Running both at once (re-register when either fires) gave 61.7% of after-lift frames within 20 mm against 62.2% for the mask-cover alarm alone, a difference of -0.4 points (interval -2.3 to +1.1), for 68 more registrations. Nothing gained, so mask cover alone stays.
 
 **Where the near misses come from.** Registering every frame with the real depth camera left a quarter of frames 20 to 50 mm off. With perfect depth the same run puts 92% within 20 mm and 5% in that band. A separate check, with no pose estimate in it, compared the sensor's depth with depth drawn from the labelled pose: on the near-miss frames they disagree by 3% over the whole object (not just its edge), which at 0.78 m is 22 mm, the size of the misses. So the tracker is following the sensor, and the sensor and the dataset's labels disagree for held objects. Which is wrong is not known: DexYCB's labels were fitted to these same cameras with a hand in the way.
 
-**Both runs were cut short** (159 of 160 and 127 of 160 videos) because the user reordered the work: the rig has no depth sensor and no IMU, so every sensor-depth result is now a reference row, and the work follows `xray-rebuild/pipeline-spec.md` row by row from here.
+**Both runs were cut short** (159 of 160 and 127 of 160 videos) because the user reordered the work: the rig has no depth sensor and no IMU, so every sensor-depth result is now a reference row, and the work follows `vision-pipeline/pipeline-spec.md` row by row from here.
 
 ---
 
 ## 2026-12-04: X-Ray rebuild. Trying to catch the hand estimator's worst frames cheaply: mostly a dead end
 
-About `xray-rebuild/`. Numbers are **[bench]**. Full table: `xray-rebuild/xray-rebuild-project.md`, stage 2, "Catching gross hand failures".
+About `vision-pipeline/`. Numbers are **[bench]**. Full table: `vision-pipeline/xray-rebuild-project.md`, stage 2, "Catching gross hand failures".
 
 **What was wanted.** The fill for a hand that has left view starts from where the hand estimator (HaWoR) last put it. Four of 294 cases carried half of that fill's error, and looking at them showed HaWoR reporting a hand for a frame or two when the real hand was outside the picture. If such frames could be thrown out without ground truth, it would be a cheap win before the harder work on the hand's distance from the camera.
 
@@ -1618,7 +1618,7 @@ About `xray-rebuild/`. Numbers are **[bench]**. Full table: `xray-rebuild/xray-r
 
 ## 2026-12-04: X-Ray rebuild. The holding lock on a second dataset (ARCTIC): same answer, and the hand is what limits it
 
-About `xray-rebuild/`. Numbers are **[bench]**. Full table: `xray-rebuild/xray-rebuild-project.md`, stage 5, "The 'is holding' signal on ARCTIC".
+About `vision-pipeline/`. Numbers are **[bench]**. Full table: `vision-pipeline/xray-rebuild-project.md`, stage 5, "The 'is holding' signal on ARCTIC".
 
 **What was wanted.** The "grasp lock" fills in a hand that has left the camera's view by assuming it is still holding what it held: the wrist moves with the object. Every number for it was from OakInk2. Before calling it the stage 5 default it had to be run somewhere else. The protocol was written first; the script was only changed to take a dataset folder (`HOLD_ROOT`), and its OakInk2 output was checked to be unchanged.
 
@@ -1634,7 +1634,7 @@ About `xray-rebuild/`. Numbers are **[bench]**. Full table: `xray-rebuild/xray-r
 
 ## 2026-12-04: X-Ray rebuild. Noticing that the tracker has dropped the object, and registering again, gets back most of what can be got back
 
-About `xray-rebuild/`, not the glove. Numbers are **[bench]**. Full table: `xray-rebuild/xray-rebuild-project.md`, stage 4, "A 'lost' test and re-registration".
+About `vision-pipeline/`, not the glove. Numbers are **[bench]**. Full table: `vision-pipeline/xray-rebuild-project.md`, stage 4, "A 'lost' test and re-registration".
 
 **What was wanted.** Yesterday's entry ended with the object tracker (FoundationPose) losing the object once a hand lifts it: on DexYCB with the real depth camera, only 41% of frames after the lift were within 20 mm, and the estimate usually stayed behind on the table. The obvious repair is to notice the loss and find the object again ("register" again). The question was whether a loss can be noticed without knowing the true pose.
 
@@ -1663,7 +1663,7 @@ Objects on the table were not harmed by either alarm (94.3% to 94.8%).
 - Registering on every frame is roughly the most an alarm can give, and it is 66%, not 100%. The missing third is mostly near misses: a quarter of frames are 20 to 50 mm off and only 5% are over 100 mm. So after a good alarm the work left is registration landing a few centimetres off under a hand, not noticing losses. Why it lands off (the sensor's depth near the hand, or the hand's cover) is not tested.
 - Perfect depth with one registration still loses 47 tracks outright, more than either alarm with real depth, but it has more frames within 20 mm (71%). Perfect depth is either right or lost; the alarm with real depth is rarely lost and often a few centimetres off. They fix different things.
 
-**Things that went wrong.** I replaced a script on the box while a run was reading it, which stopped that run a third of the way through; and the first reruns spent two hours on the subject the test does not score. Both cost time, not results. Notes in `xray-rebuild/gpu-workflow.md` section 15.
+**Things that went wrong.** I replaced a script on the box while a run was reading it, which stopped that run a third of the way through; and the first reruns spent two hours on the subject the test does not score. Both cost time, not results. Notes in `vision-pipeline/gpu-workflow.md` section 15.
 
 **Then with a real segmenter.** The table above hands the tracker the dataset's true outline at every re-registration. I reran both alarms with outlines from SAM 2 (given one true outline per object on the first frame, then left alone). SAM 2's outlines are worse under the hand (overlap with the truth 0.77 after the lift, 0.94 before) and it made no difference: 56.3% for see-through and 62.4% for mask cover, against 56.3% and 62.5%. The outline only has to be on the right object. I had written the mask-cover row up as an upper bound that a real segmenter would fall short of; on these clips it does not fall short.
 
@@ -1673,7 +1673,7 @@ Objects on the table were not harmed by either alarm (94.3% to 94.8%).
 
 ## 2026-12-03: X-Ray rebuild. Object 6D pose works when the depth is right; a real depth sensor is right enough for objects at rest, and nothing tested keeps hold of the object in the hand
 
-This entry is about `xray-rebuild/`, not the glove. It covers 2 and 3 Dec. Numbers are **[bench]** (measured here) unless tagged otherwise. Full tables are in `xray-rebuild/xray-rebuild-project.md`, stage 4.
+This entry is about `vision-pipeline/`, not the glove. It covers 2 and 3 Dec. Numbers are **[bench]** (measured here) unless tagged otherwise. Full tables are in `vision-pipeline/xray-rebuild-project.md`, stage 4.
 
 **What was wanted.** Stage 4 of the pipeline: where each handled object is, as a position and rotation per frame (a "6D pose"). An earlier test had shown that if the object's pose is known exactly, a hidden hand can be carried along on the object it holds to within 28 mm (median 4). The question was how much of that survives when the object pose is estimated.
 
@@ -1731,7 +1731,7 @@ Top row: perfect depth, frames 0, 30 and 60. Bottom row: sensor depth. The green
 
 ## 2026-12-03: X-Ray rebuild. The drawn hand was too small; an outline fit fixes the size on one clip and about a third of it across 24, and the ground truth turns out to sit off the image
 
-This entry is about `xray-rebuild/`, not the glove. Numbers are **[bench]** (measured here) unless tagged otherwise. Full tables are in `xray-rebuild/xray-rebuild-project.md`, stage 6.
+This entry is about `vision-pipeline/`, not the glove. Numbers are **[bench]** (measured here) unless tagged otherwise. Full tables are in `vision-pipeline/xray-rebuild-project.md`, stage 6.
 
 **What was wrong.** The user reported on 2 Dec that the hand overlay did not fit the real hand's scale, and again on 3 Dec with a screenshot: fingertips and finger edges showing past the mesh. Stage 6 had been built after the first report and fixed the jitter, not the size.
 

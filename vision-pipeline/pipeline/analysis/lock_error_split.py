@@ -1,6 +1,6 @@
 """Where the grasp lock's remaining error comes from, on the departures where the hand truly holds.
 
-    python pipeline/analysis/lock_error_split.py [obj_pose_fp_<cond>.npz]      (from xray-rebuild/, on the Mac)
+    python pipeline/analysis/lock_error_split.py [obj_pose_fp_<cond>.npz]      (from vision-pipeline/, on the Mac)
     HOLD_CLIP=clip_hawor_s6m ...   starts from that clip's hand, as in holding_signal.py
 
 Same departures, truth and frames as holding_signal.py (true holding decision, true object).

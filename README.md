@@ -16,6 +16,7 @@ Tactile sensing + video for simulation. Builds on [FlexiTac](https://flexitac.gi
 | [references/guide-doc/guide-summary.md](references/guide-doc/guide-summary.md) | Summary of the FlexiTac fabrication guide and its BOM |
 | `references/` (gitignored) | Downloaded paper, FlexiTac repo, Gerbers, schematics, BOMs |
 | [scripts/fetch_refs.sh](scripts/fetch_refs.sh) | Re-downloads everything in `references/` |
+| [vision-pipeline/](vision-pipeline/) | A separate project in this repo: one head-camera video in, 3D hands, objects, contact and action labels and a MuJoCo replay out. Its README explains it from scratch. Called `xray-rebuild/` until 2026-12-10 |
 
 ## Conventions
 
