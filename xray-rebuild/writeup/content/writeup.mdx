@@ -285,54 +285,11 @@ A rule I held to throughout: no tool is picked in advance. Every stage lists can
   output={["camera pose on every frame", "metric depth per frame", "gravity direction", "the table plane"]}
 />
 
-Everything later is placed in a world frame, so first I need to know where the camera is on every frame, which way is down, and where the table is.
-
-#### Camera path: DROID-SLAM
-
-I use the copy of DROID-SLAM<Cite k="droid" /> bundled inside HaWoR. It tracks dense optical flow between frames and solves for every camera pose and per-pixel depth together (bundle adjustment). On its own, a monocular SLAM knows the shape of the path but not its size, so HaWoR scales it with **Metric3D**<Cite k="metric3d metric3dv2" />, which predicts depth in metres from a monocular image.
-
-I compared it against two other camera-path methods on four clips chosen in advance (two easy, two hard). HaWoR's SLAM met the bar (path error under 30 mm, scale within 0.8 to 1.2) on 3 of 4, NVIDIA's ViPE<Cite k="vipe" /> on 1, Meta's VGGT<Cite k="vggt" /> on none: VGGT has no real-world scale at all. Across all 23 OakInk2 clips the path is 2 to 57 mm off after alignment (median 12 mm), with the scale in range on 18 of 23.
-
-#### The risk: SLAM assumes the world holds still
-
-It measures depth by watching a static scene shift as the camera moves. In this footage the hands are always moving and they fill a lot of the frame. The obvious fix is to mask out the hands and held objects before SLAM. I built that and it did fix the scale on the tuning clip (1.05). It also broke gravity: with the hands masked, half as many feature points survive to triangulate, and the table plane came out 13 to 20° tilted. So masked SLAM is **off by default**. On ARCTIC, where a large held object fills the view, scale is still the stage's biggest miss (in range on 4 of 15 clips). Swapping the SLAM doesn't fix that; the scale has to come from something of known size.
-
-#### Focal length
-
-For my own clips it comes from the iPhone metadata: the ultra-wide lens, 14 mm-equivalent, which works out to about 518 px at 720p. I tried estimating it from the image instead (MoGe<Cite k="moge" />); it was 38% off on a dataset clip with known calibration, so I use the metadata.
-
-Then I checked it against something in the picture. A rectangle's two pairs of parallel edges meet at two vanishing points, and because the edges are at a right angle those two points fix the focal length. The laptop in the towel clip gives usable edges on 68 to 85 frames: about **760 px** at 720p (745 and 779 by two ways of taking the edges, middle half of the frames 666 to 880), against the 518 px from the metadata. The stills figure of 14 mm doesn't account for how much the video mode crops.
-
-<Callout label="limit">
-So the focal length on my own clips was probably about a third too short. Those clips haven't been rerun with the measured value, and the measurement itself is loose: it comes from mask edges on one object in one clip.
-</Callout>
-
-#### Gravity and the table
-
-Once I have the plane of the table, I have up, and I have the surface the objects rest on.
+Everything later is placed in a world frame, so first I need to know where the camera is on every frame, which way is down, and where the table is. The camera path comes from **DROID-SLAM**<Cite k="droid" /> (the copy bundled inside HaWoR). A monocular SLAM knows the shape of the path but not its size, so **Metric3D**<Cite k="metric3d metric3dv2" />, which predicts depth in metres from one image, scales it: across 23 OakInk2 clips the path is 12 mm off (median) and the scale is in range on 18. The **focal length** comes from the **phone camera**'s metadata (the iPhone ultra-wide, about 518 px at 720p). Checked against the vanishing points of a laptop in one clip it should be about 760 px, so on my own clips it was probably a third too short, and they haven't been rerun. **Gravity** has no IMU to come from, so it comes from the **table**: track corners with **KLT** optical flow, triangulate them along the camera path, fit a plane with **RANSAC**, and its normal is up. That is within 3° of true up on 14 of 23 clips. A depth network can't do this job: it tilts flat surfaces a few degrees in a consistent direction, and averaging doesn't remove a bias.
 
 <Figure wide caption={<><b>Gravity from the video alone.</b> No IMU, so "down" comes from the table.</>}>
   <GravityPlane />
 </Figure>
-
-1. Track corner features with optical flow (KLT), and drop any inside hand boxes.
-2. Triangulate the tracks using the camera path, and keep the ones that are long enough.
-3. Fit a plane through those points with RANSAC.
-4. Build the world frame: z is the table's normal, x and y lie in the table.
-
-<More summary="Why not just use a depth network?">
-
-Other proposed solutions include using a depth network. A model like Metric3D predicts, from a monocular image, how far away every pixel is. With the focal length, each pixel becomes a 3D point. Mask out the hands and objects, fit a plane through the points on the table with RANSAC, and the plane's normal is up. Doing that on every frame and averaging, or fusing the points from many frames along the camera path, should wash out the noise.
-
-It doesn't work, and I measured why. On 8 OakInk2 clips, each frame on its own came out 2.8 to 5.2° off (median per clip), and fusing frames along the camera path didn't help: 3.1 to 9.9°. The error isn't noise, it's bias. A depth network guesses depth from how the image looks, one image at a time, and it tilts flat surfaces by a few degrees in a consistent direction. Averaging the normal over every frame of a clip still left the table 1.6 to 6.4° off. As with jitter, averaging removes noise and leaves bias where it is. The bar is 3°, and that's tight: at 3°, a 0.5 m reach is already 26 mm out of level.
-
-Triangulation doesn't have this problem, because it never guesses depth from appearance. It only uses how the camera moved and how the tracked points moved between frames.
-
-</More>
-
-With triangulation, the fit is within 3° of true up on 14 of 23 OakInk2 clips and 0.9° on the main test clip. GeoCalib<Cite k="geocalib" />, a learned gravity estimator, was 80° off and dropped. To catch the bad fits, the plane is fitted on each half of the clip separately; if the halves disagree by more than 5°, the clip is flagged and later stages don't lean on the table. That flag isn't scored on a set yet, and in an earlier pass it false-alarmed on the tuning clip (halves 15.6° apart on a fit that was 1.9° off), so treat it as a first try.
-
-In simulation the table is a fixed surface, so the table plane is all I need. The floor isn't visible from a tabletop view anyway.
 
 ### Hand tracking
 
@@ -379,17 +336,15 @@ The solve brought acceleration error from 16.9 to 1.2 mm/frame² over 23 clips w
 
 #### Hands it misses: Hands23
 
-Hands23<Cite k="hands23" /> is a second hand detector, and it finds most of the hands HaWoR misses. Where it sees a hand HaWoR dropped, the hand goes along the ray through Hands23's box at the distance of the nearest frames that had one, and wrists more than 0.9 m from the camera are dropped as out of reach.
+Hands23<Cite k="hands23" /> is a second hand detector that finds most of the hands HaWoR misses. A hand only it sees is placed along the ray through its box, at the distance of the nearest frames that had one.
 
 #### Which hand is which
 
-If the pipeline can't tell the hands apart when they cross, every label downstream is on the wrong hand. So a check runs on every clip. For each hand the pipeline says it saw, it looks at three models that never saw the pipeline's own label: Hands23, MediaPipe and HaWoR. If more of them say the other side than agree, that frame is disputed.
+When the hands cross, a label can end up on the wrong hand. So every seen hand is checked against three models that never saw the pipeline's label (Hands23, MediaPipe and HaWoR), and if more of them say the other side than agree, the frame is disputed. On 8 OakInk2 clips the check catches 48 of the 57 wrong-side frames.
 
-<Figure wide caption={<><b>The left/right check</b> (schematic). The hand that reached across from the right has been labelled left. Two of the three other models see a right hand there and none sees a left one, so the frame is disputed.</>}>
+<Figure wide caption={<><b>The left/right check</b> (schematic). Two of the three other models see a right hand where the pipeline says left, so the frame is disputed.</>}>
   <LeftRightCheck />
 </Figure>
-
-On 8 OakInk2 clips Dyn-HaMR's hands are on the wrong side on 0.8% of the frames where a hand is seen, in runs of up to 15 frames, and the check catches 48 of those 57.
 
 ### Object tracking
 
@@ -412,27 +367,11 @@ This was the first stage the end-to-end run exposed. On the first clip it found 
 
 #### Classify as rigid or deformable
 
-Before building any 3D shape, each object is sorted into rigid (a bottle, an eraser, a jar) or deformable (a towel, a bag). In MuJoCo a rigid object is one solid body with one pose per frame, and that is what the rest of this stage builds. A towel has no single shape and no single pose: treat it as rigid and the pose estimator returns nonsense that the hand and contact steps then trust.
+A rigid object (a bottle, a jar) is one solid body with one pose per frame. A towel or a bag has no single shape and no single pose: treat it as rigid and the pose estimator returns nonsense that the hand and contact steps then trust. So each object is sorted first, and a deformable one gets no mesh and no pose. It keeps its mask and the depth surface under it, and serves as an occluder a hidden hand can be behind.
 
-So a deformable object gets no mesh and no pose. It keeps its mask and the depth surface under it, and serves as an occluder a hidden hand can be behind.
+For now a label decides which is which. The automatic check follows points on the object's surface and asks how many of them one rigid motion can't explain. It scores my towel 0.088 against the laptop's 0.005, but a rigid mug from OakInk2 (0.035) scores above my plastic bag (0.029), so no threshold separates the two kinds yet.
 
-Classifying automatically from how the masked depth changes shape failed: a rigid object turned in the hand shows the camera different sides, which looks exactly like a change in shape. For now the label decides.
-
-A second try follows points on the object's surface over the frames where a hand touches it, and asks how many of them one rigid motion can't explain. On my towel clip the laptop scores 0.005 and the towel 0.088:
-
-<Figure wide video="/media/rigid-check-towel-laptop.mp4" poster="/media/rigid-check-towel-laptop.jpg" caption={<><b>Towel and laptop, same clip.</b> Blue points move together as one rigid body; red points don't. The strip under each shows the share of red over the clip. The towel goes red when it's lifted and folded; the laptop never does.</>} />
-
-It still doesn't decide anything. On rigid objects from OakInk2 a mug scores about 0.035 and a box 0.053, level with or above my plastic bag (0.029), so no threshold separates the two kinds.
-
-<Figure video="/media/rigid-check-mug.mp4" poster="/media/rigid-check-mug.jpg" caption={<><b>The false alarm.</b> A rigid mug with a toothbrush standing in it. The mask covers both, the toothbrush moves on its own, and the check reads that as the object changing shape.</>} />
-
-<More summary="Limit: three things break the check">
-
-Three things break it. An object's mask often holds a second thing that moves separately (the toothbrush). A bag crinkles on a small part of its area, so a rigid motion fitted to the rest calls that a few stray points. And a small object in the hand, like the eraser or the bottle, is mostly covered: 4 usable frame pairs each, which is no evidence. Had I tested only on my own three clips I'd have reported towel 0.088 against laptop 0.005 as a result. The pipeline runs the check on every clip and writes the score next to each object, but the label still decides. Asking the video-language model what the thing is hasn't been tried.
-
-</More>
-
-<Figure video="/media/towel-overlay.mp4" poster="/media/towel-overlay.jpg" caption={<><b>Clip 3, towel.</b> The towel is deformable, so only the hand is tracked; the towel is an occluder the hand can hide under.</>} />
+<Figure wide video="/media/rigid-check-towel-laptop.mp4" poster="/media/rigid-check-towel-laptop.jpg" caption={<><b>Towel and laptop, same clip.</b> Blue points move together as one rigid body; red points don't. The towel goes red when it's lifted and folded; the laptop never does.</>} />
 
 #### Shape: SAM 3D Objects
 
@@ -461,70 +400,14 @@ No released model fills hidden hands from the head and object paths; the closest
 
 #### The forearm places the hand
 
-When the hand is in the bag, the forearm usually isn't. SAM 2 tracks hand and forearm as one object, and the forearm is lifted to a 3D line; where it ends inside the bag, that's where the wrist has to be. The prior runs through the trusted sightings and these forearm keyframes, with speed limits, and is eased onto the sightings at each end. On the bag clip (the only one it has run on), the wrist's jump where a seen frame meets a filled one went from 162 to 16 mm (median).
+A hidden hand's forearm is usually still in view. SAM 2 tracks hand and forearm as one object, the forearm is lifted to a 3D line, and where that line ends, inside the bag or behind the object, is where the wrist has to be. The prior runs through those forearm keyframes and the trusted sightings; the fingers hold their last seen pose, or follow one path to the grasp when the hand comes back out holding something. On my bag clip the wrist's jump where a seen frame meets a filled one went from 162 to 16 mm (median). On 3 ARCTIC clips, on top of Dyn-HaMR<Cite k="dynhamr" /> (a hand model that fits the whole clip at once), hands behind an object went from 40 to 31 mm. Both numbers come from the clips the thresholds were set on.
 
 <Figure
   wide
   video="/media/bag-overlay-arm.mp4"
   poster="/media/bag-overlay-arm.jpg"
-  caption={<><b>The eraser clip, with the forearm keys.</b> My hand goes into a plastic bag, pulls out an eraser and puts it back. Blue is a hand the camera saw, green a hand placed from a second detector's box, magenta a hand filled by the motion prior, pink a hand on the hidden-grasp path. Cyan points are the eraser where it's seen, magenta where it's inferred. The panel on the right says which hand holds what.</>}
+  caption={<><b>The eraser clip, with the forearm keys.</b> My hand goes into a plastic bag, pulls out an eraser and puts it back. Blue is a hand the camera saw, magenta a hand filled by the motion prior, pink a hand on the hidden-grasp path.</>}
 />
-
-<Figure video="/media/bag-overlay.mp4" poster="/media/bag-overlay.jpg" caption={<><b>The same clip before the forearm keys.</b> Compare with the video above: here the filled hand jumps where it meets a seen frame.</>} />
-
-#### Behind an object: HaWoR, Dyn-HaMR, and the forearm
-
-HaWoR and Dyn-HaMR<Cite k="dynhamr" /> both keep guessing when a hand goes behind something, so the hidden hand flips between open and fist. So Dyn-HaMR runs on the whole clip, and on the frames where the hand isn't really seen the fingers hold their last seen pose while the forearm, which is still in view, sets where the hand points and how big it is.
-
-<Figure wide video="/media/hidden-hands-3way.mp4" poster="/media/hidden-hands-3way.jpg" caption={<><b>ARCTIC box grab, three ways.</b> Left: HaWoR. Middle: Dyn-HaMR with its motion prior. Right: with the hidden-hand fix. Watch the right hand behind the lid around 15.5 s, and the left hand under the box around 18.5 s.</>} />
-
-<More summary="How the fix works, the numbers and its limits">
-
-On 8 Dec I swapped the per-frame hand model. HaWoR draws something on every frame, but it jitters, and when a hand goes behind something it keeps guessing. Dyn-HaMR<Cite k="dynhamr" /> fits the whole clip at once in the world, and its motion prior, HMP<Cite k="hmp" />, smooths it (I had to run the prior in 128-frame windows: the released code only takes clips of exactly 128 frames). It's smoother, but it still guesses behind an object. With only the forearm and the object's edge to go on, it re-guesses the fingers every frame, so the hidden hand flips between open and fist. It also draws hands whose arm isn't in the picture.
-
-<Figure wide video="/media/hawor-vs-dynhamr.mp4" poster="/media/hawor-vs-dynhamr.jpg" caption={<><b>HaWoR against Dyn-HaMR, with nothing hidden.</b> Left: HaWoR. Right: Dyn-HaMR with its motion prior. ARCTIC microwave clip, both hands mostly in view, no repairs on either. Against the clip's ground truth Dyn-HaMR is far steadier (acceleration error 16.4 → 6.4 mm/frame²) with the same finger shape (20 mm after lining up the wrists), but it puts the hands further from the camera than they are: 86 mm off in the camera frame, against HaWoR's 28. Its 128-frame windows also leave the clip's first and last few frames without hands.</>} />
-
-So Dyn-HaMR runs on the whole clip, and then I fix only the frames where the hand isn't really seen:
-
-- **Seen or not:** a hand counts as seen only if a second detector (MediaPipe) finds it there. Dyn-HaMR's own detector also fires on a forearm stub at an object's edge.
-- **Fingers:** where it isn't seen, they hold the last seen pose ("if it's not grasping it should just remain very similar to what it looked like before it was occluded").
-- **The forearm decides where the hand points:** SAM 2 tracks each arm, hand and forearm as one object, from frames where the hand is clearly seen. Behind an object the arm's mask stops at the object's edge. The forearm's axis is the middle line of that mask (its skeleton), starting where the arm comes into the picture, smoothed over the hidden stretch. The hidden hand points along it, within 10°. If the hand is drawn floating off its own arm, its wrist is pulled back toward the axis, near where the forearm disappears, inside the same smoothing. A seen hand is never moved.
-- **Only a real forearm gets an axis:** the arm's mask is often not a forearm. It can be a strip of wrist at the picture's edge, the visible hand on its own, or fingers showing past the object. So an axis is fitted only when Dyn-HaMR's wrist is inside the picture, the mask with the hand's own mask cut out still reaches 60 px into the picture, and the piece touches the picture's edge (an arm comes in from outside).
-- **The forearm decides how big it is:** "scale so the hand wrist fits the outline of the forearms". A hidden hand's depth drifts, so it's drawn too small. I move it along the ray through its wrist, which keeps its place in the picture, until its wrist is as wide as the forearm's outline beside it. How wide that forearm is in the hand's own scale comes from the frames of the same clip where the hand is seen (58 to 64 mm on ARCTIC). Where the width can't be read, or disagrees by more than 30% with the depth carried across from the seen frames on either side, the carried depth is used. Only a hand more than 10% off is rescaled.
-- **No forearm, no hand:** "when the forearm is out of frame then you know the hand is out of frame". If the arm's mask is (nearly) empty and nothing sees the hand, it's slid just past the picture's edge instead of being drawn in the scene.
-
-Scored on 3 ARCTIC clips, with "behind an object" taken from the truth (true joints against a depth buffer of the true object):
-
-| | HaWoR | Dyn-HaMR + prior | + the fix |
-|---|---|---|---|
-| hand behind an object: joint error (wrist-aligned) | 57 mm | 40 mm | **31 mm** |
-| hand behind an object: finger flicker (p90) | 8.5 mm/frame | 4.4 | **1.7** |
-| hand behind an object, box clip: direction off the true hand | 27° | 15° | **6°** |
-| hand out of the picture but drawn in it | 377 | 157 | **108** |
-| visible hand: joint error | 22 mm | 20 mm | 21 mm |
-| hand behind an object: size off, against the same hand when seen | | 14% | **4%** |
-| seen frames: error in the world | 69 mm | 75 mm | 68 mm |
-| all frames: error in the world | | 90 mm | **77 mm** |
-
-ARCTIC records the body too, so the axis itself can be checked against the real elbow-to-wrist line. On the 693 hidden hand-frames with at least 60 px of real forearm in the picture, the axis is 2.7° off at the median and more than 30° off on 2% (648 of them get an axis). My first version was 5.4° and 12%. It also fitted an axis on 360 of the 596 hand-frames with no forearm in the picture, where the mask was a strip at the edge or the hand itself; now 57.
-
-<Figure wide src="/media/hidden-hands-3way-sheet.jpg" alt="Three frames of an ARCTIC clip, each drawn by HaWoR, Dyn-HaMR with its prior, and with the hidden-hand fix" caption={<><b>Three moments.</b> Frame 252: the left forearm is out of the picture, so the fix draws no left hand. Frame 467: the right hand is behind the lid; HaWoR and Dyn-HaMR draw a fist, the fix carries the hand on from the forearm. Frame 558: the left hand is under the box; HaWoR draws it on the box face, Dyn-HaMR floats a small fist, the fix puts it where the forearm goes under, at the forearm's size.</>} />
-
-One more failure showed up later, on an OakInk2 clip, with the left hand resting on a test-tube rack. The forearm axis came out backwards on 14 frames, pointing from hand to elbow, and the fix turned the hand 151° to follow it and slid the wrist along it. Dyn-HaMR on its own turns 4° to 14° over those frames. An axis more than 90° from where the hand already points is now ignored: it's the axis that is wrong, not the hand. On that clip 28 left-hand frames had been turned more than 60°; now none. The ARCTIC scores in the table don't change.
-
-<Figure wide src="/media/hand-axis-flip.jpg" alt="Six frames of a left hand on a test-tube rack, before and after the backwards-axis check" caption={<><b>A backwards axis</b> (OakInk2, frames 780 to 800). Top: the left hand is flipped and thrown off the rack for half a second. Bottom: with the check, it stays on the rack.</>} />
-
-**Limits.** Nearly all of the gain is on the box clip (48 → 32 mm). On the notebook and microwave clips hidden hands barely move, and the 10° limit and the 60 px test were picked on these same three clips (629 of the 693 forearm frames are the box clip); so were the size fix's 80 px window and its 10% and 30% limits. Visible hands lose 1 mm, because MediaPipe sometimes misses a hand that is there. 21 hidden hand-frames still sit more than 50 px off their arm. A hard snap put every one of them back, but a wrist 51 px off was moved and one 49 px off wasn't, and the acceleration error went from 9.7 to 12.0 mm/frame² (Dyn-HaMR alone: 10.5); smoothing the snap over time let them float again, so the snap is off. The size fix does nothing on the microwave clip, where 13 hidden hand-frames stay 15% too small. 108 out-of-picture hand-frames are still drawn: SAM 2 keeps a sliver of arm at the edge. A hand with no axis is left as Dyn-HaMR drew it. Not drawing a hand isn't the same as knowing where it is: the hands I slide out of the picture are still a median 126 mm from the truth (Dyn-HaMR's guess inside the picture: 302 mm). Two of my own versions in between looked better on the hidden-hand number and were worse overall: moving every unseen wrist cost 10 mm in the world, and a forearm "line" along the picture's edge pushed visible hands out (OakInk2); both are fixed above. A third fitted an axis to every arm mask, strips and scraps included (529 hand-frames with no forearm in view). OakInk2 is the check that none of this was fitted to ARCTIC. Its 8 clips have no hand truly behind an object, so the fix can only hurt there. Hands only, all frames: Dyn-HaMR 96 mm in the world, the fix without the size step 106, with it 89 (camera frame 180 → 143). Out-of-picture hands drawn: 1,498 → 468 (HaWoR 1,959), with 3 visible hand-frames pushed out. Through the whole pipeline (objects, contact and action labels), against the HaWoR chain, the final hands go from 123 to 95 mm at the median: better on 5 clips, worse on 3 by 1 to 10 mm. The labels are the same on 7 clips; on the eighth the contact segments differ (F1 0.44 against 0.36). By the end of the pipeline both chains draw about as many out-of-picture hands (938 against 829), because the later stages fill hands back in.
-
-</More>
-
-#### Hidden grasp
-
-For the bag clip: one path from the last good sighting outside the bag, to the pose that holds the resting eraser, to the pose that holds it where it's first seen coming out. The grasp is placed while the eraser is unseen, because a grasp inside a stretch where the eraser is visible contradicts the image.
-
-<Callout label="limit">
-The grasp's timing is a choice (60% of the hidden span), and the threshold for spotting the camera hand (15% of frames) was set on my three clips. Detections through the translucent bag still cut the hidden stretch short.
-</Callout>
 
 ### Action and contact labels
 
@@ -552,62 +435,35 @@ A vision-language model (Qwen3-VL<Cite k="qwen3vl" /> 8B, open weights) over the
   output={["a MuJoCo model per clip, a pose per frame", "a video: source, sim through the head camera, sim from outside"]}
 />
 
-To replay a clip in simulation, everything the pipeline estimated has to become one physical scene: a table, a person, two hands with working fingers, and the objects, each with a pose on every frame. The hands lead and the body follows, because the hands are what the camera actually saw.
+Everything the pipeline estimated becomes one physical scene. The hands lead and the body follows, because the hands are what the camera saw.
 
-1. **One world.** The hands, the camera path and the objects are moved into the gravity-aligned frame from the camera stage: z points up and the table top sits at z = 0.
-2. **Smooth.** Where a seen stretch meets a filled one, a hand can jump a long way in one frame. A smoother bridges those jumps before anything is built, so the simulated person doesn't teleport.
-3. **Hands.** Each MANO hand becomes a MuJoCo body with a joint at every finger joint, so the clip's finger angles drive it directly.
-4. **Human.** An SMPL-X body is sized to the clip and solved so its wrists land on the hands. The hands never move to meet the arms.
-5. **Rigid objects.** Each rigid object becomes a box or a closed mesh with collision pieces.
-6. **Deformable objects.** A towel or a bag becomes a sheet of cloth laid over its footprint on the table, held by the hand where the contact labels say so. Not built yet: today it is left out of the scene.
-7. **Scene.** All of it is written out as one MuJoCo model plus a pose for every frame, and played back as video.
-
-<Figure wide caption={<><b>From estimates to a MuJoCo scene.</b> The steps match the parts below. Thumbnails and the playback strip are from one OakInk2 clip.</>}>
+<Figure wide caption={<><b>From estimates to a MuJoCo scene.</b> Thumbnails and the playback strip are from one OakInk2 clip.</>}>
   <Retarget />
 </Figure>
 
-<Figure wide video="/media/rack-sim.mp4" poster="/media/rack-sim.jpg" caption={<><b>The test-tube clip, start to finish from one command</b> (OakInk2). Left: the source video. Middle: the simulation through the head camera. Right: from outside. The clamp, the rack and the clear tube are the pipeline's own meshes at its own poses; the tube stands in the rack at both ends of the clip and rides in the clamp in between. The body is one fixed standing pose; only the arms move, inside joint limits and outside the body. Where an arm can't reach, the hand is drawn ahead of it. The black box is left out.</>} />
+Reading the diagram left to right: everything is moved into **one world** (z up, table top at z = 0) and **smoothed**. Each MANO **hand** becomes a MuJoCo body with a joint at every finger joint. An SMPL-X **human** stands in one fixed pose and only its arms move, solved so the wrists land on the hands. Each rigid **object** becomes a box or a closed mesh. All of it is written out as one **scene** with a pose for every frame.
 
-#### A smoother picked by truth
+<Figure wide video="/media/rack-sim.mp4" poster="/media/rack-sim.jpg" caption={<><b>The test-tube clip from one command</b> (OakInk2). Left: the source. Middle: the sim through the head camera. Right: from outside.</>} />
 
-Where a seen stretch meets a filled one, the clip's hands can jump up to 914 mm in one frame. So before anything is built, every track goes through the same smoother, a Whittaker smoother. It finds the curve that stays close to what was measured while keeping its second difference (how much the velocity changes from one frame to the next) small:
+#### The smoother
+
+Where a seen stretch meets a filled one, a hand can jump up to 914 mm in one frame. So every track goes through a Whittaker smoother first: the curve that stays close to what was measured while keeping its second difference small.
 
 $$
 \min_x \; \sum_t w_t \lVert x_t - y_t \rVert^2 + \lambda \sum_t \lVert x_{t+1} - 2x_t + x_{t-1} \rVert^2
 $$
 
-$y$ is what the pipeline measured, $x$ is the smoothed track, and $\lambda$ sets how stiff the curve is. Two things keep it from smoothing the wrong way:
-
-- **Seen frames count more.** The weight $w_t$ is 1 for a frame seen in the image and 0.1 for a filled one.
-- **A jump is bridged, not followed.** After each solve, a frame that sits far from the curve (more than 20 mm, for a position) has its weight cut in proportion to how far, and the solve runs again, six times in all. A single wild frame ends up with almost no say.
-
-It runs on each wrist's position, the hand's turn and every finger joint's turn (as quaternions), the body's joints, and each object's pose. The strength, $\lambda = 200$, was picked by error against truth, not by how calm the video looked: error on seen hands fell at 200, was flat up to 500 and got worse at 1,500.
-
-#### Hands first
-
-A body tree per hand with a ball joint at each MANO joint. MANO's joint frames start aligned with the hand, so the clip's finger rotations go straight into the joints. Playback fingertips land 0.5 mm (median) from the clip's.
-
-#### Then a human fitted to the hands
-
-The human is SMPL-X. Its bones take the clip's lengths, and inverse kinematics moves it so its wrists land on the hands. The hands are never moved to meet the arms.
-
-A head camera can't see what the torso and legs do, so the solver doesn't get to guess: the body stands straight in one pose for the whole clip, and only the arms move.
-
-The arms have joint limits the solver can't break, because each limited joint is a bounded parameter, not a penalty that reaching for the hand can outbid. The elbow is a hinge from 0° to 150° with a forearm twist of up to 90°, the upper arm twists up to 90°, and the collarbone turns up to 30°. Boxes around the body's parts keep the arms out of it.
-
-#### Objects
-
-Objects become a box if their points lie on the smallest box around them, otherwise a closed mesh with convex pieces for collision.
+A seen frame weighs 1 and a filled one 0.1, and a frame far from the curve has its weight cut, so a jump is bridged, not followed. The strength, $\lambda = 200$, was picked by error against truth, not by how calm the video looked.
 
 #### Deformable objects
 
-A towel or a bag never gets a mesh or a pose (see [classify as rigid or deformable](#classify-as-rigid-or-deformable)), so today it is left out of the simulated scene; all the pipeline keeps for it is its mask and the depth surface under that mask. The plan is to build the cloth from those: lift the depth points under the mask on a hand-free frame to get its outline on the table, fill that outline with a grid of points as a MuJoCo flex body, settle it under gravity, tie the nearest grid points to the fingertips while the contact labels say the cloth is held, and tune the stiffness by comparing the simulated cloth's outline with the mask on every frame.
+A towel or a bag never gets a mesh or a pose (see [classify as rigid or deformable](#classify-as-rigid-or-deformable)), so today it is left out of the scene. The plan is a MuJoCo cloth laid over its footprint on the table and tied to the fingertips while the contact labels say it's held. That is a design, not a result.
 
-<Figure video="/media/towel-overlay.mp4" poster="/media/towel-overlay.jpg" caption={<><b>My towel clip, which is all there is for it today.</b> The hand is tracked over the video and the towel is something it goes behind. There is no simulation playback of this clip.</>} />
+<Figure video="/media/towel-overlay.mp4" poster="/media/towel-overlay.jpg" caption={<><b>My towel clip.</b> The hand is tracked and the towel is something it goes behind. There is no playback of it.</>} />
 
 #### What's not built yet
 
-Three things. The cloth above is a design, not a result. Physics: playback is kinematic, so the sim only follows the poses; the next step is a tracker that drives the simulated hand to follow the reference and actually move the objects, and it would have to resolve hands that now sit 10 to 12 mm inside the objects they hold. And playback of my own clips: they're handheld, so there's no head-mounted camera to stand a body under, and the towel isn't in the scene.
+Besides the cloth: physics. Playback is kinematic, so the sim only follows the poses, and hands sit 10 to 12 mm inside the objects they hold. And my own clips have no playback, because they're handheld and there's no head camera to stand a body under.
 
 ## Where it stands
 
