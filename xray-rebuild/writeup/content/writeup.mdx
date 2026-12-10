@@ -279,7 +279,7 @@ Everything later is placed in a world frame, so first I need to know where the c
   output={["MANO parameters per hand per frame", "21 2D keypoints with a confidence", "a visibility score", "left/right identity kept consistent", "an observed or inferred flag"]}
 />
 
-Hands are tracked in five steps:
+This stage turns the video into a 3D hand on every frame where a hand can be seen. It works in five steps:
 
 1. **First guess: <Term t="hawor">HaWoR</Term>.** It looks at each frame and outputs a full 3D hand for each one it finds. The finger shapes are right and the distance is wrong: hands come out about 6 cm too far from the camera.
 2. **Second opinions: <Term t="mediapipe">MediaPipe</Term> and <Term t="sam2">SAM 2.1</Term>.** Two other models look at the same frames: MediaPipe marks 21 points on each hand, and SAM 2.1 colours in which pixels are hand. The outline shows how big the hand looks on screen, and so how far away it is.
@@ -383,7 +383,7 @@ MegaPose<Cite k="megapose" /> renders the mesh at many poses and keeps the one t
   output={["a hand pose on every unseen frame, flagged as inferred"]}
 />
 
-This is where most of the error lives. In the first sweep, hands out of view were 22% of hand-frames but 80 mm of the 166 mm total.
+This stage gives a pose to every hand the camera can't see, whether it's behind an object or out of the picture. It's where most of the error lives: in the first sweep, hands out of view were 22% of hand-frames but 80 mm of the 166 mm total.
 
 #### A learned prior
 
@@ -411,7 +411,7 @@ A hidden hand's forearm is usually still in view. SAM 2 tracks hand and forearm 
   output={["per hand: contact segments with grasp and release events and which object", "per hand: action segments named in open vocabulary"]}
 />
 
-Truth for this comes from OakInk2's action annotations: per segment, per hand, a primitive (69 names, like `hold` or `pull_out_drawer`) and a sentence. One thing the truth showed straight away is that **actions can't come from contact alone**: on the tuning clip the right hand holds the tube holder without a break for 700 frames while its action changes four times (hold, shake, heat, place).
+This stage labels the clip over time: when each hand is touching an object, and what it's doing, as a verb, an object and a sentence. Truth for this comes from OakInk2's action annotations: per segment, per hand, a primitive (69 names, like `hold` or `pull_out_drawer`) and a sentence. One thing the truth showed straight away is that **actions can't come from contact alone**: on the tuning clip the right hand holds the tube holder without a break for 700 frames while its action changes four times (hold, shake, heat, place).
 
 #### Contact: Hands23, else fingertip distance
 
