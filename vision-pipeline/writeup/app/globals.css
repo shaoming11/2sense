@@ -49,9 +49,12 @@ a:hover { text-decoration-color: var(--ink); }
 }
 .page > * { grid-column: 2; }
 
-/* the way back to the home page, top left, in line with the contents list */
+/* the way back to the home page, top left, in line with the contents list. It stays put while
+   the page scrolls; the page-coloured patch behind it keeps it readable where the text column
+   runs under it on a narrow screen. */
 .back {
-  position: absolute; top: 28px; left: 24px; display: inline-flex; align-items: center; gap: 8px;
+  position: fixed; top: 22px; left: 16px; z-index: 20; display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 8px; border-radius: 8px; background: var(--bg);
   font-size: 13.5px; color: var(--muted); text-decoration: none;
 }
 .back:hover { color: var(--ink); }
