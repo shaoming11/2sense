@@ -77,7 +77,49 @@ What "works" should mean, and where each one stands today:
 
 I'm keeping the bar where it is. The point of writing it down is to see the distance.
 
+### How I measured it
+
+#### Offline, on a rented GPU
+
+This is offline video processing. Nobody is waiting on the result in real time, so I don't care how long a clip takes. I care how close it gets to the truth. That choice is what lets the pipeline do things a live tracker can't: look at the whole clip before deciding any frame, run several big models one after another, and solve over all frames at once.
+
+The heavy models (SLAM, segmentation, 3D mesh generation, pose estimation, the vision-language model) need a GPU and run on a rented cloud GPU box. The rest (fitting, smoothing, the motion prior, the simulation) only needs a CPU; the same command runs it on the box or on my laptop. For reference: one 34-second clip through all 43 steps took **228 minutes** on the box, 175 in the steps that use the GPU and 53 in the CPU-only ones. That is about 400 seconds of compute for each second of video (305 GPU, 93 CPU), or **7.57 USD a clip** at the box's 1.99 USD an hour. The slowest step is choosing each object's mesh out of five candidates: 60 minutes. This is one run on one clip. An earlier, shorter chain of 20 steps took 93 minutes for a 36-second clip, and 16 clips through it took about 8 hours.
+
+#### Against ground truth
+
+My own clips have no ground truth, so I can only judge them by eye. For numbers I used datasets where people did tabletop tasks wearing a head camera while a mocap system recorded where every hand joint, body joint and object actually was. That gives RGB video plus the true 3D answer for each frame.
+
+That turns every design question into an experiment. Run the video through two versions of a stage, compare both against the truth, and keep the one with less error. Three rules kept it honest:
+
+- **Held-out clips.** Settings were shaped on 8 clips and then tested on 16 clips nothing was shaped on. Two of the four fixes that looked good on the first 8 didn't survive the 16.
+- **Score by frame class.** Every hand-frame is put in a class (seen, in view but missed, out of view, ghost) and the error is reported as share × error. A clip where the hands are in view 93% of the time looks great on average and says nothing about occlusion.
+- **The swap test.** Replace one stage with ground truth and rerun everything after it. How much the final error drops is what that stage costs. This is how I found that object pose, the stage that looked worst, was worth only 2 mm of hand error.
+
+<Figure wide caption={<><b>Evaluation loop.</b> The pipeline only ever sees the video. The truth is only used to score.</>}>
+  <EvalLoop />
+</Figure>
+
+#### The test suite
+
+Every number in this post comes from three public datasets that recorded the true hands, bodies and objects with mocap. My own clips have no ground truth, so each one is there to show one thing and is judged by eye.
+
+**Hands.** OakInk2<Cite k="oakink2" /> (head camera, hands, objects, action labels; my main set), ARCTIC<Cite k="arctic" /> (two-handed, articulated objects; the second dataset, nothing tuned on it), DexYCB<Cite k="dexycb" /> (fixed cameras with a real depth sensor; used as a reference row and to check my metric code). My metric code reproduces HaWoR's published DexYCB number to within 0.06 mm, so the numbers below are on the same footing as the papers.
+
+**Body** (to put a forearm line in the overlay and a full human in the sim). OakInk2's and ARCTIC's body ground truth, as SMPL-X. The body model is SMPL-X<Cite k="smplx" />, converted to MuJoCo<Cite k="mujoco" /> with SMPLSim<Cite k="smplsim" />.
+
+**My own clips.** Recorded on an iPhone, handheld, each one proving one thing:
+
+| # | Clip | Proves | Status |
+|---|---|---|---|
+| 1 | hand grabs an orange-juice bottle | the basic pipeline works | <Pill kind="met">run</Pill> judged by eye |
+| 2 | hand pulls an eraser out of a bag | it works under occlusion | <Pill kind="open">run</Pill> works by eye; hidden span still too short |
+| 3 | hand folds a towel | deformable objects are classified as such, and rendered cleanly in sim | <Pill kind="open">run</Pill> towel labelled by hand (auto-check failed); not in sim yet |
+| 4 | two cans held, hands cross over | contact and action labels stay with the right hand through a crossover | <Pill kind="open">not recorded</Pill> |
+| 5 | putting on a glove | dexterous perception works | <Pill kind="open">not recorded</Pill> |
+
 ### The problems
+
+Each problem below is defined the same way: what goes wrong, the **ground truth** I compare against, the **metric**, and the **test** that produces the number. Where one of those is missing, it says so.
 
 #### Occlusion
 
@@ -106,6 +148,12 @@ Occlusion is when something blocks the camera's line of sight to the end effecto
 
 </More>
 
+**Ground truth.** The mocap datasets: they kept recording each hand while the head camera couldn't see it. The clips above are that truth drawn on the video, not anything my pipeline produced.
+
+**Metric.** Hand-joint error for each of the three cases in the diagram, reported separately and never as one average: visible (on screen, 0 to 50% covered), heavily occluded (on screen, 50 to 100% covered) and out of sight (outside the camera's view).
+
+**Test.** Clips whose task hides a hand completely: reaching into a bag or a box, a hand behind or under an object (a towel, a lid), the second hand out of view, hand over hand (assembly, tying, folding), and tool use where the tool covers the fingers.
+
 A detector can't find a hand it can't see, so the answer has to come from somewhere else. That somewhere is a **motion prior**: a model of how hands and objects move, learned from mocap. The object still moves while the hand is hidden, the forearm still points somewhere, and the hand has to come back out where it is next seen. The prior uses all of that to fill the gap.
 
 #### Jitter
@@ -117,6 +165,26 @@ There are two kinds of error mixed together. Random error averages out over many
 <Figure wide caption={<><b>Noise and bias</b> (schematic, synthetic data). Solving the whole clip at once removes the frame-to-frame noise. It can't remove an error that's the same on every frame.</>}>
   <JitterDiagram />
 </Figure>
+
+**Ground truth.** The mocap's own motion. "No jitter" can't mean zero, because real hands accelerate. So the bar is that **predicted motion is no jerkier than the ground-truth mocap, under the same formula, on the same clip**.
+
+**Metric.** Three formulas go by "jitter" in the literature, and they're not interchangeable:
+
+**Jitter (WHAM<Cite k="wham" />):** the third difference of joint positions (jerk), from the prediction alone:
+
+$$
+\text{Jitter} = \frac{1}{T}\sum_{t} \left\lVert x_{t+3} - 3x_{t+2} + 3x_{t+1} - x_{t} \right\rVert \cdot f_{ps}^{3}
+$$
+
+**Acceleration error:** the second difference of the prediction minus that of the truth. This is the one I report, in mm/frame², after a rigid fit per segment:
+
+$$
+\text{AccelErr} = \frac{1}{T}\sum_{t} \left\lVert (\hat{x}_{t-1} - 2\hat{x}_{t} + \hat{x}_{t+1}) - (x_{t-1} - 2x_{t} + x_{t+1}) \right\rVert
+$$
+
+**Jitter (ACE):** the mean second difference of the predicted joints, in mm/frame², with no truth needed.
+
+**Test.** Both a jitter and the acceleration error on the same clip. A low jitter with a high acceleration error means over-smoothing: fast motion lags behind, and reporting both catches it. The jerk ratio against mocap isn't computed yet. For scale, on the HOT3D<Cite k="hot3d" /> benchmark HaWoR reports 5.41 m/s² acceleration error and ACE-Ego-Hand<Cite k="ace" /> reports 3.16 mm/frame² jitter.
 
 The fixes are smoothing filters or temporal models. I use both: a whole-clip optimisation with a smoothness term (the global solve, in the hand-tracking section), and a smoother picked against ground truth for the simulation.
 
@@ -134,7 +202,7 @@ With one camera, depth can't be recovered from geometry alone. A small hand clos
   <DepthAmbiguity />
 </Figure>
 
-One camera can't tell a big hand far away from a small hand up close. To get real distances I need something measured in metres. I use three sources, together, each for a different job:
+To get real distances I need something measured in metres. I use three sources, together, each for a different job:
 
 - **The hand's real size** sets how far the hand is. A hand of known length that looks half as big is twice as far away.
 - **The table** is a check. It's flat, a hand resting on it is exactly where its line of sight meets the table, and no hand can be inside it.
@@ -142,91 +210,32 @@ One camera can't tell a big hand far away from a small hand up close. To get rea
 
 These aren't alternatives. A second camera or a depth sensor would replace all three, and my rig has neither.
 
+**Ground truth.** A stereo pair triangulating the same joints on the same frames.
+
+**Metric.** The gap between the two, in the **camera frame** (how far along the line of sight is the hand?) and the **world frame** (where is it in the room, once the camera's own motion is included?), since errors in the camera path add to the second.
+
+**Test.** Not run. It needs a dataset with paired cameras and labels for out-of-view hands (HOT3D), and I don't have access to it. The nearest evidence I have is DexYCB: object pose with a real depth sensor is 9 mm off, with a learned depth network 98 mm.
+
 #### Millimetre accuracy
 
 Mocap studios get sub-millimetre accuracy from dozens of cameras and markers. One RGB camera can't reach that through geometry. It can only get there by stacking priors, and each prior brings its own error. Right now the biggest error is distance along the camera's line of sight: the finger shapes are usually right, but the whole hand sits a few centimetres too far away.
 
-"mm accurate" has to name its alignment, because the same hand can be 8 mm or 120 mm off depending on what you subtract first:
+**Ground truth.** Mocap. The markers themselves are good to about 0.2 to 0.3 mm, but fitting a MANO<Cite k="mano" /> hand to markers adds more than that. Nothing can be judged more accurate than its ground truth, so about 1 to 2 mm is the floor (my estimate).
+
+**Metric.** "mm accurate" has to name its alignment, because the same hand can be 8 mm or 120 mm off depending on what you subtract first:
 
 - **After full alignment (PA-MPJPE):** rotate, scale and shift the predicted hand onto the true one, then measure. This only scores finger shape. The pipeline is at 7 to 8 mm here already.
 - **In the world frame (W-MPJPE):** 100-frame segments, aligned on the first two frames only, the protocol HaWoR<Cite k="hawor" /> and SLAHMR use. This is the one that matters for a robot, so it's the bar: **"mm accurate" means W-MPJPE under 10 mm.** The best published number I found is HaWoR's 33 mm.
-- **The floor:** the mocap markers themselves are good to about 0.2 to 0.3 mm, but fitting a MANO<Cite k="mano" /> hand to markers adds more than that. Nothing can be judged more accurate than its ground truth, so about 1 to 2 mm is the floor (my estimate).
+
+**Test.** The 16 held-out clips, every frame, hidden ones included. Today the whole chain's W-MPJPE is **89 mm** on the median clip, about nine times the 10 mm bar.
 
 Hands are where "mm" can apply at all. Egocentric full-body methods are around 120 to 170 mm<Cite k="egoallo" />, because most of the body is never in view.
 
-**Where that stands:** on the 16 held-out clips the whole chain's W-MPJPE is **89 mm** (median clip, every frame, hidden ones included), about nine times the 10 mm bar.
-
-## How I measured it
-
-### Offline, on a rented GPU
-
-This is offline video processing. Nobody is waiting on the result in real time, so I don't care how long a clip takes. I care how close it gets to the truth. That choice is what lets the pipeline do things a live tracker can't: look at the whole clip before deciding any frame, run several big models one after another, and solve over all frames at once.
-
-The heavy models (SLAM, segmentation, 3D mesh generation, pose estimation, the vision-language model) need a GPU and run on a rented cloud GPU box. The rest (fitting, smoothing, the motion prior, the simulation) only needs a CPU; the same command runs it on the box or on my laptop. For reference: one 34-second clip through all 43 steps took **228 minutes** on the box, 175 in the steps that use the GPU and 53 in the CPU-only ones. That is about 400 seconds of compute for each second of video (305 GPU, 93 CPU), or **7.57 USD a clip** at the box's 1.99 USD an hour. The slowest step is choosing each object's mesh out of five candidates: 60 minutes. This is one run on one clip. An earlier, shorter chain of 20 steps took 93 minutes for a 36-second clip, and 16 clips through it took about 8 hours.
-
-### Against ground truth
-
-My own clips have no ground truth, so I can only judge them by eye. For numbers I used datasets where people did tabletop tasks wearing a head camera while a mocap system recorded where every hand joint, body joint and object actually was. That gives RGB video plus the true 3D answer for each frame.
-
-That turns every design question into an experiment. Run the video through two versions of a stage, compare both against the truth, and keep the one with less error. Three rules kept it honest:
-
-- **Held-out clips.** Settings were shaped on 8 clips and then tested on 16 clips nothing was shaped on. Two of the four fixes that looked good on the first 8 didn't survive the 16.
-- **Score by frame class.** Every hand-frame is put in a class (seen, in view but missed, out of view, ghost) and the error is reported as share × error. A clip where the hands are in view 93% of the time looks great on average and says nothing about occlusion.
-- **The swap test.** Replace one stage with ground truth and rerun everything after it. How much the final error drops is what that stage costs. This is how I found that object pose, the stage that looked worst, was worth only 2 mm of hand error.
-
-<Figure wide caption={<><b>Evaluation loop.</b> The pipeline only ever sees the video. The truth is only used to score.</>}>
-  <EvalLoop />
-</Figure>
-
-### Defining metrics
-
-#### Jitter
-
-"No jitter" can't mean zero: real hands accelerate. So the definition I use is that **predicted motion is no jerkier than the ground-truth mocap, under the same formula, on the same clip**. Three formulas go by "jitter" in the literature, and they're not interchangeable:
-
-**Jitter (WHAM<Cite k="wham" />):** the third difference of joint positions (jerk), from the prediction alone:
-
-$$
-\text{Jitter} = \frac{1}{T}\sum_{t} \left\lVert x_{t+3} - 3x_{t+2} + 3x_{t+1} - x_{t} \right\rVert \cdot f_{ps}^{3}
-$$
-
-**Acceleration error:** the second difference of the prediction minus that of the truth. This is the one I report, in mm/frame², after a rigid fit per segment:
-
-$$
-\text{AccelErr} = \frac{1}{T}\sum_{t} \left\lVert (\hat{x}_{t-1} - 2\hat{x}_{t} + \hat{x}_{t+1}) - (x_{t-1} - 2x_{t} + x_{t+1}) \right\rVert
-$$
-
-**Jitter (ACE):** the mean second difference of the predicted joints, in mm/frame², with no truth needed.
-
-A low jitter with a high acceleration error means over-smoothing: fast motion lags behind. Reporting both catches it. For scale, on the HOT3D<Cite k="hot3d" /> benchmark HaWoR reports 5.41 m/s² acceleration error and ACE-Ego-Hand<Cite k="ace" /> reports 3.16 mm/frame² jitter.
-
-<Figure wide video="/media/accel-strip.mp4" poster="/media/accel-strip.jpg" caption={<><b>Jitter, measured on one clip</b> (OakInk2, the test-tube clip). Left: HaWoR's hands, each frame on its own. Right: the same hands after the whole-clip solve. The strip under each is the acceleration error on every frame, with its mean as the black line: 13.4 mm/frame² before, 2.1 after. Gaps are frames where HaWoR gave no hand.</>} />
-
-#### Occlusion
-
-Report each stratum separately, never one averaged number:
-
-| Stratum | Definition |
-|---|---|
-| visible | on screen, 0 to 50% covered |
-| heavily occluded | on screen, 50 to 100% covered |
-| out of sight | outside the camera's view |
-
-Tasks that produce full occlusion, which a test set should contain:
-
-- reaching into a bag or a box
-- a hand behind or under an object (a towel, a lid)
-- the second hand out of view
-- hand over hand: assembly, tying, folding
-- tool use, where the tool covers the fingers
-
-#### Depth against stereo
-
-The same frames are run two ways: my monocular pipeline, and a stereo pair triangulating the same joints. The comparison is reported in the **camera frame** (how far along the line of sight is the hand?) and the **world frame** (where is it in the room, once the camera's own motion is included?), since errors in the camera path add to the second.
-
-I haven't run this one. It needs a dataset with paired cameras and labels for out-of-view hands (HOT3D), and I don't have access to it. The nearest evidence I have is DexYCB: object pose with a real depth sensor is 9 mm off, with a learned depth network 98 mm.
-
 #### Worst conditions
+
+Hand models are trained and scored on clean footage. Real footage has blur, gloves, low light and clutter, and each one breaks a different part of the pipeline.
+
+**Ground truth.** Partly missing. Low light, gloves and transparent or shiny objects have no benchmark I could find:
 
 | Condition | Why it breaks ego video | Dataset that tests it |
 |---|---|---|
@@ -239,27 +248,9 @@ I haven't run this one. It needs a dataset with paired cameras and labels for ou
 | unseen domain (kitchen, workshop) | train/test gap | HOI4D<Cite k="hoi4d" />; EPIC-KITCHENS (no ground truth) |
 | long sequences | drift | none with ground truth beyond minutes |
 
-Markov's demo scenes make a good checklist for my own clips: a bag over the hand, thick rubber gloves, black gloves on snow, steam, a dim orange-lit console, overlapping hands, tool use. Low light, gloves and transparent or shiny objects have no benchmark I could find. Testing those needs my own clips with a reference: a stereo or depth camera mounted rigidly next to the main camera. That gives relative ground truth, not mocap-grade.
+**Metric.** No new one: the hand error above, split by condition.
 
-### The test suite
-
-Every number in this post comes from three public datasets that recorded the true hands, bodies and objects with mocap. My own clips have no ground truth, so each one is there to show one thing and is judged by eye.
-
-**Hands.** OakInk2<Cite k="oakink2" /> (head camera, hands, objects, action labels; my main set), ARCTIC<Cite k="arctic" /> (two-handed, articulated objects; the second dataset, nothing tuned on it), DexYCB<Cite k="dexycb" /> (fixed cameras with a real depth sensor; used as a reference row and to check my metric code). My metric code reproduces HaWoR's published DexYCB number to within 0.06 mm, so the numbers below are on the same footing as the papers.
-
-**Body** (to put a forearm line in the overlay and a full human in the sim). OakInk2's and ARCTIC's body ground truth, as SMPL-X. The body model is SMPL-X<Cite k="smplx" />, converted to MuJoCo<Cite k="mujoco" /> with SMPLSim<Cite k="smplsim" />.
-
-**My own clips.** Recorded on an iPhone, handheld, each one proving one thing:
-
-| # | Clip | Proves | Status |
-|---|---|---|---|
-| 1 | hand grabs an orange-juice bottle | the basic pipeline works | <Pill kind="met">run</Pill> judged by eye |
-| 2 | hand pulls an eraser out of a bag | it works under occlusion | <Pill kind="open">run</Pill> works by eye; hidden span still too short |
-| 3 | hand folds a towel | deformable objects are classified as such, and rendered cleanly in sim | <Pill kind="open">run</Pill> towel labelled by hand (auto-check failed); not in sim yet |
-| 4 | two cans held, hands cross over | contact and action labels stay with the right hand through a crossover | <Pill kind="open">not recorded</Pill> |
-| 5 | putting on a glove | dexterous perception works | <Pill kind="open">not recorded</Pill> |
-
-<Figure video="/media/oj-overlay.mp4" poster="/media/oj-overlay.jpg" caption={<><b>Clip 1, orange juice.</b> The simplest case: one hand, one rigid object, mostly in view.</>} />
+**Test.** Not run. Markov's demo scenes make a good checklist for my own clips: a bag over the hand, thick rubber gloves, black gloves on snow, steam, a dim orange-lit console, overlapping hands, tool use. Testing those needs my own clips with a reference: a stereo or depth camera mounted rigidly next to the main camera. That gives relative ground truth, not mocap-grade.
 
 ## The pipeline
 
@@ -275,6 +266,8 @@ It's built for a company training a robot foundation model, so each output has t
 - **Action labels.** The language. A model that follows instructions needs "unscrews the lid" lined up with the frames where it happens.
 - **Seen versus inferred.** Every joint carries a flag, so whoever trains on this data can weigh or drop the guesses.
 - **MuJoCo scene.** A physics check. A hand that passes through the table, or an object that floats, shows up in sim even when the overlay looks fine.
+
+<Figure video="/media/oj-overlay.mp4" poster="/media/oj-overlay.jpg" caption={<><b>The simplest case</b> (my clip 1, a hand grabs an orange-juice bottle): one hand, one rigid object, mostly in view.</>} />
 
 A rule I held to throughout: no tool is picked in advance. Every stage lists candidates, and the evaluation picks.
 
@@ -333,6 +326,8 @@ MANO is fitted over the whole clip at once rather than frame by frame. It's an o
 </Figure>
 
 The solve brought acceleration error from 16.9 to 1.2 mm/frame² over 23 clips without hurting the fastest 10% of frames. A further fix for depth, sliding each hand along its ray until its size matches the spread of its 2D keypoints, took seen-hand error from 104 to 98 mm on the 16 held-out clips (worse on 3).
+
+<Figure wide video="/media/accel-strip.mp4" poster="/media/accel-strip.jpg" caption={<><b>Jitter before and after the solve, on one clip</b> (OakInk2, the test-tube clip). Left: HaWoR's hands, each frame on its own. Right: the same hands after the whole-clip solve. The strip under each is the acceleration error on every frame, with its mean as the black line: 13.4 mm/frame² before, 2.1 after on this clip. Gaps are frames where HaWoR gave no hand.</>} />
 
 #### Hands it misses: Hands23
 
