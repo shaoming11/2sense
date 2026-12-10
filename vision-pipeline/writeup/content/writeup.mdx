@@ -79,11 +79,7 @@ I'm keeping the bar where it is. The point of writing it down is to see the dist
 
 ### How I measured it
 
-#### Offline, on a rented GPU
-
-This is offline video processing. Nobody is waiting on the result in real time, so I don't care how long a clip takes. I care how close it gets to the truth. That choice is what lets the pipeline do things a live tracker can't: look at the whole clip before deciding any frame, run several big models one after another, and solve over all frames at once.
-
-The heavy models (SLAM, segmentation, 3D mesh generation, pose estimation, the vision-language model) need a GPU and run on a rented cloud GPU box. The rest (fitting, smoothing, the motion prior, the simulation) only needs a CPU; the same command runs it on the box or on my laptop. For reference: one 34-second clip through all 43 steps took **228 minutes** on the box, 175 in the steps that use the GPU and 53 in the CPU-only ones. That is about 400 seconds of compute for each second of video (305 GPU, 93 CPU), or **7.57 USD a clip** at the box's 1.99 USD an hour. The slowest step is choosing each object's mesh out of five candidates: 60 minutes. This is one run on one clip. An earlier, shorter chain of 20 steps took 93 minutes for a 36-second clip, and 16 clips through it took about 8 hours.
+I measure the pipeline by comparing what it outputs with ground truth, frame by frame. The ground truth is mocap from three public datasets: OakInk2, ARCTIC and DexYCB. The first part below is how I score against it, and the second is what's in the test suite.
 
 #### Against ground truth
 
@@ -483,6 +479,10 @@ The biggest mistake each stage still makes:
 - **Hidden hands.** A hand the prior fills in is still 164 mm from the truth on the held-out clips.
 - **Action and contact labels.** The language model misnames what it sees (the test-tube holder becomes "a wooden hammer"), and contact starts tens of frames early.
 - **Retarget in sim.** Playback only follows the poses. There is no physics yet, so hands sit 10 to 12 mm inside the objects they hold.
+
+It's also slow. I built it as offline video processing: nobody is waiting on the result in real time, so I didn't care how long a clip takes, only how close it gets to the truth. That choice is what lets the pipeline do things a live tracker can't: look at the whole clip before deciding any frame, run several big models one after another, and solve over all frames at once.
+
+What it costs is compute. One 34-second clip through all 43 steps took **228 minutes** on a rented cloud GPU box, 175 in the steps that use the GPU and 53 in the CPU-only ones. That is about 400 seconds of compute for each second of video (305 GPU, 93 CPU), or **7.57 USD a clip** at the box's 1.99 USD an hour. The slowest step is choosing each object's mesh out of five candidates: 60 minutes. This is one run on one clip. An earlier, shorter chain of 20 steps took 93 minutes for a 36-second clip, and 16 clips through it took about 8 hours. The heavy models (SLAM, segmentation, 3D mesh generation, pose estimation, the vision-language model) are the part that needs the GPU. The rest (fitting, smoothing, the motion prior, the simulation) only needs a CPU, and the same command runs it on the box or on my laptop.
 
 ## What I learned
 
