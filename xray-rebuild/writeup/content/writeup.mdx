@@ -362,7 +362,7 @@ This was the first stage the end-to-end run exposed. On the first clip it found 
 
 #### Classify as rigid or deformable
 
-A rigid object (a bottle, a jar) is one solid body with one pose per frame. A towel or a bag has no single shape and no single pose, so I treated it as rigid and the pose estimator returns nonsense that the hand and contact steps then trust. So each object is sorted first, and a deformable one gets no mesh and no pose. It keeps its mask and the depth surface under it, and serves as an occluder a hidden hand can be behind.
+The sort matters for the simulation: it has to handle a jar as one solid body and a towel as cloth, or the replayed manipulation won't match what really happened. A rigid object (a bottle, a jar) is one solid body with one pose per frame. A towel or a bag has no single shape and no single pose, so I treated it as rigid and the pose estimator returns nonsense that the hand and contact steps then trust. So each object is sorted first, and a deformable one gets no mesh and no pose. It keeps its mask and the depth surface under it, and serves as an occluder a hidden hand can be behind.
 
 For now a label decides which is which. The automatic check follows points on the object's surface and asks how many of them one rigid motion can't explain. It scores my towel 0.088 against the laptop's 0.005, but a rigid mug from OakInk2 (0.035) scores above my plastic bag (0.029), so no threshold separates the two kinds yet.
 
