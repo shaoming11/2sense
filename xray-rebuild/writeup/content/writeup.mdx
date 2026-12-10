@@ -18,7 +18,7 @@ import LeftRightCheck from "@/components/diagrams/LeftRightCheck";
   video="/media/box-sim.mp4"
   poster="/media/box-sim.jpg"
   caption={<b>A box grab, replayed in MuJoCo.</b>}
-  more={<>Left: the head camera (ARCTIC). Middle: the simulation through the same camera. Right: the simulation from outside. The hands come from the pipeline with the hidden-hand fix, then a physical check: a hand the camera didn't see must be within arm's reach of its shoulder and not under the table, and one that fails is moved the least distance that passes (along its line of sight if it's in the picture, so it stays where it's drawn). The replay moves the hands a few centimetres from the fix (median 34 mm left, 23 mm right on hidden frames), mostly by lifting hands that sit under the table onto it. On every frame the arm stays attached to its hand (at most 8 mm apart) and no hand goes through the table. The camera path, the person and the table are estimated from the video too. The box is not: its shape and pose are the dataset's recorded ones, because the one box pose I scored on this clip (FoundationPose with estimated depth) was 0.7 m off and my own object stage hasn't run on it. The replay covers the 21 s where Dyn-HaMR has hands.</>}
+  more={<>Left: the head camera (ARCTIC). Middle: the simulation through the same camera. Right: the simulation from outside. The hands come from the pipeline, hidden ones placed from the forearm (see the motion prior section), then a physical check: a hand the camera didn't see must be within arm's reach of its shoulder and not under the table, and one that fails is moved the least distance that passes (along its line of sight if it's in the picture, so it stays where it's drawn). The replay moves the hands a few centimetres from where the pipeline put them (median 34 mm left, 23 mm right on hidden frames), mostly by lifting hands that sit under the table onto it. On every frame the arm stays attached to its hand (at most 8 mm apart) and no hand goes through the table. The camera path, the person and the table are estimated from the video too. The box is not: its shape and pose are the dataset's recorded ones, because the one box pose I scored on this clip (FoundationPose with estimated depth) was 0.7 m off and my own object stage hasn't run on it. The replay covers the 21 s where the hand model has hands.</>}
 />
 
 ## TL;DR
@@ -406,7 +406,7 @@ A hidden hand's forearm is usually still in view. SAM 2 tracks hand and forearm 
   wide
   video="/media/bag-overlay-arm.mp4"
   poster="/media/bag-overlay-arm.jpg"
-  caption={<><b>The eraser clip, with the forearm keys.</b> My hand goes into a plastic bag, pulls out an eraser and puts it back. Blue is a hand the camera saw, magenta a hand filled by the motion prior, pink a hand on the hidden-grasp path.</>}
+  caption={<><b>The eraser clip, with the forearm keys.</b> My hand goes into a plastic bag, pulls out an eraser and puts it back. Blue is a hand the camera saw, magenta a hand filled by the motion prior, pink a hand on the path to a hidden grasp.</>}
 />
 
 ### Action and contact labels

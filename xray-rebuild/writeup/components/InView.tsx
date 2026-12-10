@@ -13,6 +13,9 @@ export default function InView({ className, children }: { className?: string; ch
     const el = ref.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
     el.setAttribute("data-armed", "");
+    // CSS animations start at first paint, before this runs: put them back to their first frame, or a figure far down
+    // the page would already be part-way through (a graph half drawn) when the reader gets to it.
+    for (const a of el.getAnimations({ subtree: true })) a.currentTime = 0;
     const io = new IntersectionObserver(([e]) => el.toggleAttribute("data-run", e.isIntersecting), { threshold: 0.3 });
     io.observe(el);
     return () => {

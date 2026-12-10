@@ -2,6 +2,7 @@
 """Stills of one diagram's animation at chosen times, so the motion can be checked without watching it.
 
   python3 scripts/diagram_frames.py GravityPlane 0,2000,4000,6000 [--out DIR] [--base http://localhost:3460] [--path /]
+  python3 scripts/diagram_frames.py GravityPlane 0 --reduced      # the still a reduced-motion reader gets
 
 Loads the page in headless Chrome (the dev server must be running), finds the figure whose diagram is the named
 component (by its order among the diagrams in content/writeup.mdx), holds every CSS animation inside it at each time
@@ -27,6 +28,7 @@ async def main():
     ap.add_argument("--out", default=str(pathlib.Path(tempfile.gettempdir()) / "diagram-frames"))
     ap.add_argument("--base", default="http://localhost:3460"); ap.add_argument("--path", default="/")
     ap.add_argument("--width", type=int, default=1100)
+    ap.add_argument("--reduced", action="store_true", help="ask for reduced motion: one still per diagram, no animation should run")
     a = ap.parse_args()
     names = order()
     if a.name not in names: raise SystemExit(f"{a.name} is not one of {names}")
@@ -57,6 +59,7 @@ async def main():
                 return r["result"].get("value")
             await call("Page.enable")
             await call("Emulation.setDeviceMetricsOverride", width=a.width, height=900, deviceScaleFactor=1.5, mobile=False)
+            if a.reduced: await call("Emulation.setEmulatedMedia", features=[dict(name="prefers-reduced-motion", value="reduce")])
             await call("Page.navigate", url=a.base + a.path)
             for _ in range(160):
                 await asyncio.sleep(0.25)
@@ -73,6 +76,11 @@ async def main():
               return JSON.stringify({{x: r.left + scrollX, y: r.top + scrollY, w: r.width, h: r.height, n: d.getAnimations({{subtree: true}}).length}});
             }})()"""))
             print(f"{a.name}: {box['n']} animations, figure {round(box['w'])}x{round(box['h'])} px")
+            if a.reduced:
+                # what must be true of the still: nothing animates, and nothing added only for the animation shows
+                stray = await js("""(() => { const vis = e => { for (let x = e; x && x !== __d; x = x.parentElement) if (parseFloat(getComputedStyle(x).opacity) === 0) return false; return true; };
+                  return [...__d.querySelectorAll('svg [aria-hidden="true"][class]')].filter(vis).map(e => e.getAttribute('class')).join(', '); })()""")
+                print("  added-for-animation elements still showing:", stray or "none")
             for t in [int(x) for x in a.times.split(",")]:
                 await js(f"__d.getAnimations({{subtree: true}}).forEach(x => {{ x.pause(); x.currentTime = {t}; }}); new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
                 shot = await call("Page.captureScreenshot", format="png", clip=dict(x=box["x"], y=box["y"], width=box["w"], height=box["h"], scale=1))

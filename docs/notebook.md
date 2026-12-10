@@ -25,7 +25,7 @@ A dated log of what was tried and what came of it, newest first. The design doc 
 
 **Copying to the website is now a script:** `python3 xray-rebuild/writeup/scripts/port_to_site.py <site folder>`.
 
-**Not done.** Nothing is pushed: the live site and the Notion page still show the old version. The diagram loops were checked as stills at several times each, not watched end to end on a phone.
+**Not done.** Nothing is pushed: the live site and the Notion page still show the old version. The diagram loops were checked as stills at several times each and as the reduced-motion still (`scripts/diagram_frames.py Name 0 --reduced`: no animation runs and nothing added for the animation shows, on all ten), not watched end to end on a phone.
 
 ---
 
