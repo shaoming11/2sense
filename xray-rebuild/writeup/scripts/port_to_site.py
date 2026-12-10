@@ -6,7 +6,7 @@
 What it does, all of it safe to repeat:
   content/writeup.mdx   -> app/mocap/writeup.mdx     media, component and notebook links repointed
   content/notebook.mdx  -> app/mocap/notebook.mdx    the same
-  components/**         -> components/mocap/**       Cite.tsx reads the site's copy of the text
+  components/**         -> components/mocap/**       Cite.tsx reads the site's copy of the text; media paths repointed
   app/globals.css       -> app/mocap/mocap.css       everything from "page layout" down, nested inside .xr { }
   public/media/**       -> public/mocap/media/**     new and changed files that a page shows
 
@@ -43,6 +43,7 @@ for f in sorted((HERE / "components").rglob("*")):
         assert old in s, "Cite.tsx no longer reads content/writeup.mdx the way this script expects"
         s = s.replace(old, 'path.join(process.cwd(), "app", "mocap", "writeup.mdx")')
     if f.name == "refs.ts": s = s.replace("in content/writeup.mdx", "in app/mocap/writeup.mdx")
+    s = s.replace('"/media/', '"/mocap/media/')      # pictures a diagram draws (ObjectTracking, Retarget)
     put(SITE / "components" / "mocap" / f.relative_to(HERE / "components"), s)
 gone = [p for p in (SITE / "components" / "mocap").rglob("*") if p.is_file() and not (HERE / "components" / p.relative_to(SITE / "components" / "mocap")).exists()]
 if gone: print("in the site but no longer in the writeup (remove by hand if unused):", *[str(p.relative_to(SITE)) for p in gone], sep="\n  ")
@@ -55,7 +56,7 @@ tail = "\n".join(("  " + line if line.strip() else line) for line in g[g.index(M
 assert "@keyframes" not in tail and "@font-face" not in tail, "these cannot sit inside .xr { }: keep them in a component's own .css file"
 put(SITE / "app" / "mocap" / "mocap.css", m[:m.index("  " + MARK)] + tail + "\n}\n")
 
-used = "".join((HERE / "content" / n).read_text() for n in ("writeup.mdx", "notebook.mdx"))
+used = "".join((HERE / "content" / n).read_text() for n in ("writeup.mdx", "notebook.mdx")) + "".join(f.read_text() for f in (HERE / "components").rglob("*.tsx"))
 for f in sorted((HERE / "public" / "media").rglob("*")):
     if not f.is_file() or f.name.startswith("."): continue
     if "/media/" + str(f.relative_to(HERE / "public" / "media")) not in used: continue   # a file neither page shows
